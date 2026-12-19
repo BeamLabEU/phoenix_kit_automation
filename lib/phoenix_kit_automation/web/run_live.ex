@@ -160,27 +160,10 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
     with {:ok, %{} = input} <- Jason.decode(input),
          {:ok, %{} = override} <- Jason.decode(override) do
-      act(assign(socket, editing: nil), fn actor ->
-        case then do
-          "rerun" ->
-            step = Workflows.get_step(uuid)
-
-            with {:ok, run} <-
-                   Engine.rerun_from(socket.assigns.run, step.node_id,
-                     input: input,
-                     override: override,
-                     actor: actor
-                   ) do
-              {:navigate, run}
-            end
-
-          _ ->
-            with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
-              step = Workflows.get_step(uuid)
-              if step.status == "failed", do: Engine.retry_step(uuid, actor), else: {:ok, step}
-            end
-        end
-      end)
+      act(
+        assign(socket, editing: nil),
+        &save_edit(socket.assigns.run, uuid, then, input, override, &1)
+      )
     else
       _ -> {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
     end
@@ -208,6 +191,32 @@ defmodule PhoenixKitAutomation.Web.RunLive do
            do: {:navigate, new}
     end)
   end
+
+  defp save_edit(run, uuid, "rerun", input, override, actor) do
+    case Workflows.get_step(uuid) do
+      nil ->
+        {:error, :not_found}
+
+      step ->
+        with {:ok, new} <-
+               Engine.rerun_from(run, step.node_id,
+                 input: input,
+                 override: override,
+                 actor: actor
+               ),
+             do: {:navigate, new}
+    end
+  end
+
+  defp save_edit(_run, uuid, _then, input, override, actor) do
+    with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
+      retry_if_failed(Workflows.get_step(uuid), actor)
+    end
+  end
+
+  defp retry_if_failed(%{status: "failed", uuid: uuid}, actor), do: Engine.retry_step(uuid, actor)
+  defp retry_if_failed(nil, _actor), do: {:error, :not_found}
+  defp retry_if_failed(step, _actor), do: {:ok, step}
 
   defp act(socket, fun) do
     if operate?(socket) do
@@ -250,29 +259,26 @@ defmodule PhoenixKitAutomation.Web.RunLive do
          |> String.split(".")
          |> Enum.map_join(".", &((String.to_integer(&1) + 1) |> to_string())))
 
+  @event_texts %{
+    "run_created" => "Run created",
+    "run_started" => "Started",
+    "run_succeeded" => "Finished",
+    "run_failed" => "Failed",
+    "paused" => "Paused",
+    "resumed" => "Resumed",
+    "stepped" => "Stepped one node",
+    "cancelled" => "Cancelled",
+    "breakpoint" => "Paused at a breakpoint",
+    "breakpoints_set" => "Breakpoints changed",
+    "step_retried" => "Retried",
+    "step_skipped" => "Skipped",
+    "step_edited" => "Edited",
+    "decided" => "Decided"
+  }
+
   defp event_text(e) do
-    node = e.data["node"]
-
-    base =
-      case e.kind do
-        "run_created" -> "Run created"
-        "run_started" -> "Started"
-        "run_succeeded" -> "Finished"
-        "run_failed" -> "Failed"
-        "paused" -> "Paused"
-        "resumed" -> "Resumed"
-        "stepped" -> "Stepped one node"
-        "cancelled" -> "Cancelled"
-        "breakpoint" -> "Paused at a breakpoint"
-        "breakpoints_set" -> "Breakpoints changed"
-        "step_retried" -> "Retried"
-        "step_skipped" -> "Skipped"
-        "step_edited" -> "Edited"
-        "decided" -> "Decided"
-        other -> String.replace(other, "_", " ")
-      end
-
-    if node, do: "#{base} · #{node}", else: base
+    base = Map.get_lazy(@event_texts, e.kind, fn -> String.replace(e.kind, "_", " ") end)
+    if node = e.data["node"], do: "#{base} · #{node}", else: base
   end
 
   @impl true
