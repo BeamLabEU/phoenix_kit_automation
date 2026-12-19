@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
         a -> a[:phoenix_kit_current_scope]
       end
 
-    Scope.can?(scope, "automation." <> sub) or Scope.can?(scope, "automation")
+    Scope.owner?(scope) or Scope.can?(scope, "automation." <> sub)
   rescue
     _ -> false
   end
