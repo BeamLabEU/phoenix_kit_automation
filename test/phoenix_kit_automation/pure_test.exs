@@ -14,6 +14,11 @@ defmodule PhoenixKitAutomation.PureTest do
       assert Template.render("{{ tags.-1 }}", scope) == "b"
       assert Template.render("{{ missing }}!", scope) == "!"
       assert Template.render("{{ missing | default: \"none\" }}", scope) == "none"
+      assert Template.render("{{ poster | or: file }}", %{"file" => "f1"}) == "f1"
+
+      assert Template.render("{{ poster | or: file }}", %{"poster" => "p1", "file" => "f1"}) ==
+               "p1"
+
       assert Template.render("{{ tags | join: \", \" }}", scope) == "a, b"
       assert Template.render("{{ tags | length }}", scope) == 2
       assert Template.render("{{ post | json }}", scope) == ~s({"caption":"Hi"})

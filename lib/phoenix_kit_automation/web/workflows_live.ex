@@ -4,7 +4,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Graph, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, Templates, Workflows}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -12,7 +12,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Workflows", creating: false, create_error: nil, show_archived: false)
+     |> assign(
+       page_title: "Workflows",
+       templates: Templates.list(),
+       creating: false,
+       create_error: nil,
+       show_archived: false
+     )
      |> load()}
   end
 
@@ -52,10 +58,16 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def handle_event("close_create", _, socket), do: {:noreply, assign(socket, creating: false)}
 
-  def handle_event("create", %{"name" => name, "description" => desc}, socket) do
+  def handle_event("create", %{"name" => name, "description" => desc} = params, socket) do
     if edit?(socket) do
-      case Workflows.create(%{name: String.trim(name), description: desc}, actor(socket)) do
-        {:ok, wf} -> {:noreply, push_navigate(socket, to: workflow_path(wf))}
+      template = params["template"] not in [nil, ""] && Templates.get(params["template"])
+      name = if String.trim(name) == "" and template, do: template.name, else: String.trim(name)
+      desc = if String.trim(desc || "") == "" and template, do: template.description, else: desc
+
+      with {:ok, wf} <- Workflows.create(%{name: name, description: desc}, actor(socket)),
+           {:ok, wf} <- maybe_template(wf, template) do
+        {:noreply, push_navigate(socket, to: workflow_path(wf))}
+      else
         {:error, cs} -> {:noreply, assign(socket, create_error: first_error(cs))}
       end
     else
@@ -185,6 +197,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     |> Enum.uniq()
   end
 
+  defp maybe_template(wf, false), do: {:ok, wf}
+  defp maybe_template(wf, nil), do: {:ok, wf}
+  defp maybe_template(wf, template), do: Workflows.save_graph(wf, Templates.graph(template.key))
+
   @impl true
   def render(assigns) do
     assigns = assign(assigns, edit: edit?(assigns), operate: operate?(assigns))
@@ -289,7 +305,16 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       <.modal show={@creating} on_close="close_create" id="automation-create">
         <:title>New workflow</:title>
         <form id="automation-create-form" phx-submit="create" class="space-y-3">
-          <input type="text" name="name" required placeholder="Name" class="input input-bordered w-full" autofocus />
+          <label class="form-control">
+            <span class="label-text text-sm">Start from</span>
+            <select name="template" class="select select-bordered w-full">
+              <option value="">An empty workflow</option>
+              <option :for={t <- @templates} value={t.key} disabled={!t.available}>
+                {t.name}{if !t.available, do: " (needs " <> Enum.join(t.missing, ", ") <> ")"}
+              </option>
+            </select>
+          </label>
+          <input type="text" name="name" placeholder="Name (the template's when empty)" class="input input-bordered w-full" autofocus />
           <textarea name="description" rows="2" placeholder="What it does (optional)" class="textarea textarea-bordered w-full"></textarea>
           <p :if={@create_error} class="text-error text-sm">{@create_error}</p>
           <div class="flex justify-end gap-2">

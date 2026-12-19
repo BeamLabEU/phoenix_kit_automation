@@ -12,8 +12,9 @@ defmodule PhoenixKitAutomation.Template do
   stays a list, a number a number); inside text every value is written as
   text (maps and lists as JSON, nil as nothing).
 
-  Filters, after a `|`: `default: "text"`, `json`, `join: ", "`, `upcase`,
-  `downcase`, `trim`, `length`, `first`, `last`, `truncate: 200`.
+  Filters, after a `|`: `default: "text"`, `or: other.path` (another
+  value of the item when this one is empty), `json`, `join: ", "`,
+  `upcase`, `downcase`, `trim`, `length`, `first`, `last`, `truncate: 200`.
 
   No code runs: a template is a lookup and a few filters, nothing else.
   Limits: 64 placeholders per string, paths of 32 parts, 100 000 characters
@@ -85,8 +86,16 @@ defmodule PhoenixKitAutomation.Template do
   defp eval(expr, scope) do
     [path | filters] = String.split(expr, "|") |> Enum.map(&String.trim/1)
     value = get(scope, strip_item(path))
-    Enum.reduce(filters, value, &filter/2)
+    Enum.reduce(filters, value, fn f, v -> filter(f, v, scope) end)
   end
+
+  # `or: path` reads another path of the item when the value is empty
+  # (`{{ poster_file_uuid | or: file_uuid }}`); the other filters need no scope.
+  defp filter("or:" <> path, v, scope) do
+    if v in [nil, "", []], do: get(scope, strip_item(String.trim(path))), else: v
+  end
+
+  defp filter(f, v, _scope), do: filter(f, v)
 
   defp strip_item("item." <> rest), do: rest
   defp strip_item("item"), do: "item"
