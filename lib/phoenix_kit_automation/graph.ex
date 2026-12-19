@@ -58,7 +58,7 @@ defmodule PhoenixKitAutomation.Graph do
     end
   end
 
-  @doc "Node id → the \"For each\" node id it closes, for every \"Collect\"."
+  @doc ~s(Node id → the "For each" node id it closes, for every "Collect".)
   def scopes(graph) do
     case stacks(graph) do
       {:ok, _stacks, closes} -> closes

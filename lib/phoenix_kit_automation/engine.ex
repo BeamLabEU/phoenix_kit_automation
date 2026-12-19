@@ -374,7 +374,7 @@ defmodule PhoenixKitAutomation.Engine do
     end)
   end
 
-  @doc "Answers a step waiting for a person: `port` is `\"approved\"` or `\"rejected\"`."
+  @doc ~s(Answers a step waiting for a person: `port` is `"approved"` or `"rejected"`.)
   def decide(step_or_uuid, port, actor \\ nil, note \\ nil)
       when port in ["approved", "rejected"] do
     step_action(step_or_uuid, actor, "decided", fn run, step ->

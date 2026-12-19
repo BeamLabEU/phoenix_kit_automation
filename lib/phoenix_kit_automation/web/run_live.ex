@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
-  alias PhoenixKitAutomation.Web.Display
+  alias PhoenixKitAutomation.Web.{Display, EditorLive}
 
   @impl true
   def mount(%{"uuid" => uuid}, _session, socket) do
@@ -116,7 +116,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     do: {:noreply, assign(socket, tab: Map.get(@tabs, tab, :steps))}
 
   def handle_event("control", %{"action" => action}, socket) do
-    act(socket, &PhoenixKitAutomation.Web.EditorLive.control(action, socket.assigns.run, &1))
+    act(socket, &EditorLive.control(action, socket.assigns.run, &1))
   end
 
   def handle_event("breakpoint", %{"node" => id}, socket) do
