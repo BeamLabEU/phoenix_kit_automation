@@ -253,18 +253,19 @@ defmodule PhoenixKitAutomation.Web.Fields do
   keeps its previous value).
   """
   def parse(params, fields, previous) do
-    Enum.reduce(fields, {previous, %{}}, fn field, {acc, errors} ->
+    Enum.reduce(fields, {previous, %{}}, fn field, state ->
       case Map.fetch(params, field.key) do
-        :error ->
-          {acc, errors}
-
-        {:ok, raw} ->
-          case cast(field.type, raw) do
-            {:ok, value} -> {Map.put(acc, field.key, value), errors}
-            {:error, msg} -> {acc, Map.put(errors, field.key, {raw, msg})}
-          end
+        :error -> state
+        {:ok, raw} -> put_cast(state, field, raw)
       end
     end)
+  end
+
+  defp put_cast({acc, errors}, field, raw) do
+    case cast(field.type, raw) do
+      {:ok, value} -> {Map.put(acc, field.key, value), errors}
+      {:error, msg} -> {acc, Map.put(errors, field.key, {raw, msg})}
+    end
   end
 
   defp cast(type, raw) when type in [:number, :integer] do
@@ -290,17 +291,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       raw
       |> to_string()
       |> String.split("\n")
-      |> Enum.flat_map(fn line ->
-        case String.split(line, "=", parts: 2) do
-          [k, v] ->
-            if String.trim(k) == "",
-              do: [],
-              else: [%{"key" => String.trim(k), "value" => String.trim(v)}]
-
-          _ ->
-            []
-        end
-      end)
+      |> Enum.flat_map(&pair/1)
 
     {:ok, pairs}
   end
@@ -341,6 +332,18 @@ defmodule PhoenixKitAutomation.Web.Fields do
     case Float.parse(s) do
       {f, ""} -> {:ok, if(f == trunc(f) and not String.contains?(s, "."), do: trunc(f), else: f)}
       _ -> {:error, "A number"}
+    end
+  end
+
+  defp pair(line) do
+    case String.split(line, "=", parts: 2) do
+      [k, v] ->
+        if String.trim(k) == "",
+          do: [],
+          else: [%{"key" => String.trim(k), "value" => String.trim(v)}]
+
+      _ ->
+        []
     end
   end
 end

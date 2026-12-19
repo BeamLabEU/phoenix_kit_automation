@@ -228,15 +228,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       socket = assign(socket, json_errors: json_errors)
 
-      change(socket, fn g ->
-        Editing.update_node(g, id, fn n ->
-          n
-          |> Map.put("settings", settings)
-          |> put_text("name", params["name"])
-          |> put_text("note", params["note"])
-          |> put_text("output_key", params["output_key"])
-        end)
-      end)
+      change(socket, &Editing.update_node(&1, id, fn n -> apply_form(n, settings, params) end))
     else
       {:noreply, socket}
     end
@@ -271,29 +263,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   def handle_event("rule_add", %{"field" => field}, socket) do
-    with [id] <- socket.assigns.selected do
-      change(socket, fn g ->
-        Editing.update_node(g, id, fn n ->
-          rules =
-            List.wrap(get_in(n, ["settings", field])) ++
-              [%{"path" => "", "op" => "eq", "value" => ""}]
-
-          put_in(n, [Access.key("settings", %{}), field], rules)
-        end)
-      end)
-    else
+    case socket.assigns.selected do
+      [id] -> change(socket, &Editing.update_node(&1, id, fn n -> add_rule(n, field) end))
       _ -> {:noreply, socket}
     end
   end
 
   def handle_event("rule_remove", %{"field" => field, "index" => index}, socket) do
     with [id] <- socket.assigns.selected, {i, ""} <- Integer.parse(index) do
-      change(socket, fn g ->
-        Editing.update_node(g, id, fn n ->
-          rules = n |> get_in(["settings", field]) |> List.wrap() |> List.delete_at(i)
-          put_in(n, [Access.key("settings", %{}), field], rules)
-        end)
-      end)
+      change(socket, &Editing.update_node(&1, id, fn n -> remove_rule(n, field, i) end))
     else
       _ -> {:noreply, socket}
     end
@@ -696,6 +674,26 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp ancestors(edges, id, seen) do
     parents = for e <- edges, e["to"] == id, not MapSet.member?(seen, e["from"]), do: e["from"]
     Enum.reduce(parents, MapSet.union(seen, MapSet.new(parents)), &ancestors(edges, &1, &2))
+  end
+
+  defp apply_form(n, settings, params) do
+    n
+    |> Map.put("settings", settings)
+    |> put_text("name", params["name"])
+    |> put_text("note", params["note"])
+    |> put_text("output_key", params["output_key"])
+  end
+
+  defp add_rule(n, field) do
+    rules =
+      List.wrap(get_in(n, ["settings", field])) ++ [%{"path" => "", "op" => "eq", "value" => ""}]
+
+    put_in(n, [Access.key("settings", %{}), field], rules)
+  end
+
+  defp remove_rule(n, field, i) do
+    rules = n |> get_in(["settings", field]) |> List.wrap() |> List.delete_at(i)
+    put_in(n, [Access.key("settings", %{}), field], rules)
   end
 
   @impl true
