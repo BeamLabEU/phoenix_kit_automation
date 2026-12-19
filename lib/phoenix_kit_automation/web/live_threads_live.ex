@@ -30,6 +30,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
     versions =
       runs
       |> Enum.map(& &1.version_uuid)
+      |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
       |> Map.new(&{&1, Workflows.get_version(&1)})
 
@@ -76,15 +77,23 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
     end
   end
 
-  def handle_event("control_all", %{"action" => action}, socket) do
+  # Pause or resume everything shown, as it is now (not as last drawn).
+  def handle_event("control_all", %{"action" => action}, socket)
+      when action in ["pause", "resume"] do
     if operate?(socket) do
-      Enum.each(socket.assigns.runs, &control(&1, action, actor(socket)))
+      Workflows.live_runs(workflow: socket.assigns.filter)
+      |> Enum.each(&control(&1, action, actor(socket)))
+
       {:noreply, load(socket)}
     else
       {:noreply, socket}
     end
   end
 
+  def handle_event("control_all", _, socket), do: {:noreply, socket}
+
+  # Only running runs pause (the engine admits queued ones in order); to
+  # hold the queue too, switch the workflow off.
   defp control(run, "pause", actor), do: run.status == "running" && Engine.pause(run, actor)
   defp control(run, "resume", actor), do: run.status == "paused" && Engine.resume(run, actor)
   defp control(run, "step", actor), do: run.status == "paused" && Engine.step(run, actor)

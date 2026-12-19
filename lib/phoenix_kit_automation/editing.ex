@@ -62,6 +62,9 @@ defmodule PhoenixKitAutomation.Editing do
     to_spec = registry[(Graph.node(graph, to) || %{})["type"]]
 
     cond do
+      Graph.node(graph, from) == nil or Graph.node(graph, to) == nil ->
+        {:error, :no_such_node}
+
       from == to ->
         {:error, "A node cannot connect to itself."}
 

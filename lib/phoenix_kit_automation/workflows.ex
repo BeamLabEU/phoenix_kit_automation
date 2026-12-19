@@ -23,7 +23,7 @@ defmodule PhoenixKitAutomation.Workflows do
     repo().all(from(w in Workflow, where: w.status in ^statuses, order_by: [asc: w.name]))
   end
 
-  def get(uuid), do: repo().get(Workflow, uuid)
+  def get(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Workflow, u)
   def get!(uuid), do: repo().get!(Workflow, uuid)
 
   def create(attrs, actor \\ nil) do
@@ -93,7 +93,7 @@ defmodule PhoenixKitAutomation.Workflows do
     do:
       repo().all(from(v in Version, where: v.workflow_uuid == ^uuid, order_by: [desc: v.number]))
 
-  def get_version(uuid), do: repo().get(Version, uuid)
+  def get_version(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Version, u)
 
   @doc "Starts a run by hand: on the active version, or the draft with `draft: true`."
   def run_now(%Workflow{} = wf, input, opts \\ []), do: Engine.start_run(wf, input, opts)

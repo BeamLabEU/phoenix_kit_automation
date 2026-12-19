@@ -268,6 +268,16 @@ defmodule PhoenixKitAutomation.Web.Fields do
     end
   end
 
+  # A form sends strings; a map (nested params) is never a valid value, and
+  # a list is taken as lines.
+  defp cast(type, raw) when is_map(raw) and type != :conditions, do: {:error, "Not a valid value"}
+
+  defp cast(type, raw) when is_list(raw) and type in [:list, :multiselect, :keyvalue],
+    do: cast(type, raw |> Enum.filter(&is_binary/1) |> Enum.join("\n"))
+
+  defp cast(type, raw) when is_list(raw) and type != :conditions,
+    do: {:error, "Not a valid value"}
+
   defp cast(type, raw) when type in [:number, :integer] do
     case String.trim(to_string(raw)) do
       "" -> {:ok, nil}
@@ -287,13 +297,12 @@ defmodule PhoenixKitAutomation.Web.Fields do
        |> Enum.reject(&(&1 == ""))}
 
   defp cast(:keyvalue, raw) do
-    pairs =
-      raw
-      |> to_string()
-      |> String.split("\n")
-      |> Enum.flat_map(&pair/1)
+    lines = raw |> to_string() |> String.split("\n") |> Enum.reject(&(String.trim(&1) == ""))
 
-    {:ok, pairs}
+    case Enum.find(lines, &(pair(&1) == [])) do
+      nil -> {:ok, Enum.flat_map(lines, &pair/1)}
+      bad -> {:error, "Each line is key = value (not: #{String.slice(String.trim(bad), 0, 30)})"}
+    end
   end
 
   defp cast(:json, raw) do
@@ -337,6 +346,9 @@ defmodule PhoenixKitAutomation.Web.Fields do
   end
 
   defp parse_number(:number, s) do
+    # ".5" and "5." are numbers to a browser.
+    s = s |> String.replace(~r/^(-?)\./, "\\g{1}0.") |> String.replace(~r/\.$/, "")
+
     case Float.parse(s) do
       {f, ""} -> {:ok, if(f == trunc(f) and not String.contains?(s, "."), do: trunc(f), else: f)}
       _ -> {:error, "A number"}

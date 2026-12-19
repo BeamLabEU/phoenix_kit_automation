@@ -108,7 +108,19 @@ defmodule PhoenixKitAutomation.EditingTest do
     assert settings["j"] == %{"keep" => 1}
     assert {"{oops", _} = errors["j"]
     assert Enum.map(settings["rules"], & &1["path"]) == ["x", "y"]
-    assert settings["kv"] == [%{"key" => "a", "value" => "{{ b }}"}]
+    # A line that isn't key = value is an error, not silently dropped.
+    assert settings["kv"] == nil
+    assert {_, "Each line is key = value" <> _} = errors["kv"]
+
+    {ok, _} =
+      Fields.parse(
+        %{"kv" => "a = {{ b }}\n\n", "x" => ".5"},
+        [%{key: "kv", type: :keyvalue}, %{key: "x", type: :number}],
+        %{}
+      )
+
+    assert ok["kv"] == [%{"key" => "a", "value" => "{{ b }}"}]
+    assert ok["x"] == 0.5
   end
 
   test "the overlay shows the worst state of a node's steps and a loop's count" do

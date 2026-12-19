@@ -43,7 +43,8 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
 
   defp cell(v) when is_binary(v), do: String.slice(v, 0, 80)
   defp cell(nil), do: "—"
-  defp cell(v), do: to_string(v)
+  defp cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
+  defp cell(v), do: v |> Jason.encode!() |> String.slice(0, 80)
 
   @impl true
   def render(assigns) do

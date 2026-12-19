@@ -51,7 +51,16 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   end
 
   defp load(socket) do
-    run = Workflows.get_run(socket.assigns.run.uuid)
+    case Workflows.get_run(socket.assigns.run.uuid) do
+      nil ->
+        socket |> put_flash(:error, "That run was deleted.") |> push_navigate(to: runs_path())
+
+      run ->
+        load(socket, run)
+    end
+  end
+
+  defp load(socket, run) do
     steps = Workflows.steps(run)
 
     selected =
@@ -117,19 +126,19 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   end
 
   def handle_event("retry", %{"uuid" => uuid}, socket),
-    do: act(socket, &Engine.retry_step(uuid, &1))
+    do: act_on_step(socket, uuid, &Engine.retry_step(uuid, &1))
 
   def handle_event("skip", %{"uuid" => uuid}, socket),
-    do: act(socket, &Engine.skip_step(uuid, &1))
+    do: act_on_step(socket, uuid, &Engine.skip_step(uuid, &1))
 
   def handle_event("pass", %{"uuid" => uuid}, socket),
-    do: act(socket, &Engine.skip_step(uuid, &1, pass: true))
+    do: act_on_step(socket, uuid, &Engine.skip_step(uuid, &1, pass: true))
 
   def handle_event("decide", %{"uuid" => uuid, "answer" => answer} = p, socket),
-    do: act(socket, &Engine.decide(uuid, answer, &1, blank(p["note"])))
+    do: act_on_step(socket, uuid, &Engine.decide(uuid, answer, &1, blank(p["note"])))
 
   def handle_event("edit", %{"uuid" => uuid}, socket) do
-    case Workflows.get_step(uuid) do
+    case own_step(socket, uuid) do
       nil -> {:noreply, socket |> put_flash(:error, "That step no longer exists.") |> load()}
       step -> {:noreply, start_edit(socket, uuid, step)}
     end
@@ -167,7 +176,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end)
   end
 
-  defp save_edit(run, uuid, "rerun", input, override, actor) do
+  defp save_edit(run, uuid, "rerun", _opened_on, input, override, actor) do
     case Workflows.get_step(uuid) do
       nil ->
         {:error, :not_found}
@@ -183,15 +192,24 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end
   end
 
-  defp save_edit(_run, uuid, _then, input, override, actor) do
-    with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
-      retry_if_failed(Workflows.get_step(uuid), actor)
+  # "Save and retry" was offered because the step had failed: it saves and
+  # retries only if the step is still as it was. A step that changed state
+  # meanwhile is not overwritten.
+  defp save_edit(_run, uuid, _then, opened_on, input, override, actor) do
+    case Workflows.get_step(uuid) do
+      nil ->
+        {:error, :not_found}
+
+      %{status: ^opened_on} ->
+        with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
+          if opened_on == "failed", do: Engine.retry_step(uuid, actor), else: {:ok, nil}
+        end
+
+      %{status: now} ->
+        {:error,
+         "The step changed meanwhile (it is #{status_label(now) |> String.downcase()}); nothing was saved."}
     end
   end
-
-  defp retry_if_failed(%{status: "failed", uuid: uuid}, actor), do: Engine.retry_step(uuid, actor)
-  defp retry_if_failed(nil, _actor), do: {:error, :not_found}
-  defp retry_if_failed(step, _actor), do: {:ok, step}
 
   defp act(socket, fun) do
     if operate?(socket) do
@@ -261,24 +279,54 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       editing: %{
         uuid: uuid,
         input: Jason.encode!(step.input || %{}, pretty: true),
-        override: Jason.encode!(step.override || step.settings || %{}, pretty: true)
+        override: Jason.encode!(step.override || step.settings || %{}, pretty: true),
+        status: step.status
       },
       edit_error: nil
     )
   end
 
-  defp save_edit_event(socket, input, override, then) do
-    uuid = socket.assigns.editing.uuid
+  # The form stays open, with what was typed, when the change is refused.
+  defp save_edit_event(socket, raw_input, raw_override, then) do
+    %{uuid: uuid, status: opened_on} = socket.assigns.editing
+    # What was typed stays in the form whatever happens next.
+    socket = update(socket, :editing, &%{&1 | input: raw_input, override: raw_override})
 
-    with {:ok, %{} = input} <- Jason.decode(input),
-         {:ok, %{} = override} <- Jason.decode(override) do
-      act(
-        assign(socket, editing: nil),
-        &save_edit(socket.assigns.run, uuid, then, input, override, &1)
-      )
+    with {:ok, %{} = input} <- Jason.decode(raw_input),
+         {:ok, %{} = override} <- Jason.decode(raw_override),
+         true <- operate?(socket) || {:error, :not_operator} do
+      case save_edit(socket.assigns.run, uuid, then, opened_on, input, override, actor(socket)) do
+        {:navigate, run} ->
+          {:noreply, push_navigate(socket, to: run_path(run))}
+
+        {:error, reason} ->
+          {:noreply, socket |> assign(edit_error: edit_error(reason)) |> load()}
+
+        _ ->
+          {:noreply, socket |> assign(editing: nil, edit_error: nil) |> load()}
+      end
     else
-      _ -> {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
+      {:error, :not_operator} ->
+        {:noreply, put_flash(socket, :error, "You can watch runs but not operate them.")}
+
+      _ ->
+        {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
     end
+  end
+
+  defp edit_error(reason) when is_binary(reason), do: reason
+  defp edit_error(reason), do: error_text(reason)
+
+  # A step of this run, or nil.
+  defp own_step(socket, uuid) do
+    case Workflows.get_step(uuid) do
+      %{run_uuid: run} = step when run == socket.assigns.run.uuid -> step
+      _ -> nil
+    end
+  end
+
+  defp act_on_step(socket, uuid, fun) do
+    if own_step(socket, uuid), do: act(socket, fun), else: {:noreply, load(socket)}
   end
 
   @impl true
@@ -327,7 +375,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
             <.icon name="hero-stop" class="w-4 h-4" /> Cancel
           </button>
         </div>
-        <button :if={@operate and !@live? and @wf} type="button" class="btn btn-sm" phx-click="rerun" title="Start a new run with the same input and version">
+        <button :if={@operate and !@live? and @wf} type="button" class="btn btn-sm" phx-click="rerun" phx-disable-with="Starting…" title="Start a new run with the same input and version">
           <.icon name="hero-arrow-path" class="w-4 h-4" /> Run again
         </button>
       </div>
@@ -446,7 +494,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         </div>
 
         <div :if={@operate} class="flex flex-wrap gap-1">
-          <button :if={@step.status in ["failed"]} type="button" class="btn btn-xs btn-primary" phx-click="retry" phx-value-uuid={@step.uuid}>
+          <button :if={@step.status in ["failed"]} type="button" class="btn btn-xs btn-primary" phx-click="retry" phx-value-uuid={@step.uuid} phx-disable-with="…">
             <.icon name="hero-arrow-path" class="w-3.5 h-3.5" /> Retry
           </button>
           <button :if={@step.status in ["ready", "waiting", "failed"]} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}>
@@ -462,7 +510,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
             title="Change the input or settings and run from this node as a new run">
             <.icon name="hero-beaker" class="w-3.5 h-3.5" /> Try changes
           </button>
-          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id}>
+          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
             Run again from here
           </button>
         </div>
@@ -475,10 +523,10 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           <p :if={@edit_error} class="text-error text-sm">{@edit_error}</p>
           <div class="flex flex-wrap gap-2 justify-end">
             <button type="button" class="btn btn-sm btn-ghost" phx-click="cancel_edit">Cancel</button>
-            <button :if={@step.status in ["ready", "waiting", "failed"]} type="submit" name="then" value="here" class="btn btn-sm btn-primary">
+            <button :if={@step.status in ["ready", "waiting", "failed"]} type="submit" name="then" value="here" class="btn btn-sm btn-primary" phx-disable-with="Saving…">
               {if @step.status == "failed", do: "Save and retry", else: "Save"}
             </button>
-            <button :if={@wf} type="submit" name="then" value="rerun" class="btn btn-sm">Run from here as a new run</button>
+            <button :if={@wf} type="submit" name="then" value="rerun" class="btn btn-sm" phx-disable-with="Starting…">Run from here as a new run</button>
           </div>
         </form>
 

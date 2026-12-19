@@ -140,9 +140,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ids = MapSet.new(Graph.nodes(socket.assigns.graph), & &1["id"])
     eids = MapSet.new(Graph.edges(socket.assigns.graph), & &1["id"])
 
+    wire = socket.assigns.pending_wire
+
     assign(socket,
       selected: Enum.filter(socket.assigns.selected, &MapSet.member?(ids, &1)),
-      selected_edges: Enum.filter(socket.assigns.selected_edges, &MapSet.member?(eids, &1))
+      selected_edges: Enum.filter(socket.assigns.selected_edges, &MapSet.member?(eids, &1)),
+      # A wire waiting for a node, from a node that is gone, is dropped.
+      pending_wire: if(wire && MapSet.member?(ids, wire.from), do: wire),
+      json_errors:
+        Map.filter(socket.assigns.json_errors, fn {id, _} -> MapSet.member?(ids, id) end)
     )
   end
 
@@ -385,13 +391,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 3})
         lv = self()
 
+        wf_uuid = socket.assigns.wf.uuid
+
         Task.start(fn ->
           result =
-            Node.poll(spec, settings, nil, %{
-              workflow_uuid: socket.assigns.wf.uuid,
-              node_id: node["id"],
-              test: true
-            })
+            try do
+              Node.poll(spec, settings, nil, %{
+                workflow_uuid: wf_uuid,
+                node_id: node["id"],
+                test: true
+              })
+            catch
+              kind, _ -> {:error, "The trigger failed (#{kind})"}
+            end
 
           send(lv, {:sample, result})
         end)
@@ -577,7 +589,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
           g =
             case wire do
-              %{from: from, port: port} ->
+              %{from: from, port: port} when is_binary(from) ->
                 case Editing.connect(
                        g,
                        from,
@@ -621,7 +633,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          {:ok, wf} <- Workflows.save_graph(socket.assigns.wf, graph) do
       {:noreply,
        socket
-       |> assign(wf: wf, graph: graph, history: h, problems: problems(graph))
+       # Undone settings show as saved, not as the bad text typed before.
+       |> assign(wf: wf, graph: graph, history: h, problems: problems(graph), json_errors: %{})
        |> clean_selection()
        |> assign_display()}
     else
@@ -742,6 +755,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp clip_nodes(_), do: []
+
+  defp error_message(%{"error" => %{"message" => m}}) when is_binary(m), do: m
+  defp error_message(%{"error" => m}) when is_binary(m), do: m
+  defp error_message(_), do: nil
 
   @impl true
   def render(assigns) do
@@ -1018,7 +1035,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </button>
         <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel">Cancel</button>
       </div>
-      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{@test_run.error["error"]["message"] || pretty(@test_run.error)}</div>
+      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_message(@test_run.error) || pretty(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
         <li :for={{id, steps} <- @test_steps} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
           <.run_badge status={List.last(steps).status} />

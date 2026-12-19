@@ -91,10 +91,15 @@ defmodule PhoenixKitAutomation.Web.Display do
   defp first_text(s), do: Enum.find_value(["prompt", "url", "text"], &(is_binary(s[&1]) && s[&1]))
 
   defp rules_text(rules) when is_list(rules) and rules != [] do
-    Enum.map_join(rules, " and ", fn r -> "#{r["path"]} #{op(r["op"])} #{r["value"]}" end)
+    rules
+    |> Enum.filter(&is_map/1)
+    |> Enum.map_join(" and ", fn r -> "#{text(r["path"])} #{op(r["op"])} #{text(r["value"])}" end)
   end
 
   defp rules_text(_), do: "No rules yet"
+
+  defp text(v) when is_binary(v) or is_number(v) or is_boolean(v) or is_nil(v), do: to_string(v)
+  defp text(v), do: Jason.encode!(v)
 
   defp op("eq"), do: "="
   defp op("ne"), do: "≠"

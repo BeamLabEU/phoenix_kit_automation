@@ -104,17 +104,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def handle_event("deactivate", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
-      Workflows.deactivate(wf, actor(socket))
+      case Workflows.deactivate(wf, actor(socket)) do
+        {:ok, _} ->
+          {:noreply,
+           socket |> put_flash(:info, "#{wf.name} is off. Runs already going carry on.") |> load()}
 
-      {:noreply,
-       socket |> put_flash(:info, "#{wf.name} is off. Runs already going carry on.") |> load()}
+        {:error, reason} ->
+          {:noreply,
+           socket |> put_flash(:error, "Couldn't switch it off: #{reason_text(reason)}") |> load()}
+      end
     else
       _ -> {:noreply, socket}
     end
   end
 
   def handle_event("run", %{"uuid" => uuid}, socket) do
-    with true <- operate?(socket), %{} = wf <- Workflows.get(uuid) do
+    with true <- operate?(socket),
+         %{status: status} = wf when status != "archived" <- Workflows.get(uuid) do
       case Workflows.run_now(wf, %{}, actor: actor(socket), draft: wf.status != "active") do
         {:ok, run} ->
           {:noreply, push_navigate(socket, to: run_path(run))}
@@ -139,11 +145,19 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def handle_event("archive", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
-      if wf.status == "archived",
-        do: Workflows.update(wf, %{status: "draft"}),
-        else: Workflows.archive(wf)
+      result =
+        if wf.status == "archived",
+          do: Workflows.update(wf, %{status: "draft"}),
+          else: Workflows.archive(wf)
 
-      {:noreply, load(socket)}
+      case result do
+        {:ok, _} ->
+          {:noreply, load(socket)}
+
+        {:error, reason} ->
+          {:noreply,
+           socket |> put_flash(:error, "That didn't work: #{reason_text(reason)}") |> load()}
+      end
     else
       _ -> {:noreply, socket}
     end
@@ -169,7 +183,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text(:no_trigger), do: "the workflow has no trigger"
   def reason_text({:no_trigger, _}), do: "the workflow has no trigger"
   def reason_text(r) when is_atom(r), do: r |> Atom.to_string() |> String.replace("_", " ")
-  def reason_text(r), do: inspect(r)
+  def reason_text(%Ecto.Changeset{} = cs), do: first_error(cs)
+  def reason_text(r), do: inspect(r, limit: 4)
 
   defp first_error(cs) do
     Enum.map_join(cs.errors, ", ", fn {f, {msg, _}} -> "#{f} #{msg}" end)
