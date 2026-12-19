@@ -19,7 +19,15 @@ watch, pause, step through, inspect and correct running work.
 - **Pause, step, resume, cancel**; **breakpoints** on nodes (a run pauses
   before them); **approve / reject** for "Ask a person" steps; **edit and
   retry** a failed step (its input or its settings), **pass on** or **skip**
-  it, or **run again from here** as a new run with changes.
+  it, or **run again from here** as a new run with changes (not from a node
+  inside a "For each": run again from the For each). Carrying on a failed
+  run (retry, skip) brings back the branches its failure cancelled.
+
+  Known limits: a breakpoint stops a running run; a step that became ready
+  while the run was already paused is released by Resume like any other (use
+  Step to go one at a time). A person's retry is admitted at once, even over
+  `max_concurrency`. The budget is checked after each step's cost, so
+  parallel steps can overshoot it by one round.
 - **Live threads**: every run going on right now, which stage each item is
   at, with pause / resume for one run or all.
 - **Records**: results saved by the "Save record" node, per collection.

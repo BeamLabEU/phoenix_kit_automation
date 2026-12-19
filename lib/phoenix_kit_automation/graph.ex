@@ -50,6 +50,14 @@ defmodule PhoenixKitAutomation.Graph do
     end)
   end
 
+  @doc "Whether `node_id` runs once per item of a \"For each\" (inside its scope)."
+  def inside_loop?(graph, node_id) do
+    case stacks(graph) do
+      {:ok, stacks, _} -> Map.get(stacks, node_id, []) != []
+      _ -> false
+    end
+  end
+
   @doc "Node id → the \"For each\" node id it closes, for every \"Collect\"."
   def scopes(graph) do
     case stacks(graph) do
@@ -226,6 +234,10 @@ defmodule PhoenixKitAutomation.Graph do
 
         node["type"] == @collect and length(ins) > 1 ->
           {:halt, {:error, [{id, "\"Collect\" takes one connection; merge first"}]}}
+
+        # Nothing in between: no item would ever arrive inside the scope.
+        node["type"] == @collect and Enum.any?(ins, &(&1["from"] == List.last(hd(in_stacks)))) ->
+          {:halt, {:error, [{id, "Put at least one node between \"For each\" and \"Collect\""}]}}
 
         node["type"] == @collect ->
           [stack] = in_stacks

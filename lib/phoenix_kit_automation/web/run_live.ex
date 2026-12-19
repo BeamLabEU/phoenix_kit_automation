@@ -228,6 +228,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     do: "Not possible while it is #{status_label(status) |> String.downcase()}."
 
   defp error_text(:not_found), do: "It no longer exists."
+
+  defp error_text(:inside_loop),
+    do: "This node runs once per item of a \"For each\": run again from the For each instead."
+
+  defp error_text(:no_such_node), do: "That node isn't in this run's version."
   defp error_text(other), do: "That didn't work: #{inspect(other, limit: 4)}"
 
   defp blank(nil), do: nil

@@ -384,4 +384,61 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert [%Run{uuid: uuid}] = Workflows.live_runs(workflow: wf.uuid)
     assert uuid == run.uuid
   end
+
+  test "carrying on a failed run brings back the branches its failure cancelled" do
+    wf =
+      workflow(
+        graph(
+          [{"s", @manual, %{}}, {"ask", "automation.approval", %{}}, {"b", "test.boom", %{}}],
+          [{"s", "out", "ask"}, {"s", "out", "b"}]
+        )
+      )
+
+    run = run!(wf)
+    assert run.status == "failed"
+    assert step(run, "ask").status == "cancelled"
+
+    {:ok, _} = Engine.skip_step(step(run, "b"), nil, pass: true)
+    drain()
+    run = Workflows.get_run(run.uuid)
+
+    # Not "succeeded" with a branch never run: the approval waits again.
+    assert run.status == "running"
+    assert step(run, "ask").status == "waiting"
+  end
+
+  test "rerun_from refuses a node that isn't there or runs inside a For each" do
+    wf =
+      workflow(
+        graph(
+          [
+            {"start", @manual, %{}},
+            {"each", "automation.for_each", %{"list" => "{{ nums }}", "as" => "element"}},
+            {"dbl", "test.double", %{"field" => "element"}},
+            {"col", "automation.collect", %{"field" => "doubled", "pick" => "dbl"}}
+          ],
+          [{"start", "out", "each"}, {"each", "item", "dbl"}, {"dbl", "out", "col"}]
+        )
+      )
+
+    run = run!(wf, %{"nums" => [1, 2]})
+    assert {:error, :no_such_node} = Engine.rerun_from(run, "nope")
+    assert {:error, :inside_loop} = Engine.rerun_from(run, "dbl")
+    assert {:ok, _} = Engine.rerun_from(run, "each")
+  end
+
+  test "a Collect straight after its For each is refused" do
+    g =
+      graph(
+        [
+          {"start", @manual, %{}},
+          {"each", "automation.for_each", %{"list" => "{{ nums }}"}},
+          {"col", "automation.collect", %{}}
+        ],
+        [{"start", "out", "each"}, {"each", "item", "col"}]
+      )
+
+    assert {:error, [{"col", "Put at least one node between" <> _}]} =
+             PhoenixKitAutomation.Graph.validate(g)
+  end
 end

@@ -703,7 +703,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     |> ancestors(id, MapSet.new())
     |> Enum.map(&Graph.node(graph, &1))
     |> Enum.reject(&is_nil/1)
-    |> Enum.map(&(&1["output_key"] || &1["id"]))
+    |> Enum.map(&(get_in(&1, ["settings", "output_key"]) || &1["id"]))
   end
 
   defp ancestors(edges, id, seen) do
@@ -716,8 +716,25 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     |> Map.put("settings", settings)
     |> put_text("name", params["name"])
     |> put_text("note", params["note"])
-    |> put_text("output_key", params["output_key"])
+    |> put_output_key(params["output_key"])
   end
+
+  # Where the engine reads it: the node's settings.
+  defp put_output_key(n, nil), do: n
+
+  defp put_output_key(n, value) when is_binary(value) do
+    settings = n["settings"] || %{}
+
+    settings =
+      case String.trim(value) do
+        "" -> Map.delete(settings, "output_key")
+        v -> Map.put(settings, "output_key", v)
+      end
+
+    n |> Map.put("settings", settings) |> Map.delete("output_key")
+  end
+
+  defp put_output_key(n, _), do: n
 
   defp add_rule(n, field) do
     rules =
@@ -954,7 +971,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <div class="collapse-content space-y-1">
             <div :if={@spec.output == :put} class="form-control">
               <label class="label py-1"><span class="label-text text-sm">Put the result under</span></label>
-              <input type="text" name="output_key" value={@node["output_key"]} placeholder={@node["id"]} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
+              <input type="text" name="output_key" value={get_in(@node, ["settings", "output_key"])} placeholder={@node["id"]} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
             </div>
             <div class="form-control">
               <label class="label py-1"><span class="label-text text-sm">Note</span></label>

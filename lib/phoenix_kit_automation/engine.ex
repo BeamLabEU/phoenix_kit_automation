@@ -148,13 +148,8 @@ defmodule PhoenixKitAutomation.Engine do
   @doc "Saves the workflow's draft as a new numbered version."
   def freeze(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph) do
-      number =
-        (repo().one(from(v in Version, where: v.workflow_uuid == ^wf.uuid, select: max(v.number))) ||
-           0) + 1
-
-      repo().insert(%Version{
+      insert_version(wf.uuid, %Version{
         workflow_uuid: wf.uuid,
-        number: number,
         graph: wf.graph,
         settings: wf.settings,
         note: note,
@@ -323,11 +318,7 @@ defmodule PhoenixKitAutomation.Engine do
           lease_until: nil
         })
 
-      run =
-        if run.status == "failed",
-          do: update_run!(run, %{status: "running", error: nil, finished_at: nil}),
-          else: run
-
+      run = reopen(run)
       if run.status == "running", do: enqueue(step)
       {run, step}
     end)
@@ -358,11 +349,7 @@ defmodule PhoenixKitAutomation.Engine do
           finished_at: now_usec()
         })
 
-      run =
-        if run.status == "failed",
-          do: update_run!(run, %{status: "running", error: nil, finished_at: nil}),
-          else: run
-
+      run = reopen(run)
       emit(%{ctx | run: run}, step, emissions)
       finish_if_done(%{ctx | run: run})
       {repo().get!(Run, run.uuid), step}
@@ -458,14 +445,29 @@ defmodule PhoenixKitAutomation.Engine do
         ) || run.input
 
     wf = repo().get!(Workflow, run.workflow_uuid)
+    base = repo().get(Version, opts[:version] || run.version_uuid)
 
-    with {:ok, version} <- fork_version(run, node_id, opts) do
+    with :ok <- rerun_allowed(base, node_id),
+         {:ok, version} <- fork_version(run, node_id, opts) do
       start_run(wf, step,
         version: version.uuid,
         title: run.title,
         parent: run.uuid,
         actor: opts[:actor]
       )
+    end
+  end
+
+  # A node of the version, not a trigger, and not inside a "For each" (its
+  # Collect would wait for items that never come): run again from the
+  # For each instead.
+  defp rerun_allowed(nil, _node_id), do: {:error, :version_not_found}
+
+  defp rerun_allowed(%Version{graph: graph}, node_id) do
+    cond do
+      Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
+      Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
+      true -> :ok
     end
   end
 
@@ -506,16 +508,31 @@ defmodule PhoenixKitAutomation.Engine do
       "to_port" => "in"
     }
 
-    repo().insert(%Version{
+    insert_version(run.workflow_uuid, %Version{
       workflow_uuid: run.workflow_uuid,
-      number:
-        (repo().one(
-           from(v in Version, where: v.workflow_uuid == ^run.workflow_uuid, select: max(v.number))
-         ) || 0) + 1,
       graph: %{"nodes" => [start | nodes], "edges" => [edge | edges]},
       settings: base.settings,
       note: "re-run from #{node_id} of run #{run.uuid}"
     })
+  end
+
+  # The next number, taken under the workflow's lock so two versions made at
+  # once don't collide on the unique index.
+  defp insert_version(workflow_uuid, %Version{} = v) do
+    repo().transaction(fn ->
+      lock_workflow(workflow_uuid)
+
+      number =
+        (repo().one(
+           from(x in Version, where: x.workflow_uuid == ^workflow_uuid, select: max(x.number))
+         ) ||
+           0) + 1
+
+      case repo().insert(%{v | number: number}) do
+        {:ok, v} -> v
+        {:error, e} -> repo().rollback(e)
+      end
+    end)
   end
 
   defp reachable(graph, id, seen \\ MapSet.new()) do
@@ -880,6 +897,23 @@ defmodule PhoenixKitAutomation.Engine do
     event(run, nil, "run_failed", nil, error)
     update_run!(run, %{status: "failed", error: error, finished_at: now(), current_nodes: []})
   end
+
+  # A failed run that a person carries on (retry, skip): back to running, and
+  # the steps its failure cancelled are ready again, so no branch is lost.
+  # (In a failed run every cancelled step was cancelled by the failure: a
+  # cancelled run can't be carried on.) A person's retry is admitted at once,
+  # even over the workflow's max_concurrency.
+  defp reopen(%Run{status: "failed"} = run) do
+    {_, revived} =
+      from(s in Step, where: s.run_uuid == ^run.uuid and s.status == "cancelled", select: s)
+      |> repo().update_all(set: [status: "ready", updated_at: now_usec()])
+
+    run = update_run!(run, %{status: "running", error: nil, finished_at: nil})
+    Enum.each(revived, &enqueue/1)
+    run
+  end
+
+  defp reopen(run), do: run
 
   defp cancel_open_steps(run) do
     from(s in Step, where: s.run_uuid == ^run.uuid and s.status in ["ready", "waiting"])
@@ -1262,7 +1296,7 @@ defmodule PhoenixKitAutomation.Engine do
         from(s in Step, where: s.status == "running" and s.lease_until < ^now, select: s.uuid)
       )
 
-    Enum.each(expired, &expire_lease/1)
+    Enum.each(expired, &isolated(fn -> expire_lease(&1) end, "expire_lease"))
 
     from(s in Step,
       join: r in Run,
@@ -1295,21 +1329,36 @@ defmodule PhoenixKitAutomation.Engine do
 
     from(r in Run, where: r.status == "queued", distinct: true, select: r.workflow_uuid)
     |> repo().all()
-    |> Enum.each(&admit/1)
+    |> Enum.each(&isolated(fn -> admit(&1) end, "admit"))
 
     :ok
   end
 
   defp expire_lease(step_uuid) do
-    repo().transaction(fn ->
-      with %Step{} = s <- repo().get(Step, step_uuid),
-           %Run{} = run <- lock_run(s.run_uuid),
-           %Step{status: "running"} = step <- lock_step(step_uuid) do
-        ctx = context(run)
-        spec = spec_of(ctx, step.node_id)
-        fail(ctx, step, spec, :lease_expired, %{})
-      end
-    end)
+    {:ok, workflow} =
+      repo().transaction(fn ->
+        with %Step{} = s <- repo().get(Step, step_uuid),
+             %Run{} = run <- lock_run(s.run_uuid),
+             %Step{status: "running"} = step <- lock_step(step_uuid) do
+          ctx = context(run)
+          spec = spec_of(ctx, step.node_id)
+          fail(ctx, step, spec, :lease_expired, %{})
+          run.workflow_uuid
+        else
+          _ -> nil
+        end
+      end)
+
+    # A run that failed here frees its slot now, not at the next tick.
+    if workflow, do: admit(workflow)
+  end
+
+  # One bad run or workflow must not stop the tick for all the others.
+  defp isolated(fun, what) do
+    fun.()
+  rescue
+    e ->
+      Logger.error("[PhoenixKitAutomation.Engine] tick #{what} failed: #{inspect(e.__struct__)}")
   end
 
   # ── queueing ────────────────────────────────────────────────────────
