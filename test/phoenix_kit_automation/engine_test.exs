@@ -295,6 +295,67 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert step(again, "b").output["b"] == 8
   end
 
+  test "rerun_from with override changes that node's settings in the new run" do
+    wf =
+      workflow(
+        graph(
+          [
+            {"s", @manual, %{}},
+            {"a", "test.double", %{}},
+            {"b", "test.double", %{"field" => "a"}}
+          ],
+          [{"s", "out", "a"}, {"a", "out", "b"}]
+        )
+      )
+
+    run = run!(wf, %{"n" => 2})
+    {:ok, again} = Engine.rerun_from(run, "b", override: %{"field" => "n"})
+    drain()
+    again = Workflows.get_run(again.uuid)
+    assert step(again, "b").output["b"] == 4
+  end
+
+  test "a breakpoint pauses the run before the node; step and resume go on" do
+    g =
+      graph(
+        [
+          {"s", @manual, %{}},
+          {"a", "test.double", %{}},
+          {"b", "test.double", %{"field" => "a"}},
+          {"c", "test.double", %{"field" => "b"}}
+        ],
+        [{"s", "out", "a"}, {"a", "out", "b"}, {"b", "out", "c"}]
+      )
+
+    # Marked in the graph: every run of it stops there.
+    nodes =
+      Enum.map(g["nodes"], &if(&1["id"] == "b", do: Map.put(&1, "breakpoint", true), else: &1))
+
+    wf = workflow(%{g | "nodes" => nodes})
+
+    run = run!(wf, %{"n" => 1})
+    assert run.status == "paused"
+    assert run.breakpoints == ["b"]
+    assert step(run, "a").status == "succeeded"
+    assert step(run, "b").status == "ready"
+
+    # Set on a live run: pause at c too.
+    {:ok, _} = Engine.set_breakpoints(run, ["b", "c"])
+    {:ok, _} = Engine.resume(Workflows.get_run(run.uuid))
+    drain()
+    run = Workflows.get_run(run.uuid)
+    assert run.status == "paused"
+    assert step(run, "b").status == "succeeded"
+    assert step(run, "c").status == "ready"
+
+    {:ok, _} = Engine.step(run)
+    drain()
+    run = Workflows.get_run(run.uuid)
+    assert run.status == "succeeded"
+    assert step(run, "c").output["c"] == 8
+    assert Enum.any?(Workflows.events(run), &(&1.kind == "breakpoint"))
+  end
+
   test "cancel stops a run and frees its slot" do
     wf =
       workflow(

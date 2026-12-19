@@ -138,6 +138,7 @@ defmodule PhoenixKitAutomation.Migrations do
         error jsonb,
         cost numeric(28, 18) NOT NULL DEFAULT 0,
         current_nodes jsonb NOT NULL DEFAULT '[]'::jsonb,
+        breakpoints jsonb NOT NULL DEFAULT '[]'::jsonb,
         counts jsonb NOT NULL DEFAULT '{}'::jsonb,
         deadline_at timestamp(0) without time zone,
         started_at timestamp(0) without time zone,

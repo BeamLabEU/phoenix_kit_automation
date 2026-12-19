@@ -1,0 +1,346 @@
+defmodule PhoenixKitAutomation.Web.Fields do
+  @moduledoc false
+  # A node's settings form: one input per field type, and reading it back.
+  use Phoenix.Component
+
+  alias PhoenixKitAutomation.{Condition, Node}
+
+  attr(:field, :map, required: true)
+  attr(:value, :any, default: nil)
+  attr(:error, :string, default: nil)
+  attr(:raw, :string, default: nil, doc: "unparsed text of a JSON field")
+  attr(:disabled, :boolean, default: false)
+
+  def field_input(assigns) do
+    ~H"""
+    <div class="form-control w-full">
+      <label class="label py-1">
+        <span class="label-text text-sm font-medium">
+          {@field.label}<span :if={@field.required} class="text-error"> *</span>
+        </span>
+      </label>
+      {render_input(assigns)}
+      <p :if={@error} class="text-error text-xs mt-1">{@error}</p>
+      <p :if={@field.help} class="text-xs text-base-content/60 mt-1">{@field.help}</p>
+    </div>
+    """
+  end
+
+  defp render_input(%{field: %{type: type}} = assigns) when type in [:string, :path, :cron] do
+    ~H"""
+    <input
+      type="text"
+      name={"s[#{@field.key}]"}
+      value={to_text(@value)}
+      placeholder={@field.placeholder}
+      class="input input-sm input-bordered w-full font-mono"
+      disabled={@disabled}
+      phx-debounce="400"
+    />
+    """
+  end
+
+  defp render_input(%{field: %{type: :template}} = assigns) do
+    ~H"""
+    <textarea
+      name={"s[#{@field.key}]"}
+      rows={if String.length(to_text(@value)) > 60, do: 3, else: 1}
+      placeholder={@field.placeholder}
+      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs leading-snug"
+      disabled={@disabled}
+      phx-debounce="400"
+    >{to_text(@value)}</textarea>
+    """
+  end
+
+  defp render_input(%{field: %{type: :text}} = assigns) do
+    ~H"""
+    <textarea
+      name={"s[#{@field.key}]"}
+      rows="4"
+      placeholder={@field.placeholder}
+      class="textarea textarea-sm textarea-bordered w-full text-sm"
+      disabled={@disabled}
+      phx-debounce="400"
+    >{to_text(@value)}</textarea>
+    """
+  end
+
+  defp render_input(%{field: %{type: type}} = assigns) when type in [:number, :integer] do
+    ~H"""
+    <input
+      type="number"
+      step={if @field.type == :integer, do: "1", else: "any"}
+      name={"s[#{@field.key}]"}
+      value={@value}
+      class="input input-sm input-bordered w-full"
+      disabled={@disabled}
+      phx-debounce="400"
+    />
+    """
+  end
+
+  defp render_input(%{field: %{type: :boolean}} = assigns) do
+    ~H"""
+    <input type="hidden" name={"s[#{@field.key}]"} value="false" />
+    <input
+      type="checkbox"
+      name={"s[#{@field.key}]"}
+      value="true"
+      checked={@value in [true, "true"]}
+      class="toggle toggle-sm toggle-primary"
+      disabled={@disabled}
+    />
+    """
+  end
+
+  defp render_input(%{field: %{type: :select}} = assigns) do
+    assigns = assign(assigns, options: options(assigns.field))
+
+    ~H"""
+    <select name={"s[#{@field.key}]"} class="select select-sm select-bordered w-full" disabled={@disabled}>
+      <option :if={!@field.required or @value in [nil, ""]} value="">—</option>
+      <option :for={{label, value} <- @options} value={value} selected={to_string(value) == to_string(@value)}>
+        {label}
+      </option>
+    </select>
+    """
+  end
+
+  defp render_input(%{field: %{type: type}} = assigns) when type in [:list, :multiselect] do
+    ~H"""
+    <textarea
+      name={"s[#{@field.key}]"}
+      rows="3"
+      placeholder="One per line"
+      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs"
+      disabled={@disabled}
+      phx-debounce="400"
+    >{Enum.join(List.wrap(@value), "\n")}</textarea>
+    """
+  end
+
+  defp render_input(%{field: %{type: :keyvalue}} = assigns) do
+    ~H"""
+    <textarea
+      name={"s[#{@field.key}]"}
+      rows="4"
+      placeholder="name = {{ value }}"
+      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs"
+      disabled={@disabled}
+      phx-debounce="400"
+    >{keyvalue_text(@value)}</textarea>
+    <p class="text-xs text-base-content/60 mt-1">One per line: <code>field = value</code>.</p>
+    """
+  end
+
+  defp render_input(%{field: %{type: :json}} = assigns) do
+    ~H"""
+    <textarea
+      name={"s[#{@field.key}]"}
+      rows="5"
+      class={["textarea textarea-sm textarea-bordered w-full font-mono text-xs", @error && "textarea-error"]}
+      disabled={@disabled}
+      phx-debounce="600"
+    >{@raw || json_text(@value)}</textarea>
+    """
+  end
+
+  defp render_input(%{field: %{type: :conditions}} = assigns) do
+    assigns = assign(assigns, rules: List.wrap(assigns.value), ops: Condition.ops())
+
+    ~H"""
+    <div class="space-y-2">
+      <div :for={{rule, i} <- Enum.with_index(@rules)} class="flex gap-1 items-center">
+        <input
+          type="text"
+          name={"s[#{@field.key}][#{i}][path]"}
+          value={rule["path"]}
+          placeholder="field"
+          class="input input-xs input-bordered w-28 font-mono"
+          phx-debounce="400"
+          disabled={@disabled}
+        />
+        <select name={"s[#{@field.key}][#{i}][op]"} class="select select-xs select-bordered w-28" disabled={@disabled}>
+          <option :for={op <- @ops} value={op} selected={rule["op"] == op}>{op_label(op)}</option>
+        </select>
+        <input
+          type="text"
+          name={"s[#{@field.key}][#{i}][value]"}
+          value={to_text(rule["value"])}
+          placeholder="value"
+          class="input input-xs input-bordered flex-1 font-mono min-w-0"
+          phx-debounce="400"
+          disabled={@disabled}
+        />
+        <button
+          :if={!@disabled}
+          type="button"
+          class="btn btn-ghost btn-xs btn-square"
+          phx-click="rule_remove"
+          phx-value-field={@field.key}
+          phx-value-index={i}
+          aria-label="Remove rule"
+        >
+          ×
+        </button>
+      </div>
+      <button :if={!@disabled} type="button" class="btn btn-ghost btn-xs" phx-click="rule_add" phx-value-field={@field.key}>
+        + Rule
+      </button>
+    </div>
+    """
+  end
+
+  defp render_input(assigns) do
+    ~H"""
+    <input type="text" name={"s[#{@field.key}]"} value={to_text(@value)} class="input input-sm input-bordered w-full" />
+    """
+  end
+
+  def options(field) do
+    field
+    |> Node.options()
+    |> Enum.map(fn
+      {label, value} -> {label, value}
+      value -> {to_string(value), value}
+    end)
+  end
+
+  defp op_label(op) do
+    %{
+      "eq" => "=",
+      "ne" => "≠",
+      "gt" => ">",
+      "gte" => "≥",
+      "lt" => "<",
+      "lte" => "≤",
+      "contains" => "contains",
+      "not_contains" => "doesn't contain",
+      "starts_with" => "starts with",
+      "ends_with" => "ends with",
+      "in" => "is one of",
+      "exists" => "exists",
+      "not_exists" => "is missing",
+      "empty" => "is empty",
+      "not_empty" => "isn't empty",
+      "true" => "is true",
+      "false" => "is false",
+      "matches" => "matches regex"
+    }[op] || op
+  end
+
+  defp to_text(nil), do: ""
+  defp to_text(v) when is_binary(v), do: v
+  defp to_text(v) when is_map(v) or is_list(v), do: Jason.encode!(v)
+  defp to_text(v), do: to_string(v)
+
+  defp json_text(nil), do: ""
+  defp json_text(v), do: Jason.encode!(v, pretty: true)
+
+  defp keyvalue_text(list) when is_list(list),
+    do:
+      Enum.map_join(list, "\n", fn
+        %{"key" => k, "value" => v} -> "#{k} = #{to_text(v)}"
+        _ -> ""
+      end)
+
+  defp keyvalue_text(_), do: ""
+
+  @doc """
+  The settings a form submitted, typed by the fields: `{settings, json_errors}`
+  where `json_errors` maps a field key to `{raw_text, message}` (the field
+  keeps its previous value).
+  """
+  def parse(params, fields, previous) do
+    Enum.reduce(fields, {previous, %{}}, fn field, {acc, errors} ->
+      case Map.fetch(params, field.key) do
+        :error ->
+          {acc, errors}
+
+        {:ok, raw} ->
+          case cast(field.type, raw) do
+            {:ok, value} -> {Map.put(acc, field.key, value), errors}
+            {:error, msg} -> {acc, Map.put(errors, field.key, {raw, msg})}
+          end
+      end
+    end)
+  end
+
+  defp cast(type, raw) when type in [:number, :integer] do
+    case String.trim(to_string(raw)) do
+      "" -> {:ok, nil}
+      s -> parse_number(type, s)
+    end
+  end
+
+  defp cast(:boolean, raw), do: {:ok, raw in ["true", true]}
+
+  defp cast(type, raw) when type in [:list, :multiselect],
+    do:
+      {:ok,
+       raw
+       |> to_string()
+       |> String.split("\n")
+       |> Enum.map(&String.trim/1)
+       |> Enum.reject(&(&1 == ""))}
+
+  defp cast(:keyvalue, raw) do
+    pairs =
+      raw
+      |> to_string()
+      |> String.split("\n")
+      |> Enum.flat_map(fn line ->
+        case String.split(line, "=", parts: 2) do
+          [k, v] ->
+            if String.trim(k) == "",
+              do: [],
+              else: [%{"key" => String.trim(k), "value" => String.trim(v)}]
+
+          _ ->
+            []
+        end
+      end)
+
+    {:ok, pairs}
+  end
+
+  defp cast(:json, raw) do
+    case String.trim(to_string(raw)) do
+      "" ->
+        {:ok, nil}
+
+      text ->
+        case Jason.decode(text) do
+          {:ok, v} -> {:ok, v}
+          {:error, e} -> {:error, "Not valid JSON: " <> Exception.message(e)}
+        end
+    end
+  end
+
+  defp cast(:conditions, %{} = rows) do
+    rules =
+      rows
+      |> Enum.sort_by(fn {i, _} -> String.to_integer(i) end)
+      |> Enum.map(fn {_, r} -> Map.take(r, ["path", "op", "value"]) end)
+
+    {:ok, rules}
+  end
+
+  defp cast(:conditions, _), do: {:ok, []}
+  defp cast(_type, raw), do: {:ok, raw}
+
+  defp parse_number(:integer, s) do
+    case Integer.parse(s) do
+      {n, ""} -> {:ok, n}
+      _ -> {:error, "A whole number"}
+    end
+  end
+
+  defp parse_number(:number, s) do
+    case Float.parse(s) do
+      {f, ""} -> {:ok, if(f == trunc(f) and not String.contains?(s, "."), do: trunc(f), else: f)}
+      _ -> {:error, "A number"}
+    end
+  end
+end

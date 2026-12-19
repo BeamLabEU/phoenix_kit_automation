@@ -31,6 +31,7 @@ defmodule PhoenixKitAutomation.Schemas.Run do
     field(:error, :map)
     field(:cost, :decimal, default: Decimal.new(0))
     field(:current_nodes, {:array, :string}, default: [])
+    field(:breakpoints, {:array, :string}, default: [])
     field(:counts, :map, default: %{})
     field(:deadline_at, :naive_datetime)
     field(:started_at, :naive_datetime)

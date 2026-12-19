@@ -1,0 +1,1038 @@
+defmodule PhoenixKitAutomation.Web.EditorLive do
+  @moduledoc """
+  The workflow editor: the canvas, a palette of every node the installed
+  modules offer, a settings panel for the selected node, undo and redo,
+  automatic layout, checks, workflow settings and versions, and test runs
+  drawn live on the canvas with each node's input and output.
+
+  Every change is saved to the draft at once; triggers run the active
+  version, so editing never touches what is running.
+  """
+  use PhoenixKitWeb, :live_view
+
+  import PhoenixKitAutomation.Web.Helpers
+  import PhoenixKitAutomation.Web.Fields
+
+  alias PhoenixKitAutomation.{Editing, Engine, Graph, Node, Registry, Workflows}
+  alias PhoenixKitAutomation.Web.{Display, WorkflowsLive}
+  alias PhoenixLiveFlow.History
+
+  @impl true
+  def mount(%{"uuid" => uuid}, _session, socket) do
+    case Workflows.get(uuid) do
+      nil ->
+        {:ok,
+         socket
+         |> put_flash(:error, "That workflow doesn't exist.")
+         |> push_navigate(to: workflows_path())}
+
+      wf ->
+        if connected?(socket), do: Engine.subscribe()
+
+        {:ok,
+         socket
+         |> assign(
+           page_title: wf.name,
+           wf: wf,
+           graph: normalize(wf.graph),
+           registry: Registry.all(),
+           palette: Registry.palette(),
+           history: History.new(),
+           selected: [],
+           selected_edges: [],
+           json_errors: %{},
+           problems: problems(wf.graph),
+           panel: :node,
+           pending_wire: nil,
+           palette_query: "",
+           test_run: nil,
+           test_steps: %{},
+           test_input: nil,
+           test_error: nil,
+           fetching_sample: false
+         )
+         |> assign_display()}
+    end
+  end
+
+  defp normalize(graph), do: Map.merge(Graph.empty(), graph || %{})
+
+  defp problems(graph) do
+    case Graph.validate(graph, strict: true) do
+      {:ok, _} -> []
+      {:error, p} -> p
+    end
+  end
+
+  defp assign_display(socket) do
+    assign(socket, display: Display.graph(socket.assigns.graph, socket.assigns.registry))
+    |> assign_overlay()
+  end
+
+  defp assign_overlay(socket) do
+    case socket.assigns.test_run do
+      nil ->
+        assign(socket,
+          overlay: %{status: problem_status(socket.assigns.problems), badges: %{}, edges: %{}}
+        )
+
+      _run ->
+        steps = socket.assigns.test_steps |> Map.values() |> List.flatten()
+        assign(socket, overlay: Display.overlay(socket.assigns.graph, steps))
+    end
+  end
+
+  # Before any test run, nodes with a problem are drawn as failed.
+  defp problem_status(problems) do
+    for {id, _} <- problems, id != nil, into: %{}, do: {id, "failed"}
+  end
+
+  # ── changes to the graph ─────────────────────────────────────────────
+
+  defp change(socket, fun) do
+    if edit?(socket) do
+      before = socket.assigns.graph
+
+      case fun.(before) do
+        {:ok, graph} -> {:noreply, commit(socket, before, graph)}
+        {:ok, graph, extra} -> {:noreply, commit(socket, before, graph) |> after_change(extra)}
+        {:error, message} -> {:noreply, put_flash(socket, :error, message)}
+      end
+    else
+      {:noreply, put_flash(socket, :error, "You can look at this workflow but not change it.")}
+    end
+  end
+
+  defp commit(socket, before, graph) do
+    if graph == before do
+      socket
+    else
+      {:ok, wf} = Workflows.save_graph(socket.assigns.wf, graph)
+
+      socket
+      |> assign(
+        wf: wf,
+        graph: graph,
+        history: History.push(socket.assigns.history, before),
+        problems: problems(graph)
+      )
+      |> clean_selection()
+      |> assign_display()
+    end
+  end
+
+  defp after_change(socket, {:select, ids}),
+    do: assign(socket, selected: ids, selected_edges: [], panel: :node)
+
+  defp after_change(socket, _), do: socket
+
+  defp clean_selection(socket) do
+    ids = MapSet.new(Graph.nodes(socket.assigns.graph), & &1["id"])
+    eids = MapSet.new(Graph.edges(socket.assigns.graph), & &1["id"])
+
+    assign(socket,
+      selected: Enum.filter(socket.assigns.selected, &MapSet.member?(ids, &1)),
+      selected_edges: Enum.filter(socket.assigns.selected_edges, &MapSet.member?(eids, &1))
+    )
+  end
+
+  # ── canvas events ────────────────────────────────────────────────────
+
+  @impl true
+  def handle_event("flow:move", %{"moves" => moves}, socket),
+    do: change(socket, &Editing.move(&1, moves))
+
+  def handle_event("flow:connect", p, socket) do
+    change(
+      socket,
+      &Editing.connect(
+        &1,
+        p["from"],
+        p["from_port"],
+        p["to"],
+        p["to_port"],
+        socket.assigns.registry
+      )
+    )
+  end
+
+  def handle_event("flow:delete", %{"nodes" => nodes, "edges" => edges}, socket),
+    do: change(socket, &Editing.delete(&1, nodes, edges))
+
+  def handle_event("flow:select", %{"nodes" => nodes, "edges" => edges}, socket),
+    do: {:noreply, assign(socket, selected: nodes, selected_edges: edges, panel: :node)}
+
+  def handle_event("flow:open", %{"id" => id}, socket),
+    do: {:noreply, assign(socket, selected: [id], selected_edges: [], panel: :node)}
+
+  def handle_event("flow:add", %{"type" => type, "x" => x, "y" => y}, socket),
+    do: add(socket, type, x, y, nil)
+
+  def handle_event(
+        "flow:paste",
+        %{"nodes" => nodes, "edges" => edges, "x" => x, "y" => y},
+        socket
+      ) do
+    change(socket, fn g ->
+      {:ok, g, ids} = Editing.paste(g, nodes, edges, x, y)
+      {:ok, g, {:select, ids}}
+    end)
+  end
+
+  def handle_event(
+        "flow:wire_dropped",
+        %{"from" => from, "from_port" => port, "x" => x, "y" => y},
+        socket
+      ) do
+    if edit?(socket),
+      do:
+        {:noreply,
+         assign(socket, pending_wire: %{from: from, port: port, x: x, y: y}, palette_query: "")},
+      else: {:noreply, socket}
+  end
+
+  def handle_event("flow:undo", _, socket), do: undo(socket, :undo)
+  def handle_event("flow:redo", _, socket), do: undo(socket, :redo)
+  def handle_event("flow:viewport", _, socket), do: {:noreply, socket}
+
+  def handle_event("layout", _, socket) do
+    {:noreply, socket} = change(socket, &Editing.layout/1)
+    {:noreply, push_event(socket, "flow:fit", %{})}
+  end
+
+  def handle_event("fit", _, socket), do: {:noreply, push_event(socket, "flow:fit", %{})}
+
+  # ── palette ──────────────────────────────────────────────────────────
+
+  def handle_event("palette_add", %{"type" => type}, socket) do
+    case socket.assigns.pending_wire do
+      %{x: x, y: y} = wire -> add(assign(socket, pending_wire: nil), type, x, y, wire)
+      nil -> add(socket, type, nil, nil, nil)
+    end
+  end
+
+  def handle_event("palette_search", %{"q" => q}, socket),
+    do: {:noreply, assign(socket, palette_query: q)}
+
+  def handle_event("close_wire", _, socket), do: {:noreply, assign(socket, pending_wire: nil)}
+
+  # ── node panel ───────────────────────────────────────────────────────
+
+  def handle_event("node_settings", %{"node" => id} = params, socket) do
+    node = Graph.node(socket.assigns.graph, id)
+    spec = node && socket.assigns.registry[node["type"]]
+
+    if node && spec do
+      {settings, errors} = parse(params["s"] || %{}, spec.settings, node["settings"] || %{})
+      json_errors = Map.put(socket.assigns.json_errors, id, errors)
+
+      socket = assign(socket, json_errors: json_errors)
+
+      change(socket, fn g ->
+        Editing.update_node(g, id, fn n ->
+          n
+          |> Map.put("settings", settings)
+          |> put_text("name", params["name"])
+          |> put_text("note", params["note"])
+          |> put_text("output_key", params["output_key"])
+        end)
+      end)
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("node_toggle", %{"node" => id}, socket) do
+    change(
+      socket,
+      &Editing.update_node(&1, id, fn n -> Map.put(n, "disabled", n["disabled"] != true) end)
+    )
+  end
+
+  def handle_event("node_delete", %{"node" => id}, socket),
+    do: change(socket, &Editing.delete(&1, [id], []))
+
+  def handle_event("node_duplicate", %{"node" => id}, socket) do
+    node = Graph.node(socket.assigns.graph, id)
+    pos = node["position"] || %{}
+
+    change(socket, fn g ->
+      {:ok, g, ids} =
+        Editing.paste(
+          g,
+          [%{"id" => id, "x" => pos["x"] || 0, "y" => pos["y"] || 0}],
+          [],
+          (pos["x"] || 0) + 40,
+          (pos["y"] || 0) + 40
+        )
+
+      {:ok, g, {:select, ids}}
+    end)
+  end
+
+  def handle_event("rule_add", %{"field" => field}, socket) do
+    with [id] <- socket.assigns.selected do
+      change(socket, fn g ->
+        Editing.update_node(g, id, fn n ->
+          rules =
+            List.wrap(get_in(n, ["settings", field])) ++
+              [%{"path" => "", "op" => "eq", "value" => ""}]
+
+          put_in(n, [Access.key("settings", %{}), field], rules)
+        end)
+      end)
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("rule_remove", %{"field" => field, "index" => index}, socket) do
+    with [id] <- socket.assigns.selected, {i, ""} <- Integer.parse(index) do
+      change(socket, fn g ->
+        Editing.update_node(g, id, fn n ->
+          rules = n |> get_in(["settings", field]) |> List.wrap() |> List.delete_at(i)
+          put_in(n, [Access.key("settings", %{}), field], rules)
+        end)
+      end)
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("focus_node", %{"node" => id}, socket) do
+    {:noreply,
+     socket
+     |> assign(selected: [id], selected_edges: [], panel: :node)
+     |> push_event("flow:focus", %{id: id})}
+  end
+
+  def handle_event("panel", %{"panel" => p}, socket),
+    do: {:noreply, assign(socket, panel: String.to_existing_atom(p))}
+
+  # ── workflow ─────────────────────────────────────────────────────────
+
+  def handle_event("workflow_meta", params, socket) do
+    if edit?(socket) do
+      settings =
+        %{
+          "max_concurrency" => int(params["max_concurrency"], 4),
+          "budget" => blank_nil(params["budget"]),
+          "deadline_minutes" => int(params["deadline_minutes"], nil)
+        }
+
+      with {:ok, wf} <-
+             Workflows.update(socket.assigns.wf, %{
+               name: params["name"],
+               description: params["description"]
+             }),
+           {:ok, wf} <- Workflows.update_settings(wf, settings) do
+        {:noreply, assign(socket, wf: wf, page_title: wf.name)}
+      else
+        _ -> {:noreply, put_flash(socket, :error, "Couldn't save: the name can't be empty.")}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("activate", _, socket) do
+    if edit?(socket) do
+      case Workflows.activate(socket.assigns.wf, actor(socket)) do
+        {:ok, wf} ->
+          {:noreply,
+           socket
+           |> assign(wf: wf)
+           |> put_flash(:info, "Switched on. Triggers now run this version.")}
+
+        {:error, problems} when is_list(problems) ->
+          {:noreply,
+           socket
+           |> assign(panel: :problems)
+           |> put_flash(:error, "Fix these first: " <> WorkflowsLive.problems_text(problems))}
+
+        {:error, other} ->
+          {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("deactivate", _, socket) do
+    if edit?(socket) do
+      {:ok, wf} = Workflows.deactivate(socket.assigns.wf, actor(socket))
+      {:noreply, assign(socket, wf: wf)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("restore_version", %{"uuid" => uuid}, socket) do
+    case Workflows.get_version(uuid) do
+      %{workflow_uuid: wid, graph: graph} when wid == socket.assigns.wf.uuid ->
+        change(socket, fn _ -> {:ok, normalize(graph)} end)
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  # ── test runs ────────────────────────────────────────────────────────
+
+  def handle_event("test_input", %{"input" => text}, socket),
+    do: {:noreply, assign(socket, test_input: text, test_error: nil)}
+
+  def handle_event("fetch_sample", _, socket) do
+    case first_trigger(socket) do
+      {node, spec} when spec.poll != nil ->
+        settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 3})
+        lv = self()
+
+        Task.start(fn ->
+          result =
+            Node.poll(spec, settings, nil, %{
+              workflow_uuid: socket.assigns.wf.uuid,
+              node_id: node["id"],
+              test: true
+            })
+
+          send(lv, {:sample, result})
+        end)
+
+        {:noreply, assign(socket, fetching_sample: true, test_error: nil)}
+
+      _ ->
+        {:noreply,
+         assign(socket,
+           test_error: "This trigger has nothing to fetch; type a test item instead."
+         )}
+    end
+  end
+
+  def handle_event("test_run", _, socket) do
+    with true <- operate?(socket),
+         {:ok, input} <- test_input(socket),
+         {:ok, run} <-
+           Workflows.run_now(socket.assigns.wf, input,
+             actor: actor(socket),
+             draft: true,
+             title: "Test run"
+           ) do
+      if connected?(socket), do: Engine.subscribe_run(run.uuid)
+
+      if old = socket.assigns.test_run,
+        do:
+          Phoenix.PubSub.unsubscribe(PhoenixKit.PubSubHelper.pubsub(), Engine.run_topic(old.uuid))
+
+      {:noreply,
+       socket
+       |> assign(test_run: run, test_steps: %{}, test_error: nil, panel: :node)
+       |> load_test_steps()}
+    else
+      false ->
+        {:noreply, socket}
+
+      {:error, :bad_json} ->
+        {:noreply, assign(socket, test_error: "The test item isn't valid JSON.")}
+
+      {:error, reason} ->
+        {:noreply,
+         assign(socket, test_error: "Couldn't start: " <> WorkflowsLive.reason_text(reason))}
+    end
+  end
+
+  def handle_event("test_control", %{"action" => action}, socket) do
+    with true <- operate?(socket), %{} = run <- socket.assigns.test_run do
+      run = Workflows.get_run(run.uuid)
+
+      case action do
+        "pause" -> Engine.pause(run, actor(socket))
+        "resume" -> Engine.resume(run, actor(socket))
+        "step" -> Engine.step(run, actor(socket))
+        "cancel" -> Engine.cancel(run, actor(socket))
+      end
+
+      {:noreply, load_test_steps(socket)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("clear_test", _, socket) do
+    if old = socket.assigns.test_run,
+      do: Phoenix.PubSub.unsubscribe(PhoenixKit.PubSubHelper.pubsub(), Engine.run_topic(old.uuid))
+
+    {:noreply, socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()}
+  end
+
+  defp first_trigger(%Phoenix.LiveView.Socket{assigns: a}), do: first_trigger(a)
+
+  defp first_trigger(assigns) do
+    reg = assigns.registry
+
+    case Graph.triggers(assigns.graph, reg) do
+      [node | _] -> {node, reg[node["type"]]}
+      [] -> nil
+    end
+  end
+
+  defp test_input(socket) do
+    text = socket.assigns.test_input
+
+    cond do
+      text not in [nil, ""] ->
+        case Jason.decode(text) do
+          {:ok, %{} = map} -> {:ok, map}
+          _ -> {:error, :bad_json}
+        end
+
+      true ->
+        case first_trigger(socket) do
+          {node, _} -> {:ok, get_in(node, ["settings", "sample"]) || %{}}
+          nil -> {:ok, %{}}
+        end
+    end
+  end
+
+  defp load_test_steps(socket) do
+    case socket.assigns.test_run do
+      nil ->
+        socket
+
+      run ->
+        run = Workflows.get_run(run.uuid)
+        steps = run |> Workflows.steps() |> Enum.group_by(& &1.node_id)
+        socket |> assign(test_run: run, test_steps: steps) |> assign_overlay()
+    end
+  end
+
+  @impl true
+  def handle_info({:automation_step, run_uuid, _, _, _}, socket) do
+    if socket.assigns.test_run && socket.assigns.test_run.uuid == run_uuid,
+      do: {:noreply, schedule(socket)},
+      else: {:noreply, socket}
+  end
+
+  def handle_info({:automation_run, run_uuid, _, _}, socket) do
+    if socket.assigns.test_run && socket.assigns.test_run.uuid == run_uuid,
+      do: {:noreply, schedule(socket)},
+      else: {:noreply, socket}
+  end
+
+  def handle_info({:automation_workflow_changed, uuid}, socket) do
+    if uuid == socket.assigns.wf.uuid do
+      case Workflows.get(uuid) do
+        nil -> {:noreply, push_navigate(socket, to: workflows_path())}
+        wf -> {:noreply, assign(socket, wf: wf)}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info(:reload_test, socket),
+    do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
+
+  def handle_info({:sample, {:ok, [item | _], _}}, socket) do
+    data = item[:data] || item["data"] || %{}
+
+    {:noreply,
+     assign(socket,
+       fetching_sample: false,
+       test_input: Jason.encode!(Engine.json_safe(data), pretty: true)
+     )}
+  end
+
+  def handle_info({:sample, {:ok, [], _}}, socket),
+    do:
+      {:noreply,
+       assign(socket,
+         fetching_sample: false,
+         test_error: "The trigger found nothing to test with yet."
+       )}
+
+  def handle_info({:sample, other}, socket),
+    do:
+      {:noreply,
+       assign(socket,
+         fetching_sample: false,
+         test_error: "The trigger failed: #{inspect(other, limit: 4)}"
+       )}
+
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  defp schedule(socket) do
+    if socket.assigns[:reload_timer],
+      do: socket,
+      else: assign(socket, reload_timer: Process.send_after(self(), :reload_test, 250))
+  end
+
+  # ── helpers ──────────────────────────────────────────────────────────
+
+  defp add(socket, type, x, y, wire) do
+    case socket.assigns.registry[type] do
+      nil ->
+        {:noreply, socket}
+
+      spec ->
+        {x, y} = if x, do: {x, y}, else: free_spot(socket.assigns.graph)
+
+        change(socket, fn g ->
+          {:ok, g, id} = Editing.add_node(g, spec, x, y)
+
+          g =
+            case wire do
+              %{from: from, port: port} ->
+                case Editing.connect(
+                       g,
+                       from,
+                       port,
+                       id,
+                       List.first(spec.inputs) || "in",
+                       socket.assigns.registry
+                     ) do
+                  {:ok, g2} -> g2
+                  _ -> g
+                end
+
+              nil ->
+                g
+            end
+
+          {:ok, g, {:select, [id]}}
+        end)
+    end
+  end
+
+  defp free_spot(graph) do
+    case Graph.nodes(graph) do
+      [] ->
+        {80, 120}
+
+      nodes ->
+        right = nodes |> Enum.map(&(get_in(&1, ["position", "x"]) || 0)) |> Enum.max()
+        top = nodes |> Enum.map(&(get_in(&1, ["position", "y"]) || 0)) |> Enum.min()
+        {right + 300, top}
+    end
+  end
+
+  defp undo(socket, dir) do
+    h = socket.assigns.history
+    current = socket.assigns.graph
+    result = if dir == :undo, do: History.undo(h, current), else: History.redo(h, current)
+
+    case result do
+      {:ok, graph, h} when is_map(graph) ->
+        {:ok, wf} = Workflows.save_graph(socket.assigns.wf, graph)
+
+        {:noreply,
+         socket
+         |> assign(wf: wf, graph: graph, history: h, problems: problems(graph))
+         |> clean_selection()
+         |> assign_display()}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  defp put_text(node, _key, nil), do: node
+
+  defp put_text(node, key, value) do
+    case String.trim(value) do
+      "" -> Map.delete(node, key)
+      v -> Map.put(node, key, v)
+    end
+  end
+
+  defp int(nil, default), do: default
+
+  defp int(s, default) do
+    case Integer.parse(to_string(s)) do
+      {n, _} when n > 0 -> n
+      _ -> default
+    end
+  end
+
+  defp blank_nil(nil), do: nil
+  defp blank_nil(s), do: if(String.trim(s) == "", do: nil, else: String.trim(s))
+
+  defp filter_palette(palette, q) do
+    q = String.downcase(String.trim(q || ""))
+
+    if q == "" do
+      palette
+    else
+      palette
+      |> Enum.map(fn {cat, specs} ->
+        {cat,
+         Enum.filter(specs, fn s ->
+           String.contains?(String.downcase("#{s.name} #{s.description} #{cat}"), q)
+         end)}
+      end)
+      |> Enum.reject(fn {_, specs} -> specs == [] end)
+    end
+  end
+
+  defp selected_node(assigns) do
+    case assigns.selected do
+      [id] -> Graph.node(assigns.graph, id)
+      _ -> nil
+    end
+  end
+
+  defp node_problems(problems, id), do: for({^id, msg} <- problems, do: msg)
+
+  defp upstream_fields(graph, id) do
+    # Names a template can use: every upstream node's id (its output key).
+    graph
+    |> Graph.edges()
+    |> ancestors(id, MapSet.new())
+    |> Enum.map(&Graph.node(graph, &1))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(&(&1["output_key"] || &1["id"]))
+  end
+
+  defp ancestors(edges, id, seen) do
+    parents = for e <- edges, e["to"] == id, not MapSet.member?(seen, e["from"]), do: e["from"]
+    Enum.reduce(parents, MapSet.union(seen, MapSet.new(parents)), &ancestors(edges, &1, &2))
+  end
+
+  @impl true
+  def render(assigns) do
+    assigns =
+      assign(assigns,
+        edit: edit?(assigns),
+        operate: operate?(assigns),
+        node: selected_node(assigns)
+      )
+
+    ~H"""
+    <div class="px-4 py-4 space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <.link navigate={workflows_path()} class="btn btn-ghost btn-sm btn-square" aria-label="Back to workflows">
+          <.icon name="hero-arrow-left" class="w-4 h-4" />
+        </.link>
+        <h1 class="text-lg font-semibold truncate max-w-xs">{@wf.name}</h1>
+        <.run_badge status={@wf.status} />
+        <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
+          {length(@problems)} to fix
+        </span>
+        <div class="flex-1"></div>
+        <div class="join">
+          <button type="button" class="btn btn-sm join-item" phx-click="flow:undo" disabled={!@edit or !History.can_undo?(@history)} title="Undo (Ctrl+Z)">
+            <.icon name="hero-arrow-uturn-left" class="w-4 h-4" />
+          </button>
+          <button type="button" class="btn btn-sm join-item" phx-click="flow:redo" disabled={!@edit or !History.can_redo?(@history)} title="Redo (Ctrl+Shift+Z)">
+            <.icon name="hero-arrow-uturn-right" class="w-4 h-4" />
+          </button>
+          <button type="button" class="btn btn-sm join-item" phx-click="layout" disabled={!@edit} title="Tidy the layout">
+            <.icon name="hero-squares-2x2" class="w-4 h-4" />
+          </button>
+          <button type="button" class="btn btn-sm join-item" phx-click="fit" title="Fit to screen (F)">
+            <.icon name="hero-arrows-pointing-out" class="w-4 h-4" />
+          </button>
+        </div>
+        <button type="button" class={["btn btn-sm", @panel == :test && "btn-active"]} phx-click="panel" phx-value-panel="test">
+          <.icon name="hero-beaker" class="w-4 h-4" /> Test
+        </button>
+        <button type="button" class={["btn btn-sm", @panel == :workflow && "btn-active"]} phx-click="panel" phx-value-panel="workflow">
+          <.icon name="hero-cog-6-tooth" class="w-4 h-4" /> Settings
+        </button>
+        <button :if={@edit and @wf.status != "active"} type="button" class="btn btn-sm btn-success" phx-click="activate">
+          <.icon name="hero-power" class="w-4 h-4" /> Switch on
+        </button>
+        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-outline" phx-click="activate" title="Make the current draft the running version">
+          Publish changes
+        </button>
+        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-ghost" phx-click="deactivate">Switch off</button>
+      </div>
+
+      <div class="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_360px]">
+        <%!-- palette --%>
+        <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-hidden flex flex-col">
+          <div class="p-2 border-b border-base-300">
+            <form phx-change="palette_search" phx-submit="palette_search">
+              <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm input-bordered w-full" phx-debounce="150" />
+            </form>
+          </div>
+          <div class="overflow-y-auto p-2 space-y-3 flex-1">
+            <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
+              <p class="text-xs font-semibold uppercase tracking-wide opacity-60 px-1 mb-1">{cat}</p>
+              <div
+                :for={s <- specs}
+                draggable={to_string(@edit)}
+                data-flow-type={s.key}
+                phx-click={@edit && "palette_add"}
+                phx-value-type={s.key}
+                class={["flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-base-200", @edit && "cursor-grab"]}
+                title={s.description}
+              >
+                <.icon name={s.icon} class="w-4 h-4 mt-0.5 shrink-0 opacity-70" />
+                <span class="leading-tight">{s.name}</span>
+              </div>
+            </div>
+          </div>
+          <p class="text-xs opacity-60 p-2 border-t border-base-300">Drag onto the canvas, or click to add.</p>
+        </aside>
+
+        <%!-- canvas --%>
+        <div class="min-w-0">
+          <PhoenixLiveFlow.canvas
+            id={"flow-" <> @wf.uuid}
+            graph={@display}
+            status={@overlay.status}
+            edge_status={@overlay.edges}
+            badges={@overlay.badges}
+            selected={%{nodes: @selected, edges: @selected_edges}}
+            readonly={!@edit}
+            empty="Drag a trigger from the left to begin."
+            class="h-[60vh] lg:h-[calc(100vh-11rem)]"
+          />
+        </div>
+
+        <%!-- side panel --%>
+        <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-y-auto">
+          <div class="card-body p-4 gap-3">
+            <%= case @panel do %>
+              <% :workflow -> %>
+                {workflow_panel(assigns)}
+              <% :problems -> %>
+                {problems_panel(assigns)}
+              <% :test -> %>
+                {test_panel(assigns)}
+              <% _ -> %>
+                <%= if @node do %>
+                  {node_panel(assigns)}
+                <% else %>
+                  {test_panel(assigns)}
+                <% end %>
+            <% end %>
+          </div>
+        </aside>
+      </div>
+
+      <.modal show={@pending_wire != nil} on_close="close_wire" id="automation-wire" max_width="lg">
+        <:title>Add a node here</:title>
+        <form phx-change="palette_search" phx-submit="palette_search" class="mb-3">
+          <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-bordered w-full" autofocus phx-debounce="150" />
+        </form>
+        <div class="max-h-96 overflow-y-auto space-y-3">
+          <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
+            <p class="text-xs font-semibold uppercase opacity-60 mb-1">{cat}</p>
+            <div class="grid grid-cols-2 gap-1">
+              <button
+                :for={s <- specs}
+                :if={s.kind != :trigger}
+                type="button"
+                class="btn btn-ghost btn-sm justify-start font-normal"
+                phx-click="palette_add"
+                phx-value-type={s.key}
+              >
+                <.icon name={s.icon} class="w-4 h-4" /> {s.name}
+              </button>
+            </div>
+          </div>
+        </div>
+      </.modal>
+    </div>
+    """
+  end
+
+  defp node_panel(assigns) do
+    spec = assigns.registry[assigns.node["type"]]
+    steps = Map.get(assigns.test_steps, assigns.node["id"], [])
+
+    assigns =
+      assign(assigns,
+        spec: spec,
+        steps: steps,
+        step: List.last(steps),
+        errors: Map.get(assigns.json_errors, assigns.node["id"], %{}),
+        node_problems: node_problems(assigns.problems, assigns.node["id"]),
+        upstream: upstream_fields(assigns.graph, assigns.node["id"])
+      )
+
+    ~H"""
+    <div class="flex items-start gap-2">
+      <.icon name={(@spec && @spec.icon) || "hero-question-mark-circle"} class="w-5 h-5 mt-0.5" />
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold leading-tight">{@node["name"] || @node["id"]}</p>
+        <p class="text-xs opacity-60">{@spec && @spec.name} · <code>{@node["id"]}</code></p>
+      </div>
+      <div :if={@edit} class="flex gap-1">
+        <button type="button" class="btn btn-ghost btn-xs btn-square" phx-click="node_duplicate" phx-value-node={@node["id"]} title="Duplicate">
+          <.icon name="hero-document-duplicate" class="w-4 h-4" />
+        </button>
+        <button type="button" class="btn btn-ghost btn-xs btn-square text-error" phx-click="node_delete" phx-value-node={@node["id"]} title="Delete">
+          <.icon name="hero-trash" class="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+    <p :if={@spec && @spec.description} class="text-sm text-base-content/70">{@spec.description}</p>
+    <div :for={msg <- @node_problems} class="alert alert-warning py-2 text-sm">{msg}</div>
+
+    <%= if @spec do %>
+      <form id={"node-form-" <> @node["id"]} phx-change="node_settings" phx-submit="node_settings" class="space-y-1">
+        <input type="hidden" name="node" value={@node["id"]} />
+        <div class="form-control">
+          <label class="label py-1"><span class="label-text text-sm font-medium">Name</span></label>
+          <input type="text" name="name" value={@node["name"]} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="400" />
+        </div>
+        <.field_input
+          :for={f <- @spec.settings}
+          field={f}
+          value={get_in(@node, ["settings", f.key])}
+          error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
+          raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
+          disabled={!@edit}
+        />
+        <details class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2">
+          <summary class="collapse-title text-sm py-2 min-h-0">More</summary>
+          <div class="collapse-content space-y-1">
+            <div :if={@spec.output == :put} class="form-control">
+              <label class="label py-1"><span class="label-text text-sm">Put the result under</span></label>
+              <input type="text" name="output_key" value={@node["output_key"]} placeholder={@node["id"]} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
+            </div>
+            <div class="form-control">
+              <label class="label py-1"><span class="label-text text-sm">Note</span></label>
+              <textarea name="note" rows="2" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
+            </div>
+          </div>
+        </details>
+      </form>
+      <label :if={@edit} class="label cursor-pointer justify-start gap-2">
+        <input type="checkbox" class="toggle toggle-sm" checked={@node["disabled"] != true} phx-click="node_toggle" phx-value-node={@node["id"]} />
+        <span class="label-text text-sm">Enabled</span>
+      </label>
+      <div :if={@upstream != []} class="text-xs text-base-content/60">
+        Use earlier results in text fields:
+        <code :for={u <- @upstream} class="mr-1">{"{{ " <> u <> " }}"}</code>
+        <span>and the item's own fields, e.g. <code>{"{{ caption }}"}</code>.</span>
+      </div>
+    <% else %>
+      <div class="alert alert-error text-sm">The module that provides <code>{@node["type"]}</code> isn't installed or is switched off.</div>
+    <% end %>
+
+    <div :if={@step} class="divider my-1 text-xs">Last test run</div>
+    <div :if={@step} class="space-y-2">
+      <div class="flex items-center gap-2 text-sm">
+        <.run_badge status={@step.status} />
+        <span :if={length(@steps) > 1} class="text-xs opacity-60">{length(@steps)} times (loop); showing the last</span>
+        <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: "#{@step.duration_ms} ms"}</span>
+        <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
+      </div>
+      <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{@step.error["message"] || pretty(@step.error)}</div>
+      <.json_block label="Input" value={@step.input} open={false} />
+      <.json_block :if={@step.output} label={"Output" <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
+    </div>
+    """
+  end
+
+  defp test_panel(assigns) do
+    trigger = first_trigger(assigns)
+
+    assigns =
+      assign(assigns, trigger: trigger, can_fetch: match?({_, %{poll: p}} when p != nil, trigger))
+
+    ~H"""
+    <p class="font-semibold">Test run</p>
+    <p class="text-sm text-base-content/70">
+      Runs the draft as it is now, with the item below, and draws each node's state on the canvas. Click a node to see what it got and gave.
+    </p>
+    <form phx-change="test_input" class="space-y-2">
+      <textarea name="input" rows="6" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
+        placeholder={"Test item as JSON. Empty: the trigger's test item."} phx-debounce="300">{@test_input}</textarea>
+    </form>
+    <p :if={@test_error} class="text-error text-sm">{@test_error}</p>
+    <div class="flex flex-wrap gap-2">
+      <button :if={@can_fetch} type="button" class="btn btn-sm btn-ghost" phx-click="fetch_sample" disabled={@fetching_sample}>
+        <span :if={@fetching_sample} class="loading loading-spinner loading-xs"></span>
+        Fetch an item from the trigger
+      </button>
+      <button :if={@operate} type="button" class="btn btn-sm btn-primary" phx-click="test_run" disabled={@trigger == nil}>
+        <.icon name="hero-play" class="w-4 h-4" /> Run test
+      </button>
+    </div>
+
+    <div :if={@test_run} class="space-y-2 border-t border-base-300 pt-3">
+      <div class="flex items-center gap-2">
+        <.run_badge status={@test_run.status} />
+        <span class="text-xs opacity-60">{money(@test_run.cost)}</span>
+        <.link navigate={run_path(@test_run)} class="link text-xs ml-auto">Open in inspector</.link>
+      </div>
+      <div :if={@operate and @test_run.status in ["queued", "running", "paused"]} class="join">
+        <button :if={@test_run.status != "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="pause">
+          <.icon name="hero-pause" class="w-3.5 h-3.5" /> Pause
+        </button>
+        <button :if={@test_run.status == "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="step">
+          <.icon name="hero-forward" class="w-3.5 h-3.5" /> Step
+        </button>
+        <button :if={@test_run.status == "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="resume">
+          <.icon name="hero-play" class="w-3.5 h-3.5" /> Resume
+        </button>
+        <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel">Cancel</button>
+      </div>
+      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{@test_run.error["error"]["message"] || pretty(@test_run.error)}</div>
+      <ul class="text-sm space-y-1">
+        <li :for={{id, steps} <- @test_steps} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
+          <.run_badge status={List.last(steps).status} />
+          <span class="truncate flex-1">{(Graph.node(@graph, id) || %{})["name"] || id}</span>
+          <span :if={length(steps) > 1} class="text-xs opacity-60">×{length(steps)}</span>
+        </li>
+      </ul>
+      <button type="button" class="btn btn-ghost btn-xs" phx-click="clear_test">Clear the test</button>
+    </div>
+    """
+  end
+
+  defp workflow_panel(assigns) do
+    assigns = assign(assigns, versions: Workflows.versions(assigns.wf) |> Enum.take(15))
+
+    ~H"""
+    <p class="font-semibold">Workflow</p>
+    <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
+      <input type="text" name="name" value={@wf.name} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="500" />
+      <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
+      <label class="form-control">
+        <span class="label-text text-sm">Runs at once</span>
+        <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">More runs wait in the queue.</span>
+      </label>
+      <label class="form-control">
+        <span class="label-text text-sm">Budget per run ($)</span>
+        <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">A run that spends more stops as failed. AI nodes are also refused past it.</span>
+      </label>
+      <label class="form-control">
+        <span class="label-text text-sm">Deadline per run (minutes)</span>
+        <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+      </label>
+    </form>
+    <div class="divider my-1 text-xs">Versions</div>
+    <p :if={@versions == []} class="text-sm opacity-60">None yet: switching on or a test run saves one.</p>
+    <ul class="text-sm space-y-1">
+      <li :for={v <- @versions} class="flex items-center gap-2">
+        <span class="badge badge-sm">v{v.number}</span>
+        <span :if={v.uuid == @wf.active_version_uuid} class="badge badge-sm badge-success">running</span>
+        <span class="text-xs opacity-60 truncate flex-1">{v.note} · {ago(v.inserted_at)}</span>
+        <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="restore_version" phx-value-uuid={v.uuid}
+          data-confirm="Replace the draft with this version? Undo brings the draft back.">Load</button>
+      </li>
+    </ul>
+    """
+  end
+
+  defp problems_panel(assigns) do
+    ~H"""
+    <p class="font-semibold">To fix before switching on</p>
+    <p :if={@problems == []} class="text-sm text-success">Nothing: the workflow is ready.</p>
+    <ul class="space-y-1">
+      <li :for={{id, msg} <- @problems} class={["text-sm rounded px-2 py-1 bg-warning/10", id && "cursor-pointer hover:bg-warning/20"]}
+        phx-click={id && "focus_node"} phx-value-node={id}>
+        <span :if={id} class="font-mono text-xs opacity-70">{id}:</span> {msg}
+      </li>
+    </ul>
+    """
+  end
+end

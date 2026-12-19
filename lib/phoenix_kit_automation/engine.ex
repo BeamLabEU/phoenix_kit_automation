@@ -84,6 +84,7 @@ defmodule PhoenixKitAutomation.Engine do
         parent_run_uuid: opts[:parent],
         started_by_uuid: opts[:actor],
         deadline_at: deadline(wf.settings),
+        breakpoints: breakpoints(version.graph, opts[:breakpoints]),
         inserted_at: now,
         updated_at: now
       }
@@ -95,6 +96,22 @@ defmodule PhoenixKitAutomation.Engine do
         {:ok, repo().get!(Run, run.uuid)}
       end
     end
+  end
+
+  defp breakpoints(graph, extra) do
+    marked = for n <- Graph.nodes(graph), n["breakpoint"] == true, do: n["id"]
+    Enum.uniq(marked ++ List.wrap(extra))
+  end
+
+  @doc """
+  Sets the nodes a run pauses at: when a step of one of them becomes ready
+  on a running run, the run pauses before it runs (`step/2` or `resume/2`
+  go on from there).
+  """
+  def set_breakpoints(run, node_ids, actor \\ nil) do
+    transition(run, actor, "breakpoints_set", ["queued", "running", "paused"], fn run ->
+      update_run!(run, %{breakpoints: Enum.uniq(Enum.map(node_ids, &to_string/1))})
+    end)
   end
 
   defp to_title(nil), do: nil
@@ -425,7 +442,8 @@ defmodule PhoenixKitAutomation.Engine do
   @doc """
   Starts a new run that begins at `node_id` with `input` (the item as it
   reached that node, possibly edited), on the run's version or `version:`.
-  Nodes before it do not run again. For "what would a different model say".
+  Nodes before it do not run again. For "what would a different model say":
+  `override:` changes that node's settings in the new run.
   """
   def rerun_from(%Run{} = run, node_id, opts \\ []) do
     step =
@@ -458,7 +476,17 @@ defmodule PhoenixKitAutomation.Engine do
     graph = base.graph
 
     keep = reachable(graph, node_id)
-    nodes = Enum.filter(Graph.nodes(graph), &(&1["id"] in keep))
+
+    nodes =
+      graph
+      |> Graph.nodes()
+      |> Enum.filter(&(&1["id"] in keep))
+      |> Enum.map(fn n ->
+        if n["id"] == node_id and is_map(opts[:override]),
+          do: Map.update(n, "settings", opts[:override], &Map.merge(&1 || %{}, opts[:override])),
+          else: n
+      end)
+
     edges = Enum.filter(Graph.edges(graph), &(&1["from"] in keep and &1["to"] in keep))
     start_id = Graph.new_id(graph, "rerun")
 
@@ -1122,8 +1150,25 @@ defmodule PhoenixKitAutomation.Engine do
         on_conflict: :nothing
       )
 
-    # A paused run never queues by itself: "Step" or "Resume" does.
-    if step.uuid && ctx.run.status == "running", do: enqueue(step)
+    # A paused run never queues by itself: "Step" or "Resume" does. A
+    # breakpoint pauses a running run before the step runs. The run's row is
+    # read again: an earlier step of this same transaction may have paused it.
+    if step.uuid && ctx.run.status == "running" do
+      current = lock_run(ctx.run.uuid)
+
+      cond do
+        current.status != "running" ->
+          :held
+
+        node["id"] in (current.breakpoints || []) ->
+          run = update_run!(current, %{status: "paused"})
+          event(run, step, "breakpoint", nil, %{"node" => node["id"]})
+
+        true ->
+          enqueue(step)
+      end
+    end
+
     step
   end
 

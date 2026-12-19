@@ -1,0 +1,224 @@
+defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
+  @moduledoc """
+  Every run going right now, across workflows: which node each is at, how
+  far along it is, its cost, and pause / step / resume / cancel from here —
+  one at a time or all of a workflow's at once. Updates live.
+  """
+  use PhoenixKitWeb, :live_view
+
+  import PhoenixKitAutomation.Web.Helpers
+
+  alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+
+  @impl true
+  def mount(_params, _session, socket) do
+    if connected?(socket) do
+      Engine.subscribe()
+      :timer.send_interval(5_000, :tick)
+    end
+
+    {:ok, socket |> assign(page_title: "Live threads", filter: nil, recent_hours: 1) |> load()}
+  end
+
+  defp load(socket) do
+    runs = Workflows.live_runs(workflow: socket.assigns.filter)
+
+    workflows =
+      Workflows.list(statuses: ["draft", "active", "paused", "archived"])
+      |> Map.new(&{&1.uuid, &1})
+
+    versions =
+      runs
+      |> Enum.map(& &1.version_uuid)
+      |> Enum.uniq()
+      |> Map.new(&{&1, Workflows.get_version(&1)})
+
+    recent =
+      Workflows.runs(
+        statuses: ["succeeded", "failed", "cancelled"],
+        limit: 12,
+        workflow: socket.assigns.filter
+      )
+
+    assign(socket,
+      runs: runs,
+      workflows: workflows,
+      versions: versions,
+      recent: recent,
+      registry: Registry.all(),
+      by_status: Enum.frequencies_by(runs, & &1.status)
+    )
+  end
+
+  @impl true
+  def handle_info({:automation_run, _, _, _}, socket), do: {:noreply, schedule(socket)}
+  def handle_info({:automation_workflow_changed, _}, socket), do: {:noreply, schedule(socket)}
+  def handle_info(:tick, socket), do: {:noreply, schedule(socket)}
+  def handle_info(:reload, socket), do: {:noreply, socket |> assign(reload_timer: nil) |> load()}
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  defp schedule(socket) do
+    if socket.assigns[:reload_timer],
+      do: socket,
+      else: assign(socket, reload_timer: Process.send_after(self(), :reload, 300))
+  end
+
+  @impl true
+  def handle_event("filter", %{"workflow" => w}, socket),
+    do: {:noreply, socket |> assign(filter: if(w == "", do: nil, else: w)) |> load()}
+
+  def handle_event("control", %{"uuid" => uuid, "action" => action}, socket) do
+    if operate?(socket) do
+      with %{} = run <- Workflows.get_run(uuid), do: control(run, action, actor(socket))
+      {:noreply, load(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("control_all", %{"action" => action}, socket) do
+    if operate?(socket) do
+      Enum.each(socket.assigns.runs, &control(&1, action, actor(socket)))
+      {:noreply, load(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  defp control(run, "pause", actor), do: run.status == "running" && Engine.pause(run, actor)
+  defp control(run, "resume", actor), do: run.status == "paused" && Engine.resume(run, actor)
+  defp control(run, "step", actor), do: run.status == "paused" && Engine.step(run, actor)
+  defp control(run, "cancel", actor), do: Engine.cancel(run, actor)
+  defp control(_, _, _), do: nil
+
+  defp node_label(versions, registry, run, id) do
+    node = (versions[run.version_uuid] && Graph.node(versions[run.version_uuid].graph, id)) || %{}
+    spec = registry[node["type"]]
+    {node["name"] || id, (spec && spec.icon) || "hero-cube"}
+  end
+
+  # Progress: finished steps over every step so far (loops add steps as they go).
+  defp progress(run) do
+    c = run.counts || %{}
+    done = Enum.sum(for k <- ["succeeded", "skipped", "failed", "cancelled"], do: c[k] || 0)
+    total = c |> Map.values() |> Enum.filter(&is_integer/1) |> Enum.sum()
+    {done, max(total, 1)}
+  end
+
+  defp node_count(versions, run) do
+    case versions[run.version_uuid] do
+      nil -> 0
+      v -> length(Graph.nodes(v.graph))
+    end
+  end
+
+  @impl true
+  def render(assigns) do
+    assigns = assign(assigns, operate: operate?(assigns))
+
+    ~H"""
+    <div class="container mx-auto px-4 py-6 space-y-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="stats stats-horizontal border border-base-300 bg-base-100 text-sm">
+          <div class="stat py-2 px-4">
+            <div class="stat-title text-xs">Running</div>
+            <div class="stat-value text-2xl text-info">{Map.get(@by_status, "running", 0)}</div>
+          </div>
+          <div class="stat py-2 px-4">
+            <div class="stat-title text-xs">Paused</div>
+            <div class="stat-value text-2xl text-warning">{Map.get(@by_status, "paused", 0)}</div>
+          </div>
+          <div class="stat py-2 px-4">
+            <div class="stat-title text-xs">Queued</div>
+            <div class="stat-value text-2xl">{Map.get(@by_status, "queued", 0)}</div>
+          </div>
+        </div>
+        <form phx-change="filter" class="ml-2">
+          <select name="workflow" class="select select-sm select-bordered">
+            <option value="">All workflows</option>
+            <option :for={{uuid, wf} <- Enum.sort_by(@workflows, &elem(&1, 1).name)} value={uuid} selected={@filter == uuid}>{wf.name}</option>
+          </select>
+        </form>
+        <div class="flex-1"></div>
+        <div :if={@operate and @runs != []} class="join">
+          <button type="button" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="pause">
+            <.icon name="hero-pause" class="w-4 h-4" /> Pause all
+          </button>
+          <button type="button" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="resume">
+            <.icon name="hero-play" class="w-4 h-4" /> Resume all
+          </button>
+        </div>
+      </div>
+
+      <div :if={@runs == []} class="card bg-base-100 border border-base-300">
+        <div class="card-body items-center text-center py-10">
+          <.icon name="hero-signal-slash" class="w-10 h-10 opacity-40" />
+          <p class="font-medium">Nothing is running right now</p>
+          <p class="text-sm opacity-60">Runs appear here the moment a trigger starts one.</p>
+        </div>
+      </div>
+
+      <div class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div :for={run <- @runs} id={"thread-" <> run.uuid} class={["card bg-base-100 border", run.status == "paused" && "border-warning", run.status != "paused" && "border-base-300"]}>
+          <div class="card-body p-4 gap-2">
+            <div class="flex items-start gap-2">
+              <div class="flex-1 min-w-0">
+                <.link navigate={run_path(run)} class="link link-hover font-semibold block truncate">
+                  {run.title || "Run " <> String.slice(run.uuid, -6, 6)}
+                </.link>
+                <p class="text-xs opacity-60 truncate">
+                  {(@workflows[run.workflow_uuid] || %{name: "?"}).name} · {ago(run.started_at || run.inserted_at)} · {money(run.cost)}
+                </p>
+              </div>
+              <.run_badge status={run.status} />
+            </div>
+
+            <% {done, total} = progress(run) %>
+            <progress class={["progress w-full", run.status == "paused" && "progress-warning", run.status == "running" && "progress-info"]} value={done} max={total}></progress>
+            <p class="text-xs opacity-60">{done} of {total} steps so far · {node_count(@versions, run)} nodes</p>
+
+            <div class="flex flex-wrap gap-1 min-h-6">
+              <span :if={run.current_nodes == [] and run.status == "queued"} class="text-xs opacity-60">Waiting for a free slot</span>
+              <span :for={id <- run.current_nodes} class="badge badge-sm gap-1 badge-outline">
+                <% {label, icon} = node_label(@versions, @registry, run, id) %>
+                <.icon name={icon} class="w-3 h-3" /> {label}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap gap-1">
+              <.link navigate={run_path(run)} class="btn btn-xs btn-ghost">
+                <.icon name="hero-magnifying-glass" class="w-3.5 h-3.5" /> Inspect
+              </.link>
+              <div class="flex-1"></div>
+              <button :if={@operate and run.status == "running"} type="button" class="btn btn-xs" phx-click="control" phx-value-uuid={run.uuid} phx-value-action="pause">
+                <.icon name="hero-pause" class="w-3.5 h-3.5" /> Pause
+              </button>
+              <button :if={@operate and run.status == "paused"} type="button" class="btn btn-xs btn-primary" phx-click="control" phx-value-uuid={run.uuid} phx-value-action="step">
+                <.icon name="hero-forward" class="w-3.5 h-3.5" /> Step
+              </button>
+              <button :if={@operate and run.status == "paused"} type="button" class="btn btn-xs" phx-click="control" phx-value-uuid={run.uuid} phx-value-action="resume">
+                <.icon name="hero-play" class="w-3.5 h-3.5" /> Resume
+              </button>
+              <button :if={@operate} type="button" class="btn btn-xs btn-ghost text-error" phx-click="control" phx-value-uuid={run.uuid} phx-value-action="cancel"
+                data-confirm="Cancel this run?">
+                <.icon name="hero-stop" class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div :if={@recent != []} class="space-y-2">
+        <p class="text-sm font-semibold opacity-70">Just finished</p>
+        <div class="flex flex-wrap gap-2">
+          <.link :for={r <- @recent} navigate={run_path(r)} class="badge badge-lg gap-2 hover:badge-outline">
+            <span class={["w-2 h-2 rounded-full", r.status == "succeeded" && "bg-success", r.status == "failed" && "bg-error", r.status == "cancelled" && "bg-neutral"]}></span>
+            <span class="text-sm truncate max-w-48">{r.title || (@workflows[r.workflow_uuid] || %{name: "Run"}).name}</span>
+            <span class="text-xs opacity-60">{ago(r.finished_at)}</span>
+          </.link>
+        </div>
+      </div>
+    </div>
+    """
+  end
+end
