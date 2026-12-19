@@ -105,8 +105,14 @@ defmodule PhoenixKitAutomation.Workflows do
     q =
       from(r in Run, order_by: [desc: r.inserted_at, desc: r.uuid], limit: ^(opts[:limit] || 50))
 
-    q = if opts[:workflow], do: where(q, [r], r.workflow_uuid == ^opts[:workflow]), else: q
-    q = if opts[:statuses], do: where(q, [r], r.status in ^opts[:statuses]), else: q
+    q = by_workflow(q, opts[:workflow])
+
+    q =
+      case opts[:statuses] do
+        [_ | _] = s -> where(q, [r], r.status in ^Enum.filter(s, &is_binary/1))
+        _ -> q
+      end
+
     q = if opts[:before], do: where(q, [r], r.inserted_at < ^opts[:before]), else: q
     repo().all(q)
   end
@@ -120,9 +126,29 @@ defmodule PhoenixKitAutomation.Workflows do
         limit: ^(opts[:limit] || 200)
       )
 
-    q = if opts[:workflow], do: where(q, [r], r.workflow_uuid == ^opts[:workflow]), else: q
+    q = by_workflow(q, opts[:workflow])
     repo().all(q)
   end
+
+  # A filter from a URL or a form: anything but a UUID filters nothing out
+  # and nothing in (no rows), rather than raising.
+  defp by_workflow(q, nil), do: q
+
+  defp by_workflow(q, uuid) do
+    case uuid_or_nil(uuid) do
+      nil -> where(q, false)
+      uuid -> where(q, [r], r.workflow_uuid == ^uuid)
+    end
+  end
+
+  defp uuid_or_nil(v) when is_binary(v) do
+    case Ecto.UUID.cast(v) do
+      {:ok, u} -> u
+      :error -> nil
+    end
+  end
+
+  defp uuid_or_nil(_), do: nil
 
   @doc "Counts by status over the last `hours` (24), per workflow."
   def run_stats(hours \\ 24) do
@@ -137,12 +163,12 @@ defmodule PhoenixKitAutomation.Workflows do
     |> Enum.group_by(&elem(&1, 0), fn {_, s, n, cost} -> {s, n, cost} end)
   end
 
-  def get_run(uuid), do: repo().get(Run, uuid)
+  def get_run(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Run, u)
 
   def steps(%Run{uuid: uuid}),
     do: repo().all(from(s in Step, where: s.run_uuid == ^uuid, order_by: [asc: s.inserted_at]))
 
-  def get_step(uuid), do: repo().get(Step, uuid)
+  def get_step(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Step, u)
 
   def events(%Run{uuid: uuid}),
     do: repo().all(from(e in Event, where: e.run_uuid == ^uuid, order_by: [asc: e.inserted_at]))
@@ -152,7 +178,10 @@ defmodule PhoenixKitAutomation.Workflows do
 
   # ── records ──
 
-  def records(collection, opts \\ []) do
+  def records(collection, opts \\ [])
+  def records(collection, _opts) when not is_binary(collection), do: []
+
+  def records(collection, opts) do
     repo().all(
       from(r in Record,
         where: r.collection == ^collection,

@@ -175,16 +175,20 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_event("flow:open", %{"id" => id}, socket),
     do: {:noreply, assign(socket, selected: [id], selected_edges: [], panel: :node)}
 
-  def handle_event("flow:add", %{"type" => type, "x" => x, "y" => y}, socket),
-    do: add(socket, type, x, y, nil)
+  def handle_event("flow:add", %{"type" => type, "x" => x, "y" => y}, socket)
+      when is_binary(type),
+      do: add(socket, type, num(x), num(y), nil)
 
   def handle_event(
         "flow:paste",
         %{"nodes" => nodes, "edges" => edges, "x" => x, "y" => y},
         socket
       ) do
+    nodes = clip_nodes(nodes)
+    edges = if is_list(edges), do: Enum.filter(edges, &is_map/1), else: []
+
     change(socket, fn g ->
-      {:ok, g, ids} = Editing.paste(g, nodes, edges, x, y)
+      {:ok, g, ids} = Editing.paste(g, nodes, edges, num(x), num(y))
       {:ok, g, {:select, ids}}
     end)
   end
@@ -197,7 +201,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if edit?(socket),
       do:
         {:noreply,
-         assign(socket, pending_wire: %{from: from, port: port, x: x, y: y}, palette_query: "")},
+         assign(socket,
+           pending_wire: %{from: from, port: port, x: num(x), y: num(y)},
+           palette_query: ""
+         )},
       else: {:noreply, socket}
   end
 
@@ -722,6 +729,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       |> put_flash(:info, "This workflow was changed elsewhere; showing the latest.")
     end
   end
+
+  # Coordinates from the browser: a number, else 0.
+  defp num(v) when is_number(v), do: v
+  defp num(_), do: 0
+
+  # Clipboard nodes from the browser: maps with an id, positions as numbers.
+  defp clip_nodes(nodes) when is_list(nodes) do
+    for %{"id" => id} = n <- nodes,
+        is_binary(id),
+        do: %{"id" => id, "x" => num(n["x"]), "y" => num(n["y"])}
+  end
+
+  defp clip_nodes(_), do: []
 
   @impl true
   def render(assigns) do

@@ -58,7 +58,9 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def handle_event("close_create", _, socket), do: {:noreply, assign(socket, creating: false)}
 
-  def handle_event("create", %{"name" => name, "description" => desc} = params, socket) do
+  def handle_event("create", %{"name" => name} = params, socket) when is_binary(name) do
+    desc = if is_binary(params["description"]), do: params["description"], else: ""
+
     if edit?(socket) do
       template = params["template"] not in [nil, ""] && Templates.get(params["template"])
       name = if String.trim(name) == "" and template, do: template.name, else: String.trim(name)

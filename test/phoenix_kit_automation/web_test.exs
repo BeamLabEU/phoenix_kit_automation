@@ -215,4 +215,19 @@ defmodule PhoenixKitAutomation.WebTest do
     assert length(Graph.nodes(Workflows.get(wf.uuid).graph)) == 3
     _ = view
   end
+
+  test "junk from the browser or the URL does not crash a page", %{conn: conn} do
+    {:ok, wf} = Workflows.create(%{name: "Junk"})
+    {:ok, view, _} = live(conn, path("/workflows/" <> wf.uuid))
+
+    render_hook(view, "flow:add", %{"type" => @manual, "x" => "abc", "y" => nil})
+    render_hook(view, "flow:paste", %{"nodes" => ["x", %{"id" => 5}], "edges" => "e", "x" => "1", "y" => []})
+    render_hook(view, "flow:wire_dropped", %{"from" => "a", "from_port" => "out", "x" => "q", "y" => %{}})
+    render_click(view, "panel", %{"panel" => "nonsense"})
+    assert render(view) =~ "Junk"
+
+    {:ok, _, _} = live(conn, path("/runs?workflow=not-a-uuid&status[]=x"))
+    {:ok, _, _} = live(conn, path("/records?c[]=x"))
+  end
 end
+

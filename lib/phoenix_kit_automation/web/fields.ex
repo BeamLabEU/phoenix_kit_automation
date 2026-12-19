@@ -312,8 +312,16 @@ defmodule PhoenixKitAutomation.Web.Fields do
   defp cast(:conditions, %{} = rows) do
     rules =
       rows
-      |> Enum.sort_by(fn {i, _} -> String.to_integer(i) end)
-      |> Enum.map(fn {_, r} -> Map.take(r, ["path", "op", "value"]) end)
+      |> Enum.flat_map(fn {i, r} ->
+        case Integer.parse(to_string(i)) do
+          {n, ""} when is_map(r) -> [{n, r}]
+          _ -> []
+        end
+      end)
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map(fn {_, r} ->
+        r |> Map.take(["path", "op", "value"]) |> Map.filter(fn {_, v} -> is_binary(v) end)
+      end)
 
     {:ok, rules}
   end
