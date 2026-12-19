@@ -2,6 +2,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   @moduledoc false
   use Phoenix.Component
 
+  alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.Routes
 
@@ -58,41 +59,39 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     """
   end
 
-  def badge_class(s) do
-    case s do
-      "running" -> "badge-info"
-      "queued" -> "badge-ghost"
-      "paused" -> "badge-warning"
-      "ready" -> "badge-warning"
-      "waiting" -> "badge-secondary"
-      "succeeded" -> "badge-success"
-      "failed" -> "badge-error"
-      "cancelled" -> "badge-neutral"
-      "skipped" -> "badge-ghost"
-      "active" -> "badge-success"
-      "draft" -> "badge-ghost"
-      "archived" -> "badge-neutral"
-      _ -> "badge-ghost"
-    end
-  end
+  @badge_classes %{
+    "running" => "badge-info",
+    "queued" => "badge-ghost",
+    "paused" => "badge-warning",
+    "ready" => "badge-warning",
+    "waiting" => "badge-secondary",
+    "succeeded" => "badge-success",
+    "failed" => "badge-error",
+    "cancelled" => "badge-neutral",
+    "skipped" => "badge-ghost",
+    "active" => "badge-success",
+    "draft" => "badge-ghost",
+    "archived" => "badge-neutral"
+  }
 
-  def status_label(s) do
-    case s do
-      "running" -> "Running"
-      "queued" -> "Queued"
-      "paused" -> "Paused"
-      "ready" -> "Ready"
-      "waiting" -> "Waiting"
-      "succeeded" -> "Done"
-      "failed" -> "Failed"
-      "cancelled" -> "Cancelled"
-      "skipped" -> "Skipped"
-      "active" -> "On"
-      "draft" -> "Draft"
-      "archived" -> "Archived"
-      other -> other
-    end
-  end
+  @status_labels %{
+    "running" => "Running",
+    "queued" => "Queued",
+    "paused" => "Paused",
+    "ready" => "Ready",
+    "waiting" => "Waiting",
+    "succeeded" => "Done",
+    "failed" => "Failed",
+    "cancelled" => "Cancelled",
+    "skipped" => "Skipped",
+    "active" => "On",
+    "draft" => "Draft",
+    "archived" => "Archived"
+  }
+
+  def badge_class(s), do: Map.get(@badge_classes, s, "badge-ghost")
+
+  def status_label(s), do: Map.get(@status_labels, s, s)
 
   @doc "\"3 min ago\"; nil as a dash."
   def ago(nil), do: "—"
@@ -149,7 +148,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   def file_uuids(_), do: []
 
   def thumb_url(uuid) do
-    PhoenixKit.Modules.Storage.URLSigner.signed_url(uuid, "small")
+    URLSigner.signed_url(uuid, "small")
   rescue
     _ -> nil
   end

@@ -12,42 +12,60 @@ defmodule PhoenixKitAutomation.Web.Display do
     "Instagram" => "#db2777"
   }
 
+  @no_error_port ~w(automation.if automation.filter automation.switch automation.for_each automation.collect automation.merge)
+
   def graph(graph, registry \\ nil) do
     reg = registry || Registry.all()
 
     %{
-      nodes:
-        Enum.map(Graph.nodes(graph), fn n ->
-          spec = reg[n["type"]]
-          pos = n["position"] || %{}
+      nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]])),
+      edges: Enum.map(Graph.edges(graph), &display_edge/1)
+    }
+  end
 
-          %{
-            id: n["id"],
-            name: n["name"] || (spec && spec.name) || n["id"],
-            type_name: spec && spec.name,
-            icon: (spec && spec.icon) || "hero-question-mark-circle",
-            color: spec && Map.get(@colors, spec.category, "#64748b"),
-            subtitle: subtitle(n, spec),
-            inputs: (spec && spec.inputs) || ["in"],
-            outputs: (spec && spec.outputs) || ["out"],
-            error_port:
-              spec != nil and spec.kind != :trigger and spec.outputs != [] and
-                spec.key not in ~w(automation.if automation.filter automation.switch automation.for_each automation.collect automation.merge),
-            disabled: n["disabled"] == true,
-            x: pos["x"] || 0,
-            y: pos["y"] || 0
-          }
-        end),
-      edges:
-        Enum.map(Graph.edges(graph), fn e ->
-          %{
-            id: e["id"],
-            from: e["from"],
-            from_port: e["from_port"] || "out",
-            to: e["to"],
-            to_port: e["to_port"] || "in"
-          }
-        end)
+  defp display_node(n, nil),
+    do: Map.merge(base_node(n), %{name: n["name"] || n["id"], subtitle: subtitle(n, nil)})
+
+  defp display_node(n, spec) do
+    Map.merge(base_node(n), %{
+      name: n["name"] || spec.name || n["id"],
+      type_name: spec.name,
+      icon: spec.icon || "hero-question-mark-circle",
+      color: Map.get(@colors, spec.category, "#64748b"),
+      subtitle: subtitle(n, spec),
+      inputs: spec.inputs || ["in"],
+      outputs: spec.outputs || ["out"],
+      error_port: error_port?(spec)
+    })
+  end
+
+  defp base_node(n) do
+    pos = n["position"] || %{}
+
+    %{
+      id: n["id"],
+      type_name: nil,
+      icon: "hero-question-mark-circle",
+      color: nil,
+      inputs: ["in"],
+      outputs: ["out"],
+      error_port: false,
+      disabled: n["disabled"] == true,
+      x: pos["x"] || 0,
+      y: pos["y"] || 0
+    }
+  end
+
+  defp error_port?(spec),
+    do: spec.kind != :trigger and spec.outputs != [] and spec.key not in @no_error_port
+
+  defp display_edge(e) do
+    %{
+      id: e["id"],
+      from: e["from"],
+      from_port: e["from_port"] || "out",
+      to: e["to"],
+      to_port: e["to_port"] || "in"
     }
   end
 
@@ -57,19 +75,20 @@ defmodule PhoenixKitAutomation.Web.Display do
     s = n["settings"] || %{}
 
     text =
-      cond do
-        n["note"] not in [nil, ""] -> n["note"]
-        spec.key == "automation.schedule" -> s["cron"]
-        spec.key in ["automation.if", "automation.filter"] -> rules_text(s["rules"])
-        spec.key == "automation.for_each" -> s["list"]
-        is_binary(s["prompt"]) -> s["prompt"]
-        is_binary(s["url"]) -> s["url"]
-        is_binary(s["text"]) -> s["text"]
-        true -> spec.description
-      end
+      if n["note"] in [nil, ""],
+        do: by_type(spec.key, s) || first_text(s) || spec.description,
+        else: n["note"]
 
     text && String.slice(to_string(text), 0, 90)
   end
+
+  defp by_type("automation.schedule", s), do: s["cron"]
+  defp by_type("automation.if", s), do: rules_text(s["rules"])
+  defp by_type("automation.filter", s), do: rules_text(s["rules"])
+  defp by_type("automation.for_each", s), do: s["list"]
+  defp by_type(_key, _s), do: nil
+
+  defp first_text(s), do: Enum.find_value(["prompt", "url", "text"], &(is_binary(s[&1]) && s[&1]))
 
   defp rules_text(rules) when is_list(rules) and rules != [] do
     Enum.map_join(rules, " and ", fn r -> "#{r["path"]} #{op(r["op"])} #{r["value"]}" end)
@@ -113,28 +132,23 @@ defmodule PhoenixKitAutomation.Web.Display do
         dst = Map.get(by_node, e["to"], [])
         port = e["from_port"] || "out"
 
-        state =
-          cond do
-            Enum.any?(dst, &(&1.status == "running")) and
-                Enum.any?(src, &(port in (&1.ports || []))) ->
-              "flow"
-
-            Enum.any?(src, &(port in (&1.ports || []))) ->
-              "live"
-
-            src != [] and Enum.all?(src, &(&1.status in ["succeeded", "skipped", "failed"])) ->
-              "dead"
-
-            true ->
-              nil
-          end
-
-        {e["id"], state}
+        {e["id"], edge_state(src, dst, port)}
       end)
       |> Enum.reject(fn {_, v} -> is_nil(v) end)
       |> Map.new()
 
     %{status: status, badges: badges, edges: edges}
+  end
+
+  defp edge_state(src, dst, port) do
+    fired = Enum.any?(src, &(port in (&1.ports || [])))
+
+    cond do
+      fired and Enum.any?(dst, &(&1.status == "running")) -> "flow"
+      fired -> "live"
+      src != [] and Enum.all?(src, &(&1.status in ["succeeded", "skipped", "failed"])) -> "dead"
+      true -> nil
+    end
   end
 
   @order ~w(running failed waiting ready succeeded cancelled skipped)
