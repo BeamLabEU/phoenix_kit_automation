@@ -107,18 +107,28 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if graph == before do
       socket
     else
-      {:ok, wf} = Workflows.save_graph(socket.assigns.wf, graph)
-
-      socket
-      |> assign(
-        wf: wf,
-        graph: graph,
-        history: History.push(socket.assigns.history, before),
-        problems: problems(graph)
-      )
-      |> clean_selection()
-      |> assign_display()
+      commit_saved(socket, before, graph, Workflows.save_graph(socket.assigns.wf, graph))
     end
+  end
+
+  defp commit_saved(socket, _before, _graph, {:error, _}),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "The change could not be saved: the workflow may have been deleted."
+      )
+
+  defp commit_saved(socket, before, graph, {:ok, wf}) do
+    socket
+    |> assign(
+      wf: wf,
+      graph: graph,
+      history: History.push(socket.assigns.history, before),
+      problems: problems(graph)
+    )
+    |> clean_selection()
+    |> assign_display()
   end
 
   defp after_change(socket, {:select, ids}),
@@ -284,8 +294,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
      |> push_event("flow:focus", %{id: id})}
   end
 
+  @panels %{"node" => :node, "test" => :test, "workflow" => :workflow, "problems" => :problems}
+
   def handle_event("panel", %{"panel" => p}, socket),
-    do: {:noreply, assign(socket, panel: String.to_existing_atom(p))}
+    do: {:noreply, assign(socket, panel: Map.get(@panels, p, :node))}
 
   # ── workflow ─────────────────────────────────────────────────────────
 
@@ -337,11 +349,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   def handle_event("deactivate", _, socket) do
-    if edit?(socket) do
-      {:ok, wf} = Workflows.deactivate(socket.assigns.wf, actor(socket))
+    with true <- edit?(socket),
+         {:ok, wf} <- Workflows.deactivate(socket.assigns.wf, actor(socket)) do
       {:noreply, assign(socket, wf: wf)}
     else
-      {:noreply, socket}
+      _ -> {:noreply, socket}
     end
   end
 
@@ -361,7 +373,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     do: {:noreply, assign(socket, test_input: text, test_error: nil)}
 
   def handle_event("fetch_sample", _, socket) do
-    case first_trigger(socket) do
+    case (edit?(socket) or operate?(socket)) && first_trigger(socket) do
       {node, spec} when spec.poll != nil ->
         settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 3})
         lv = self()
@@ -420,16 +432,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   def handle_event("test_control", %{"action" => action}, socket) do
-    with true <- operate?(socket), %{} = run <- socket.assigns.test_run do
-      run = Workflows.get_run(run.uuid)
-
-      case action do
-        "pause" -> Engine.pause(run, actor(socket))
-        "resume" -> Engine.resume(run, actor(socket))
-        "step" -> Engine.step(run, actor(socket))
-        "cancel" -> Engine.cancel(run, actor(socket))
-      end
-
+    with true <- operate?(socket),
+         %{} = run <- socket.assigns.test_run,
+         %{} = run <- Workflows.get_run(run.uuid) do
+      control(action, run, actor(socket))
       {:noreply, load_test_steps(socket)}
     else
       _ -> {:noreply, socket}
@@ -501,12 +507,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if uuid == socket.assigns.wf.uuid do
       case Workflows.get(uuid) do
         nil -> {:noreply, push_navigate(socket, to: workflows_path())}
-        wf -> {:noreply, assign(socket, wf: wf)}
+        wf -> {:noreply, take_saved(socket, wf)}
       end
     else
       {:noreply, socket}
     end
   end
+
+  # Our own saves come back with the graph we hold; anything else was saved
+  # elsewhere (another tab, another person): show it, and drop the undo
+  # history, so nothing here writes the older graph over it.
 
   def handle_info(:reload_test, socket),
     do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
@@ -599,20 +609,25 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     current = socket.assigns.graph
     result = if dir == :undo, do: History.undo(h, current), else: History.redo(h, current)
 
-    case result do
-      {:ok, graph, h} when is_map(graph) ->
-        {:ok, wf} = Workflows.save_graph(socket.assigns.wf, graph)
-
-        {:noreply,
-         socket
-         |> assign(wf: wf, graph: graph, history: h, problems: problems(graph))
-         |> clean_selection()
-         |> assign_display()}
-
-      _ ->
-        {:noreply, socket}
+    with true <- edit?(socket),
+         {:ok, graph, h} when is_map(graph) <- result,
+         {:ok, wf} <- Workflows.save_graph(socket.assigns.wf, graph) do
+      {:noreply,
+       socket
+       |> assign(wf: wf, graph: graph, history: h, problems: problems(graph))
+       |> clean_selection()
+       |> assign_display()}
+    else
+      _ -> {:noreply, socket}
     end
   end
+
+  @doc false
+  def control("pause", run, actor), do: Engine.pause(run, actor)
+  def control("resume", run, actor), do: Engine.resume(run, actor)
+  def control("step", run, actor), do: Engine.step(run, actor)
+  def control("cancel", run, actor), do: Engine.cancel(run, actor)
+  def control(_action, _run, _actor), do: {:error, :unknown_action}
 
   defp put_text(node, _key, nil), do: node
 
@@ -694,6 +709,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp remove_rule(n, field, i) do
     rules = n |> get_in(["settings", field]) |> List.wrap() |> List.delete_at(i)
     put_in(n, [Access.key("settings", %{}), field], rules)
+  end
+
+  defp take_saved(socket, wf) do
+    if wf.graph == socket.assigns.graph do
+      assign(socket, wf: wf)
+    else
+      socket
+      |> assign(wf: wf, graph: wf.graph, history: History.new(), problems: problems(wf.graph))
+      |> clean_selection()
+      |> assign_display()
+      |> put_flash(:info, "This workflow was changed elsewhere; showing the latest.")
+    end
   end
 
   @impl true

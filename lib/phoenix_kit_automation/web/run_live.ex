@@ -101,20 +101,13 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   def handle_event("select_step", %{"uuid" => uuid}, socket),
     do: {:noreply, assign(socket, step_uuid: uuid, editing: nil)}
 
+  @tabs %{"steps" => :steps, "item" => :item, "log" => :log}
+
   def handle_event("tab", %{"tab" => tab}, socket),
-    do: {:noreply, assign(socket, tab: String.to_existing_atom(tab))}
+    do: {:noreply, assign(socket, tab: Map.get(@tabs, tab, :steps))}
 
   def handle_event("control", %{"action" => action}, socket) do
-    act(socket, fn actor ->
-      run = socket.assigns.run
-
-      case action do
-        "pause" -> Engine.pause(run, actor)
-        "resume" -> Engine.resume(run, actor)
-        "step" -> Engine.step(run, actor)
-        "cancel" -> Engine.cancel(run, actor)
-      end
-    end)
+    act(socket, &PhoenixKitAutomation.Web.EditorLive.control(action, socket.assigns.run, &1))
   end
 
   def handle_event("breakpoint", %{"node" => id}, socket) do
@@ -136,37 +129,19 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     do: act(socket, &Engine.decide(uuid, answer, &1, blank(p["note"])))
 
   def handle_event("edit", %{"uuid" => uuid}, socket) do
-    step = Workflows.get_step(uuid)
-
-    {:noreply,
-     assign(socket,
-       editing: %{
-         uuid: uuid,
-         input: Jason.encode!(step.input || %{}, pretty: true),
-         override: Jason.encode!(step.override || step.settings || %{}, pretty: true)
-       },
-       edit_error: nil
-     )}
+    case Workflows.get_step(uuid) do
+      nil -> {:noreply, socket |> put_flash(:error, "That step no longer exists.") |> load()}
+      step -> {:noreply, start_edit(socket, uuid, step)}
+    end
   end
 
   def handle_event("cancel_edit", _, socket), do: {:noreply, assign(socket, editing: nil)}
 
-  def handle_event(
-        "save_edit",
-        %{"input" => input, "override" => override, "then" => then},
-        socket
-      ) do
-    uuid = socket.assigns.editing.uuid
+  def handle_event("save_edit", _params, %{assigns: %{editing: nil}} = socket),
+    do: {:noreply, socket}
 
-    with {:ok, %{} = input} <- Jason.decode(input),
-         {:ok, %{} = override} <- Jason.decode(override) do
-      act(
-        assign(socket, editing: nil),
-        &save_edit(socket.assigns.run, uuid, then, input, override, &1)
-      )
-    else
-      _ -> {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
-    end
+  def handle_event("save_edit", %{"input" => input, "override" => override} = params, socket) do
+    save_edit_event(socket, input, override, params["then"] || "save")
   end
 
   def handle_event("rerun_from", %{"node" => node}, socket) do
@@ -279,6 +254,31 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp event_text(e) do
     base = Map.get_lazy(@event_texts, e.kind, fn -> String.replace(e.kind, "_", " ") end)
     if node = e.data["node"], do: "#{base} · #{node}", else: base
+  end
+
+  defp start_edit(socket, uuid, step) do
+    assign(socket,
+      editing: %{
+        uuid: uuid,
+        input: Jason.encode!(step.input || %{}, pretty: true),
+        override: Jason.encode!(step.override || step.settings || %{}, pretty: true)
+      },
+      edit_error: nil
+    )
+  end
+
+  defp save_edit_event(socket, input, override, then) do
+    uuid = socket.assigns.editing.uuid
+
+    with {:ok, %{} = input} <- Jason.decode(input),
+         {:ok, %{} = override} <- Jason.decode(override) do
+      act(
+        assign(socket, editing: nil),
+        &save_edit(socket.assigns.run, uuid, then, input, override, &1)
+      )
+    else
+      _ -> {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
+    end
   end
 
   @impl true
