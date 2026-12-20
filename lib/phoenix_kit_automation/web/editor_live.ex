@@ -49,7 +49,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            test_steps: %{},
            test_input: nil,
            test_error: nil,
-           fetching_sample: false
+           fetching_sample: false,
+           run_after_fetch: false
          )
          |> assign_display()}
     end
@@ -385,7 +386,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_event("test_input", %{"input" => text}, socket),
     do: {:noreply, assign(socket, test_input: text, test_error: nil)}
 
-  def handle_event("fetch_sample", _, socket) do
+  def handle_event("fetch_sample", params, socket) do
     case (edit?(socket) or operate?(socket)) && first_trigger(socket) do
       {node, spec} when spec.poll != nil ->
         settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 3})
@@ -408,7 +409,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           send(lv, {:sample, result})
         end)
 
-        {:noreply, assign(socket, fetching_sample: true, test_error: nil)}
+        {:noreply,
+         assign(socket,
+           fetching_sample: true,
+           test_error: nil,
+           run_after_fetch: params["run"] == "true"
+         )}
 
       _ ->
         {:noreply,
@@ -419,6 +425,37 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   def handle_event("test_run", _, socket) do
+    if fetch_first?(socket) do
+      # An empty box means the trigger's own item: fetch a real one first,
+      # then run with it (`handle_info({:sample, …})`).
+      handle_event("fetch_sample", %{"run" => "true"}, socket)
+    else
+      start_test_run(socket)
+    end
+  end
+
+  def handle_event("test_control", %{"action" => action}, socket),
+    do: test_control(action, socket)
+
+  def handle_event("clear_test", _, socket) do
+    if old = socket.assigns.test_run,
+      do: Phoenix.PubSub.unsubscribe(PhoenixKit.PubSubHelper.pubsub(), Engine.run_topic(old.uuid))
+
+    {:noreply, socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()}
+  end
+
+  defp first_trigger(%Phoenix.LiveView.Socket{assigns: a}), do: first_trigger(a)
+
+  defp first_trigger(assigns) do
+    reg = assigns.registry
+
+    case Graph.triggers(assigns.graph, reg) do
+      [node | _] -> {node, reg[node["type"]]}
+      [] -> nil
+    end
+  end
+
+  defp start_test_run(socket) do
     with true <- operate?(socket),
          {:ok, input} <- test_input(socket),
          {:ok, run} <-
@@ -450,7 +487,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  def handle_event("test_control", %{"action" => action}, socket) do
+  defp test_control(action, socket) do
     with true <- operate?(socket),
          %{} = run <- socket.assigns.test_run,
          %{} = run <- Workflows.get_run(run.uuid) do
@@ -461,22 +498,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  def handle_event("clear_test", _, socket) do
-    if old = socket.assigns.test_run,
-      do: Phoenix.PubSub.unsubscribe(PhoenixKit.PubSubHelper.pubsub(), Engine.run_topic(old.uuid))
-
-    {:noreply, socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()}
-  end
-
-  defp first_trigger(%Phoenix.LiveView.Socket{assigns: a}), do: first_trigger(a)
-
-  defp first_trigger(assigns) do
-    reg = assigns.registry
-
-    case Graph.triggers(assigns.graph, reg) do
-      [node | _] -> {node, reg[node["type"]]}
-      [] -> nil
-    end
+  # Run test with an empty box on a trigger that can fetch and has no
+  # sample of its own: the item comes from the trigger.
+  defp fetch_first?(socket) do
+    socket.assigns.test_input in [nil, ""] and operate?(socket) and
+      case first_trigger(socket) do
+        {node, spec} -> spec.poll != nil and get_in(node, ["settings", "sample"]) in [nil, %{}]
+        nil -> false
+      end
   end
 
   defp test_input(socket) do
@@ -542,12 +571,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   def handle_info({:sample, {:ok, [item | _], _}}, socket) do
     data = item[:data] || item["data"] || %{}
+    run? = socket.assigns[:run_after_fetch] == true
 
-    {:noreply,
-     assign(socket,
-       fetching_sample: false,
-       test_input: Jason.encode!(Engine.json_safe(data), pretty: true)
-     )}
+    socket =
+      assign(socket,
+        fetching_sample: false,
+        run_after_fetch: false,
+        test_input: Jason.encode!(Engine.json_safe(data), pretty: true)
+      )
+
+    if run?, do: start_test_run(socket), else: {:noreply, socket}
   end
 
   def handle_info({:sample, {:ok, [], _}}, socket),
@@ -555,6 +588,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       {:noreply,
        assign(socket,
          fetching_sample: false,
+         run_after_fetch: false,
          test_error: "The trigger found nothing to test with yet."
        )}
 
@@ -563,6 +597,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       {:noreply,
        assign(socket,
          fetching_sample: false,
+         run_after_fetch: false,
          test_error: "The trigger failed: #{inspect(other, limit: 4)}"
        )}
 
@@ -831,7 +866,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <%!-- palette --%>
         <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-hidden flex flex-col">
           <div class="p-2 border-b border-base-300">
-            <form phx-change="palette_search" phx-submit="palette_search">
+            <form id="palette-search-pop" phx-change="palette_search" phx-submit="palette_search">
               <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm input-bordered w-full" phx-debounce="150" />
             </form>
           </div>
@@ -872,7 +907,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         <%!-- side panel --%>
         <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-y-auto">
-          <div class="card-body p-4 gap-3">
+          <%!-- not card-body: it spreads a short panel over the card's height --%>
+          <div class="p-4 flex flex-col gap-3">
             <%= case @panel do %>
               <% :workflow -> %>
                 {workflow_panel(assigns)}
@@ -893,7 +929,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       <.modal show={@pending_wire != nil} on_close="close_wire" id="automation-wire" max_width="lg">
         <:title>Add a node here</:title>
-        <form phx-change="palette_search" phx-submit="palette_search" class="mb-3">
+        <form id="palette-search" phx-change="palette_search" phx-submit="palette_search" class="mb-3">
           <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-bordered w-full" autofocus phx-debounce="150" />
         </form>
         <div class="max-h-96 overflow-y-auto space-y-3">
@@ -1008,6 +1044,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     """
   end
 
+  # The nodes in the order they first ran, not by id.
+  defp in_run_order(steps_by_node) do
+    Enum.sort_by(steps_by_node, fn {_id, steps} ->
+      steps |> Enum.map(&(&1.started_at || ~N[9999-01-01 00:00:00])) |> Enum.min(NaiveDateTime)
+    end)
+  end
+
   defp test_panel(assigns) do
     trigger = first_trigger(assigns)
 
@@ -1019,7 +1062,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <p class="text-sm text-base-content/70">
       Runs the draft as it is now, with the item below, and draws each node's state on the canvas. Click a node to see what it got and gave.
     </p>
-    <form phx-change="test_input" class="space-y-2">
+    <form id="test-input" phx-change="test_input" class="space-y-2">
       <textarea name="input" rows="6" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
         placeholder={"Test item as JSON. Empty: the trigger's test item."} phx-debounce="300">{@test_input}</textarea>
     </form>
@@ -1054,7 +1097,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </div>
       <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_message(@test_run.error) || pretty(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
-        <li :for={{id, steps} <- @test_steps} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
+        <li :for={{id, steps} <- in_run_order(@test_steps)} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
           <.run_badge status={List.last(steps).status} />
           <span class="truncate flex-1">{(Graph.node(@graph, id) || %{})["name"] || id}</span>
           <span :if={length(steps) > 1} class="text-xs opacity-60">×{length(steps)}</span>

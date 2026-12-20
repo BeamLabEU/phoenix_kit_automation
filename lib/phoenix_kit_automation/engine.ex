@@ -624,11 +624,8 @@ defmodule PhoenixKitAutomation.Engine do
       true ->
         scope = Template.scope(step.input, run_info(ctx.run))
 
-        settings =
-          node
-          |> Graph.settings(spec)
-          |> Map.merge(step.override || %{})
-          |> Graph.resolve(scope)
+        configured = node |> Graph.settings(spec) |> Map.merge(step.override || %{})
+        settings = Graph.resolve(configured, scope)
 
         node_ctx = %{
           run_uuid: ctx.run.uuid,
@@ -640,7 +637,10 @@ defmodule PhoenixKitAutomation.Engine do
           cost_tag: "automation:" <> ctx.run.uuid,
           budget_left: budget_left(ctx.run, ctx.settings),
           resumed: false,
-          scope: scope
+          scope: scope,
+          # The settings as written, before the item filled them in: a node
+          # can tell "left empty" from "came out empty".
+          configured: configured
         }
 
         Process.put({__MODULE__, :resolved_settings}, settings)

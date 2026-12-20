@@ -45,14 +45,20 @@ defmodule PhoenixKitAutomation.TemplatesTest do
     assert Enum.all?(Templates.list(reg), &(&1.missing == ["instagram.new_media"]))
   end
 
-  test "the graphs are valid and point their AI nodes at the endpoint" do
+  test "the graphs are valid and point their AI nodes at an endpoint of the right kind" do
     for key <- ["instagram_judging", "indexing"] do
-      g = Templates.graph(key, "ep-1")
+      g = Templates.graph(key, %{chat: "ep-1", embedding: "emb-1"})
       assert {:ok, _} = Graph.validate(g, registry: full())
 
-      assert g["nodes"]
-             |> Enum.filter(&String.starts_with?(&1["type"], "ai."))
-             |> Enum.all?(&(&1["settings"]["endpoint"] == "ep-1"))
+      for %{"type" => "ai." <> _ = type} = n <- g["nodes"] do
+        assert n["settings"]["endpoint"] == if(type == "ai.embed", do: "emb-1", else: "ep-1")
+      end
     end
+  end
+
+  test "an embedding node is left empty when there is no embedding endpoint" do
+    g = Templates.graph("indexing", %{chat: "ep-1", embedding: nil})
+    embed = Enum.find(g["nodes"], &(&1["type"] == "ai.embed"))
+    refute Map.has_key?(embed["settings"], "endpoint")
   end
 end

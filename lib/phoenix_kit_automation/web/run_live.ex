@@ -479,7 +479,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
         <%!-- a person's decision --%>
         <div :if={@step.status == "waiting" and is_nil(@step.wake_at) and @operate} class="card bg-secondary/10 border border-secondary/30">
-          <form phx-submit="decide" class="card-body p-3 gap-2">
+          <form id={"decide-#{@step.uuid}"} phx-submit="decide" class="card-body p-3 gap-2">
             <p class="text-sm font-medium">{get_in(@step.settings || %{}, ["question"]) || get_in(@node, ["settings", "question"]) || "Approve this item?"}</p>
             <input type="hidden" name="uuid" value={@step.uuid} />
             <input type="text" name="note" placeholder="Note (optional)" class="input input-sm input-bordered" />
@@ -520,7 +520,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           </button>
         </div>
 
-        <form :if={@editing && @editing.uuid == @step.uuid} phx-submit="save_edit" class="space-y-2 rounded-box border border-base-300 p-3">
+        <form id={"edit-#{@step.uuid}"} :if={@editing && @editing.uuid == @step.uuid} phx-submit="save_edit" class="space-y-2 rounded-box border border-base-300 p-3">
           <label class="text-xs font-semibold uppercase opacity-70">Input (the item it gets)</label>
           <textarea name="input" rows="8" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs">{@editing.input}</textarea>
           <label class="text-xs font-semibold uppercase opacity-70">Settings for this step</label>

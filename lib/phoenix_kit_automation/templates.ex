@@ -3,7 +3,8 @@ defmodule PhoenixKitAutomation.Templates do
   Ready-made workflows to start from. A template is a graph with a name and
   a description; it is offered only when every node type it uses is in the
   registry (the AI module and the Instagram module provide theirs), and its
-  AI nodes get the first enabled AI endpoint, if there is one. Everything
+  AI nodes get the first enabled AI endpoint of the kind they need (an
+  embedding one for embedding nodes), if there is one. Everything
   stays editable once created.
 
     * `instagram_judging` — new Instagram media → judge (eight photography
@@ -33,40 +34,57 @@ defmodule PhoenixKitAutomation.Templates do
     end)
   end
 
-  @doc "A template's graph, its AI nodes pointed at `endpoint` (a uuid) when given."
-  def graph(key, endpoint \\ default_endpoint()) do
+  @doc """
+  A template's graph, its AI nodes pointed at the first enabled endpoint of
+  the kind they need: an embedding endpoint for `ai.embed`, any other for
+  the rest (`endpoints` is `%{chat: uuid | nil, embedding: uuid | nil}`).
+  """
+  def graph(key, endpoints \\ default_endpoints()) do
     case Enum.find(templates(), &(&1.key == key)) do
       nil -> nil
-      t -> fill_endpoint(t.graph, endpoint)
+      t -> fill_endpoints(t.graph, endpoints)
     end
   end
 
   def get(key), do: Enum.find(templates(), &(&1.key == key))
 
-  defp fill_endpoint(graph, nil), do: graph
+  defp fill_endpoints(graph, endpoint) when is_binary(endpoint),
+    do: fill_endpoints(graph, %{chat: endpoint, embedding: nil})
 
-  defp fill_endpoint(graph, endpoint) do
+  defp fill_endpoints(graph, endpoints) do
+    endpoints = endpoints || %{}
+
     Map.update!(graph, "nodes", fn nodes ->
       Enum.map(nodes, fn
-        %{"type" => "ai." <> _} = n -> put_in(n, ["settings", "endpoint"], endpoint)
+        %{"type" => "ai.embed"} = n -> put_endpoint(n, endpoints[:embedding])
+        %{"type" => "ai." <> _} = n -> put_endpoint(n, endpoints[:chat])
         n -> n
       end)
     end)
   end
 
-  defp default_endpoint do
+  defp put_endpoint(node, nil), do: node
+  defp put_endpoint(node, uuid), do: put_in(node, ["settings", "endpoint"], uuid)
+
+  @doc false
+  def default_endpoints do
     # The AI module is optional here: called through a variable, no compile-time link.
     ai = Module.concat(["PhoenixKitAI"])
+    endpoint = Module.concat(["PhoenixKitAI", "Endpoint"])
 
     if Code.ensure_loaded?(ai) and function_exported?(ai, :list_endpoints, 1) do
-      case apply(ai, :list_endpoints, [[enabled: true, page: 1, page_size: 1]]) do
-        {[e | _], _} -> e.uuid
-        _ -> nil
-      end
+      {all, _} = apply(ai, :list_endpoints, [[enabled: true, page: 1, page_size: 100]])
+      {embedding, other} = Enum.split_with(all, &(apply(endpoint, :kind, [&1]) == :embedding))
+      %{chat: first_uuid(other), embedding: first_uuid(embedding)}
+    else
+      %{}
     end
   rescue
-    _ -> nil
+    _ -> %{}
   end
+
+  defp first_uuid([e | _]), do: e.uuid
+  defp first_uuid([]), do: nil
 
   # ── the templates ────────────────────────────────────────────────────
 
