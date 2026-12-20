@@ -93,6 +93,45 @@ defmodule PhoenixKitAutomation.Web.Helpers do
 
   def status_label(s), do: Map.get(@status_labels, s, s)
 
+  @doc """
+  A moment as the viewer reads it (core's settings: their own time zone,
+  else the site's; the site's date and time formats). `viewer`: a scope.
+  """
+  def at_text(nil, _viewer), do: "—"
+
+  def at_text(at, viewer) do
+    local = local(at, viewer)
+    date_text(local) <> " " <> clock_text(local)
+  end
+
+  @doc "The time of day alone, as the viewer reads it."
+  def clock(nil, _viewer), do: "—"
+  def clock(at, viewer), do: clock_text(local(at, viewer))
+
+  defp local(%NaiveDateTime{} = at, viewer),
+    do: local(DateTime.from_naive!(at, "Etc/UTC"), viewer)
+
+  defp local(%DateTime{} = at, viewer),
+    do: PhoenixKit.Utils.TimeZone.shift(at, PhoenixKit.Utils.TimeZone.for_viewer(viewer))
+
+  defp date_text(local) do
+    PhoenixKit.Utils.Date.format_date(
+      local,
+      PhoenixKit.Utils.Date.viewer_date_format(
+        PhoenixKit.Settings.get_setting_cached("date_format", "Y-m-d")
+      )
+    )
+  end
+
+  defp clock_text(local) do
+    format = PhoenixKit.Settings.get_setting_cached("time_format", "H:i")
+    # Seconds matter in a run's event list.
+    format =
+      if String.contains?(format, "s"), do: format, else: String.replace(format, "i", "i:s")
+
+    PhoenixKit.Utils.Date.format_time(local, format)
+  end
+
   @doc "\"3 min ago\"; nil as a dash."
   def ago(nil), do: "—"
 

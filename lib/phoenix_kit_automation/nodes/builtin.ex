@@ -34,7 +34,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       %{
         key: "automation.schedule",
         name: "On a schedule",
-        description: "Starts a run at the times a cron expression names (site time: UTC).",
+        description:
+          "Starts a run at the times a cron expression names, in the site's time zone (Settings).",
         category: "Triggers",
         icon: "hero-clock",
         kind: :trigger,
@@ -315,8 +316,10 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     with {:ok, expr} <- Oban.Cron.Expression.parse(settings["cron"] || "") do
       now = DateTime.utc_now() |> DateTime.truncate(:second) |> Map.put(:second, 0)
       slot = DateTime.to_iso8601(now)
+      # The expression is read on the site's clock: "0 9 * * *" is 9:00 there.
+      local = PhoenixKit.Utils.TimeZone.shift(now, PhoenixKit.Utils.TimeZone.for_viewer(nil))
 
-      if Oban.Cron.Expression.now?(expr, now) and cursor != slot do
+      if Oban.Cron.Expression.now?(expr, local) and cursor != slot do
         item = Map.merge(as_map(settings["item"]), %{"scheduled_at" => slot})
         {:ok, [%{key: "schedule:" <> slot, title: "Scheduled #{slot}", data: item}], slot}
       else

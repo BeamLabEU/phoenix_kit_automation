@@ -422,7 +422,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
               <% :log -> %>
                 <ul class="text-sm space-y-1">
                   <li :for={e <- Enum.reverse(@events)} class="flex gap-2">
-                    <span class="text-xs opacity-60 w-20 shrink-0">{Calendar.strftime(e.inserted_at, "%H:%M:%S")}</span>
+                    <span class="text-xs opacity-60 w-20 shrink-0">{clock(e.inserted_at, @phoenix_kit_current_scope)}</span>
                     <span>{event_text(e)}</span>
                   </li>
                 </ul>
@@ -489,7 +489,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
             </div>
           </form>
         </div>
-        <p :if={@step.status == "waiting" and @step.wake_at} class="text-sm">Waits until {Calendar.strftime(@step.wake_at, "%Y-%m-%d %H:%M")} UTC.</p>
+        <p :if={@step.status == "waiting" and @step.wake_at} class="text-sm">Waits until {at_text(@step.wake_at, @phoenix_kit_current_scope)}.</p>
         <p :if={@step.status == "ready" and @run.status == "paused"} class="text-sm text-warning">
           Held: the run is paused. "Step" runs it, or edit what it will get first.
         </p>
