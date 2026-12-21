@@ -1072,6 +1072,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
             workflow is never squeezed. --%>
       <div class="relative">
         <PhoenixLiveFlow.canvas
+          data-pending-target="#flow-panel"
           id={"flow-" <> @wf.uuid}
           graph={@display}
           status={@overlay.status}
@@ -1131,10 +1132,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           id="flow-panel"
           class="absolute right-3 top-3 bottom-3 z-20 w-[26rem] max-w-[calc(100%-1.5rem)] rounded-box border border-base-300 bg-base-100 shadow-xl overflow-y-auto"
         >
-          <button type="button" class="btn btn-ghost btn-xs btn-square absolute right-2 top-2 z-10" phx-click="panel" phx-value-panel="close" aria-label="Close">
+          <button :if={@panel != :node} type="button" class="btn btn-ghost btn-xs btn-square absolute right-2 top-2 z-10" phx-click="panel" phx-value-panel="close" aria-label="Close">
             <.icon name="hero-x-mark" class="w-4 h-4" />
           </button>
-          <div class="p-4 pr-10 flex flex-col gap-3">
+          <div class={["p-4 flex flex-col gap-3", @panel != :node && "pr-10"]}>
             <%= case @panel do %>
               <% :workflow -> %>
                 {workflow_panel(assigns)}
@@ -1328,18 +1329,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       )
 
     ~H"""
-    <div class="flex items-start gap-2">
-      <.icon name={(@spec && @spec.icon) || "hero-question-mark-circle"} class="w-5 h-5 mt-0.5" />
+    <div class="flex items-center gap-2">
+      <.icon name={(@spec && @spec.icon) || "hero-question-mark-circle"} class="w-5 h-5 shrink-0" />
       <div class="flex-1 min-w-0">
-        <p class="font-semibold leading-tight">{@node["name"] || @node["id"]}</p>
-        <p class="text-xs opacity-60">{@spec && @spec.name} · <code>{@node["id"]}</code></p>
+        <p class="font-semibold leading-tight truncate">{@node["name"] || @node["id"]}</p>
+        <p class="text-xs opacity-60 truncate">{@spec && @spec.name} · <code>{@node["id"]}</code></p>
       </div>
-      <div :if={@edit} class="flex gap-1">
-        <button type="button" class="btn btn-ghost btn-xs btn-square" phx-click="node_duplicate" phx-value-node={@node["id"]} title="Duplicate">
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square" phx-click="node_duplicate" phx-value-node={@node["id"]} title="Duplicate" aria-label="Duplicate">
           <.icon name="hero-document-duplicate" class="w-4 h-4" />
         </button>
-        <button type="button" class="btn btn-ghost btn-xs btn-square text-error" phx-click="node_delete" phx-value-node={@node["id"]} title="Delete">
+        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square text-error" phx-click="node_delete" phx-value-node={@node["id"]} title="Delete" aria-label="Delete">
           <.icon name="hero-trash" class="w-4 h-4" />
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm btn-square" phx-click="panel" phx-value-panel="close" title="Close" aria-label="Close">
+          <.icon name="hero-x-mark" class="w-4 h-4" />
         </button>
       </div>
     </div>
