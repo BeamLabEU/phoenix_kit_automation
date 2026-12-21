@@ -5,6 +5,10 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
   the tick polls anyway. Refreshes its subscriptions when a workflow changes
   (`{:automation_workflow_changed, uuid}` on the Automation topic) and every
   five minutes.
+
+  It subscribes after start, not in `init/1`, and tries again every second
+  until the host's PubSub is up: a host that starts PhoenixKit's supervisor
+  before its own PubSub must not crash at boot.
   """
   use GenServer
   require Logger
@@ -15,13 +19,14 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @impl true
-  def init(_opts) do
-    PhoenixKit.PubSubHelper.subscribe(PhoenixKitAutomation.Engine.topic())
-    send(self(), :refresh)
-    {:ok, %{topics: %{}}}
-  end
+  def init(_opts), do: {:ok, %{topics: %{}}, {:continue, :subscribe}}
 
   @impl true
+  def handle_continue(:subscribe, state), do: {:noreply, subscribe(state)}
+
+  @impl true
+  def handle_info(:subscribe, state), do: {:noreply, subscribe(state)}
+
   def handle_info(:refresh, state) do
     Process.send_after(self(), :refresh, :timer.minutes(5))
     {:noreply, refresh(state)}
@@ -41,6 +46,17 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
     |> Enum.each(&queue_poll/1)
 
     {:noreply, state}
+  end
+
+  defp subscribe(state) do
+    PhoenixKit.PubSubHelper.subscribe(PhoenixKitAutomation.Engine.topic())
+    send(self(), :refresh)
+    state
+  rescue
+    # The PubSub's registry is not started yet.
+    ArgumentError ->
+      Process.send_after(self(), :subscribe, 1_000)
+      state
   end
 
   defp refresh(state) do

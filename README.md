@@ -78,6 +78,9 @@ An Owner always may.
    - cron `{"* * * * *", PhoenixKitAutomation.Workers.Tick}` (wakes
      waits, expires leases, polls triggers, runs schedules, prunes old
      runs). Without it nothing scheduled ever runs.
+   The trigger listener waits for the host's PubSub, so the order of
+   PubSub and PhoenixKit's supervisor in the host's application does not
+   matter.
 3. Switch the module on under Settings → Modules, and grant
    `automation`, `automation.edit` and `automation.operate` as needed.
 4. A host's own nodes: a module exporting `automation_nodes/0`, listed in
