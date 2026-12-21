@@ -32,7 +32,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       name={"s[#{@field.key}]"}
       value={to_text(@value)}
       placeholder={@field.placeholder}
-      class="input input-sm input-bordered w-full font-mono"
+      class="input input-sm w-full font-mono"
       disabled={@disabled}
       phx-debounce="400"
     />
@@ -45,7 +45,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       name={"s[#{@field.key}]"}
       rows={if String.length(to_text(@value)) > 60, do: 3, else: 1}
       placeholder={@field.placeholder}
-      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs leading-snug"
+      class="textarea textarea-sm w-full font-mono text-xs leading-snug"
       disabled={@disabled}
       phx-debounce="400"
     >{to_text(@value)}</textarea>
@@ -58,7 +58,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       name={"s[#{@field.key}]"}
       rows="4"
       placeholder={@field.placeholder}
-      class="textarea textarea-sm textarea-bordered w-full text-sm"
+      class="textarea textarea-sm w-full text-sm"
       disabled={@disabled}
       phx-debounce="400"
     >{to_text(@value)}</textarea>
@@ -72,7 +72,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       step={if @field.type == :integer, do: "1", else: "any"}
       name={"s[#{@field.key}]"}
       value={@value}
-      class="input input-sm input-bordered w-full"
+      class="input input-sm w-full"
       disabled={@disabled}
       phx-debounce="400"
     />
@@ -97,7 +97,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
     assigns = assign(assigns, options: options(assigns.field))
 
     ~H"""
-    <select name={"s[#{@field.key}]"} class="select select-sm select-bordered w-full" disabled={@disabled}>
+    <select name={"s[#{@field.key}]"} class="select select-sm w-full" disabled={@disabled}>
       <option :if={!@field.required or @value in [nil, ""]} value="">—</option>
       <option :for={{label, value} <- @options} value={value} selected={to_string(value) == to_string(@value)}>
         {label}
@@ -112,7 +112,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       name={"s[#{@field.key}]"}
       rows="3"
       placeholder="One per line"
-      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs"
+      class="textarea textarea-sm w-full font-mono text-xs"
       disabled={@disabled}
       phx-debounce="400"
     >{Enum.join(List.wrap(@value), "\n")}</textarea>
@@ -125,7 +125,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
       name={"s[#{@field.key}]"}
       rows="4"
       placeholder="name = {{ value }}"
-      class="textarea textarea-sm textarea-bordered w-full font-mono text-xs"
+      class="textarea textarea-sm w-full font-mono text-xs"
       disabled={@disabled}
       phx-debounce="400"
     >{keyvalue_text(@value)}</textarea>
@@ -138,7 +138,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
     <textarea
       name={"s[#{@field.key}]"}
       rows="5"
-      class={["textarea textarea-sm textarea-bordered w-full font-mono text-xs", @error && "textarea-error"]}
+      class={["textarea textarea-sm w-full font-mono text-xs", @error && "textarea-error"]}
       disabled={@disabled}
       phx-debounce="600"
     >{@raw || json_text(@value)}</textarea>
@@ -156,11 +156,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
           name={"s[#{@field.key}][#{i}][path]"}
           value={rule["path"]}
           placeholder="field"
-          class="input input-xs input-bordered w-28 font-mono"
+          class="input input-xs w-28 font-mono"
           phx-debounce="400"
           disabled={@disabled}
         />
-        <select name={"s[#{@field.key}][#{i}][op]"} class="select select-xs select-bordered w-28" disabled={@disabled}>
+        <select name={"s[#{@field.key}][#{i}][op]"} class="select select-xs w-28" disabled={@disabled}>
           <option :for={op <- @ops} value={op} selected={rule["op"] == op}>{op_label(op)}</option>
         </select>
         <input
@@ -168,7 +168,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
           name={"s[#{@field.key}][#{i}][value]"}
           value={to_text(rule["value"])}
           placeholder="value"
-          class="input input-xs input-bordered flex-1 font-mono min-w-0"
+          class="input input-xs flex-1 font-mono min-w-0"
           phx-debounce="400"
           disabled={@disabled}
         />
@@ -193,7 +193,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
   defp render_input(assigns) do
     ~H"""
-    <input type="text" name={"s[#{@field.key}]"} value={to_text(@value)} class="input input-sm input-bordered w-full" />
+    <input type="text" name={"s[#{@field.key}]"} value={to_text(@value)} class="input input-sm w-full" />
     """
   end
 

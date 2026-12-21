@@ -34,11 +34,15 @@ defmodule PhoenixKitAutomation.MixProject do
 
   defp aliases do
     [
-      quality: ["format", "credo --strict"],
-      "quality.ci": ["format --check-formatted", "credo --strict"],
+      quality: ["format", "credo --strict", "dialyzer"],
+      "quality.ci": ["format --check-formatted", "credo --strict", "dialyzer"],
       precommit: [
         "compile --force --warnings-as-errors",
         "deps.unlock --check-unused",
+        # Scan for retired Hex deps. Run via `cmd` so Hex bootstraps in a fresh
+        # process: the hex.* archive tasks aren't resolvable via Mix.Task.run
+        # inside an alias.
+        "cmd mix hex.audit",
         "quality.ci"
       ]
     ]
@@ -65,6 +69,7 @@ defmodule PhoenixKitAutomation.MixProject do
       {:jason, "~> 1.4"},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:lazy_html, ">= 0.1.0", only: :test}
     ]
   end
@@ -73,7 +78,7 @@ defmodule PhoenixKitAutomation.MixProject do
     [
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      files: ~w(lib priv .formatter.exs mix.exs README.md LICENSE)
+      files: ~w(lib .formatter.exs mix.exs README.md LICENSE)
     ]
   end
 end

@@ -27,7 +27,16 @@ defmodule PhoenixKitAutomation.Triggers do
   @doc "Polls every active workflow (the minute tick)."
   def poll_all do
     Engine.repo().all(from(w in Workflow, where: w.status == "active", select: w.uuid))
-    |> Enum.each(&poll(&1, :tick))
+    |> Enum.each(&poll_isolated/1)
+  end
+
+  # One trigger offering something unusable must not stop the others.
+  defp poll_isolated(uuid) do
+    poll(uuid, :tick)
+  rescue
+    e ->
+      Logger.error("[Automation] polling workflow #{uuid} failed: #{inspect(e.__struct__)}")
+      0
   end
 
   @doc """

@@ -13,6 +13,7 @@ defmodule PhoenixKitAutomation.Migrations do
     * `0` — not installed
     * `1` — workflows, versions, runs, steps, arrivals, events, the trigger
       inbox and records
+    * `2` — wider step durations and run keys, and the pruning index
   """
 
   use Ecto.Migration

@@ -25,7 +25,8 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         kind: :trigger,
         poll: {__MODULE__, :poll_feed},
         settings: [%{key: "batch", type: :integer, default: 2}]
-      }
+      },
+      %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}}
     ]
   end
 
@@ -39,6 +40,9 @@ defmodule PhoenixKitAutomation.Test.Nodes do
     {:ok, Enum.map(items, &%{key: "feed:#{&1}", title: "Item #{&1}", data: %{"n" => &1}}),
      from + length(items)}
   end
+
+  # An item whose key can't be text.
+  def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}
 
   def double(input, s, _ctx), do: {:ok, (input[s["field"]] || 0) * 2}
 

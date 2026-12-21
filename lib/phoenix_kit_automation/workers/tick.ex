@@ -5,7 +5,8 @@ defmodule PhoenixKitAutomation.Workers.Tick do
   @impl Oban.Worker
   def perform(_job) do
     PhoenixKitAutomation.Engine.tick()
-    PhoenixKitAutomation.Triggers.poll_all()
+    # Switched off under Modules: nothing new starts; runs going carry on.
+    if PhoenixKitAutomation.enabled?(), do: PhoenixKitAutomation.Triggers.poll_all()
     maybe_prune()
     :ok
   end

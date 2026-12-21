@@ -790,14 +790,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  # Our own saves come back with the graph we hold; anything else was saved
-  # elsewhere (another tab, another person): show it, and drop the undo
-  # history, so nothing here writes the older graph over it.
-
   def handle_info(:reload_test, socket),
     do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
 
-  # A fetch for a trigger the graph no longer starts with is dropped.
   # A fetch for a trigger the graph no longer starts with (changed, undone,
   # changed in another tab) is dropped.
   def handle_info({:sample, for_key, _} = msg, socket) do
@@ -1031,6 +1026,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     put_in(n, [Access.key("settings", %{}), field], rules)
   end
 
+  # Our own saves come back with the graph we hold; anything else was saved
+  # elsewhere (another tab, another person): show it, and drop the undo
+  # history, so nothing here writes the older graph over it.
   defp take_saved(socket, wf) do
     if wf.graph == socket.assigns.graph do
       assign(socket, wf: wf)
@@ -1151,7 +1149,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           </div>
           <div class="p-2 border-b border-base-300">
             <form id="palette-search-pop" phx-change="palette_search" phx-submit="palette_search">
-              <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm input-bordered w-full" phx-debounce="150" />
+              <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm w-full" phx-debounce="150" />
             </form>
           </div>
           <div class="overflow-y-auto p-2 space-y-3 flex-1">
@@ -1210,7 +1208,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <.modal show={@pending_wire != nil} on_close="close_wire" id="automation-wire" max_width="lg">
         <:title>Add a node here</:title>
         <form id="palette-search" phx-change="palette_search" phx-submit="palette_search" class="mb-3">
-          <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-bordered w-full" autofocus phx-debounce="150" />
+          <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input w-full" autofocus phx-debounce="150" />
         </form>
         <div class="max-h-96 overflow-y-auto space-y-3">
           <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
@@ -1424,7 +1422,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <input type="hidden" name="node" value={@node["id"]} />
         <div class="flex flex-col gap-1">
           <span class="text-sm font-medium">Name</span>
-          <input type="text" name="name" value={@node["name"]} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="400" />
+          <input type="text" name="name" value={@node["name"]} class="input input-sm w-full" disabled={!@edit} phx-debounce="400" />
         </div>
         <.field_input
           :for={f <- panel_fields(@spec)}
@@ -1439,7 +1437,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <p class="text-xs uppercase tracking-wide text-base-content/50">Output</p>
           <div class="flex flex-col gap-1">
             <span class="text-sm font-medium">Result name</span>
-            <input type="text" name="output_key" value={@out_key} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
+            <input type="text" name="output_key" value={@out_key} class="input input-sm w-full font-mono" disabled={!@edit} phx-debounce="400" />
             <p class="text-xs text-base-content/60">
               This step adds its result to the item under this name; later steps read its fields as <code>{"{{ " <> @out_key <> ".field }}"}</code>.
             </p>
@@ -1461,7 +1459,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <div class="collapse-content space-y-1">
             <div class="flex flex-col gap-1">
               <span class="text-sm">Note</span>
-              <textarea name="note" rows="2" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
+              <textarea name="note" rows="2" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
             </div>
           </div>
         </details>
@@ -1592,7 +1590,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         {if @can_fetch, do: "Edit the item as JSON", else: "The item, as JSON"}
       </summary>
       <form id="test-input" phx-change="test_input" class="mt-2">
-        <textarea name="input" rows="8" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
+        <textarea name="input" rows="8" class="textarea textarea-sm w-full font-mono text-xs"
           placeholder={"{\"field\": \"value\"}"} phx-debounce="300">{@test_input}</textarea>
       </form>
     </details>
@@ -1640,21 +1638,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ~H"""
     <p class="font-semibold">Workflow</p>
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
-      <input type="text" name="name" value={@wf.name} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="500" />
-      <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
+      <input type="text" name="name" value={@wf.name} class="input input-sm w-full" disabled={!@edit} phx-debounce="500" />
+      <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
-        <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">More runs wait in the queue.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Budget per run ($)</span>
-        <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">A run that spends more stops as failed. AI nodes are also refused past it.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Deadline per run (minutes)</span>
-        <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm" disabled={!@edit} phx-debounce="500" />
       </label>
       <label class="flex items-start gap-2 cursor-pointer">
         <input type="hidden" name="retry_failed_items" value="false" />
@@ -1666,7 +1664,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Keep finished runs for (days)</span>
-        <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, nightly. What the workflow saved stays.</span>
       </label>
     </form>
@@ -1731,20 +1729,20 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         <div :if={@form.kind == :schedule or @form["mode"] == "schedule"} class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <select name="w[freq]" class="select select-sm select-bordered">
+            <select name="w[freq]" class="select select-sm">
               <option value="daily" selected={@form["freq"] == "daily"}>Every day at</option>
               <option value="weekly" selected={@form["freq"] == "weekly"}>Every week on</option>
               <option value="hours" selected={@form["freq"] == "hours"}>Every few hours</option>
               <option value="custom" selected={@form["freq"] == "custom"}>Custom (cron)</option>
             </select>
-            <select :if={@form["freq"] == "weekly"} name="w[day]" class="select select-sm select-bordered">
+            <select :if={@form["freq"] == "weekly"} name="w[day]" class="select select-sm">
               <option :for={{d, i} <- PhoenixKitAutomation.Cron.days()} value={i} selected={to_string(i) == @form["day"]}>{d}</option>
             </select>
-            <input :if={@form["freq"] in ["daily", "weekly"]} type="time" name="w[time]" value={@form["time"]} class="input input-sm input-bordered w-32" />
+            <input :if={@form["freq"] in ["daily", "weekly"]} type="time" name="w[time]" value={@form["time"]} class="input input-sm w-32" />
             <span :if={@form["freq"] == "hours"} class="flex items-center gap-2 text-sm">
-              every <input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm input-bordered w-20" /> hours
+              every <input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm w-20" /> hours
             </span>
-            <input :if={@form["freq"] == "custom"} type="text" name="w[custom]" value={@form["custom"]} placeholder="0 3 * * *" class="input input-sm input-bordered font-mono w-40" />
+            <input :if={@form["freq"] == "custom"} type="text" name="w[custom]" value={@form["custom"]} placeholder="0 3 * * *" class="input input-sm font-mono w-40" />
           </div>
           <p class="text-xs text-base-content/60">
             On the site's clock{if @zone, do: " (#{@zone})", else: ""}, set in Settings.
@@ -1753,7 +1751,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         <div :if={@form.ask_start} class="flex flex-col gap-1">
           <span class="text-sm font-medium">What's already there</span>
-          <select name="w[start]" class="select select-sm select-bordered">
+          <select name="w[start]" class="select select-sm">
             <option value="new" selected={@form["start"] != "all"}>Skip it: only what arrives from now on</option>
             <option value="all" selected={@form["start"] == "all"}>Include it: also everything already there</option>
           </select>

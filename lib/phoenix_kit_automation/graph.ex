@@ -90,6 +90,7 @@ defmodule PhoenixKitAutomation.Graph do
         bad_edges(graph, reg) ++
         trigger_problems(graph, reg) ++
         cycle_problems(graph) ++
+        disabled_loops(nodes) ++
         if(opts[:strict], do: settings_problems(nodes, reg), else: [])
 
     problems =
@@ -170,7 +171,31 @@ defmodule PhoenixKitAutomation.Graph do
           incoming(graph, t["id"]) != [],
           do: {t["id"], "A trigger cannot have an incoming connection"}
 
-    none ++ fed ++ shared_joins(graph, triggers)
+    none ++ fed ++ shared_joins(graph, triggers) ++ unfed_joins(graph, triggers)
+  end
+
+  # A step runs once every input has arrived; an input from a node no trigger
+  # reaches never does, and the run would end without the step.
+  defp unfed_joins(graph, triggers) do
+    reached = reachable(graph, Enum.map(triggers, & &1["id"]), %{})
+
+    for n <- nodes(graph),
+        Map.has_key?(reached, n["id"]),
+        e <- incoming(graph, n["id"]),
+        not Map.has_key?(reached, e["from"]),
+        source = node(graph, e["from"]),
+        do:
+          {e["from"],
+           "No trigger leads to #{node_label(source)}, so #{node_label(n)} would wait for it forever. Connect it or remove it"}
+  end
+
+  # Other nodes pass the item on when disabled; a "For each" has no item to
+  # pass (its output is one per element), so everything after it is skipped.
+  defp disabled_loops(nodes) do
+    for %{"type" => @split, "disabled" => true} = n <- nodes,
+        do:
+          {n["id"],
+           "#{node_label(n)} is a \"For each\" and can't be disabled: nothing after it would run"}
   end
 
   # A run starts from one trigger; a node waiting for every input that two
@@ -179,25 +204,30 @@ defmodule PhoenixKitAutomation.Graph do
 
   defp shared_joins(graph, triggers) do
     reach =
-      Map.new(triggers, fn t -> {t["id"], reachable(graph, [t["id"]], MapSet.new())} end)
+      Map.new(triggers, fn t -> {t["id"], reachable(graph, [t["id"]], %{})} end)
 
     for n <- nodes(graph),
         ins = incoming(graph, n["id"]),
         length(ins) > 1,
-        Enum.count(reach, fn {_t, set} -> Enum.any?(ins, &MapSet.member?(set, &1["from"])) end) >
+        Enum.count(reach, fn {_t, set} -> Enum.any?(ins, &Map.has_key?(set, &1["from"])) end) >
           1,
         do:
           {n["id"],
            "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"}
   end
 
+  # The ids reached, as the keys of a map.
   defp reachable(_graph, [], seen), do: seen
 
   defp reachable(graph, [id | rest], seen) do
-    if MapSet.member?(seen, id),
+    if Map.has_key?(seen, id),
       do: reachable(graph, rest, seen),
       else:
-        reachable(graph, Enum.map(outgoing(graph, id), & &1["to"]) ++ rest, MapSet.put(seen, id))
+        reachable(
+          graph,
+          Enum.map(outgoing(graph, id), & &1["to"]) ++ rest,
+          Map.put(seen, id, true)
+        )
   end
 
   defp cycle_problems(graph) do

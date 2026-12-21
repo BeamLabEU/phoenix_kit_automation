@@ -16,6 +16,8 @@ defmodule PhoenixKitAutomation.Schemas.Workflow do
   @primary_key {:uuid, UUIDv7, autogenerate: true}
   @foreign_key_type UUIDv7
 
+  @type t :: %__MODULE__{}
+
   @statuses ~w(draft active paused archived)
 
   schema "phoenix_kit_automation_workflows" do

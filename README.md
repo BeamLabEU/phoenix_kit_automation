@@ -7,7 +7,7 @@ watch, pause, step through, inspect and correct running work.
 ## What it does
 
 - **Workflows** are graphs of nodes drawn on a canvas
-  ([`phoenix_live_flow`](../phoenix_live_flow)). Each node has typed
+  ([`phoenix_live_flow`](https://hex.pm/packages/phoenix_live_flow)). Each node has typed
   settings (with `{{ item.path }}` templates), input and output ports, and a
   test panel that runs the draft against a sample item or one fetched from
   the trigger.

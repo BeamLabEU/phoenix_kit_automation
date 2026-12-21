@@ -75,7 +75,7 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
           </thead>
           <tbody>
             <%= for r <- @records do %>
-              <tr class="hover cursor-pointer" phx-click="open" phx-value-uuid={r.uuid}>
+              <tr class="hover:bg-base-200 cursor-pointer" phx-click="open" phx-value-uuid={r.uuid}>
                 <td class="w-16">
                   <img :for={u <- Enum.take(file_uuids(r.data), 1)} :if={thumb_url(u)} src={thumb_url(u)} class="h-10 w-10 rounded object-cover" alt="" loading="lazy" />
                 </td>

@@ -144,7 +144,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
           </div>
         </div>
         <form id="threads-filter" phx-change="filter" class="ml-2">
-          <select name="workflow" class="select select-sm select-bordered w-64">
+          <select name="workflow" class="select select-sm w-64">
             <option value="">All workflows</option>
             <option :for={{uuid, wf} <- Enum.sort_by(@workflows, &elem(&1, 1).name)} value={uuid} selected={@filter == uuid}>{wf.name}</option>
           </select>

@@ -187,13 +187,14 @@ defmodule PhoenixKitAutomation.Engine do
             :count
           )
 
-        if (wf && wf.status != "paused") and going < max do
+        if wf && going < max do
           from(r in Run,
             where: r.workflow_uuid == ^workflow_uuid and r.status == "queued",
             order_by: [asc: r.inserted_at, asc: r.uuid],
             limit: ^(max - going),
             lock: "FOR UPDATE SKIP LOCKED"
           )
+          |> admissible(wf.status)
           |> repo().all()
           |> Enum.map(&begin_run/1)
         else
@@ -204,6 +205,17 @@ defmodule PhoenixKitAutomation.Engine do
     Enum.each(started, &broadcast_run/1)
     length(started)
   end
+
+  # Switching a workflow off holds the runs that start by themselves (from a
+  # trigger, or from another workflow). One a person starts still runs: the
+  # editor's test and the list's Run are offered while it is off.
+  defp admissible(query, "paused") do
+    from(r in query,
+      where: is_nil(r.dedupe_key) and (is_nil(r.parent_run_uuid) or not is_nil(r.started_by_uuid))
+    )
+  end
+
+  defp admissible(query, _status), do: query
 
   defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0, do: n
   defp max_concurrency(_), do: 4
@@ -259,9 +271,11 @@ defmodule PhoenixKitAutomation.Engine do
       run = update_run!(run, %{stepping: true})
 
       case next_ready(run) do
-        nil -> run
-        step -> enqueue(step, force: true) && run
+        nil -> :ok
+        step -> enqueue(step, force: true)
       end
+
+      run
     end)
   end
 
@@ -310,11 +324,7 @@ defmodule PhoenixKitAutomation.Engine do
       unless step.status in ["failed", "ready", "waiting"],
         do: repo().rollback({:not_allowed, step.status})
 
-      # A failure already sent on along its error output has moved the run
-      # on; running it again in place would leave both branches. Run again
-      # from it (a new run) instead.
-      if step.status == "failed" and "error" in (step.ports || []),
-        do: repo().rollback({:not_allowed, :error_routed})
+      refuse_error_routed(step)
 
       step =
         update_step!(step, %{
@@ -340,6 +350,7 @@ defmodule PhoenixKitAutomation.Engine do
       unless step.status in ["ready", "waiting", "failed"],
         do: repo().rollback({:not_allowed, step.status})
 
+      refuse_error_routed(step)
       ctx = context(run)
       spec = spec_of(ctx, step.node_id)
       first = spec && List.first(spec.outputs)
@@ -360,6 +371,18 @@ defmodule PhoenixKitAutomation.Engine do
       finish_if_done(%{ctx | run: run})
       {repo().get!(Run, run.uuid), step}
     end)
+  end
+
+  @doc "Whether the step failed and its failure went on along the error output."
+  def error_routed?(%Step{status: "failed", ports: ports}), do: "error" in (ports || [])
+  def error_routed?(%Step{}), do: false
+
+  # A failure already sent on along its error output has moved the run on:
+  # the other outputs were told "nothing comes", so running or skipping it in
+  # place would change nothing below it, or leave both branches. Run again
+  # from it (a new run) instead.
+  defp refuse_error_routed(step) do
+    if error_routed?(step), do: repo().rollback({:not_allowed, :error_routed})
   end
 
   @doc """
@@ -738,7 +761,9 @@ defmodule PhoenixKitAutomation.Engine do
     node = Graph.node(ctx.graph, step.node_id)
     started = step.started_at || now_usec()
     duration = NaiveDateTime.diff(now_usec(), started, :millisecond)
-    base = %{settings: resolved && json_safe(resolved), duration_ms: duration}
+    base = %{duration_ms: duration}
+    # A timer that woke resolved nothing now: what it ran with stays.
+    base = if resolved, do: Map.put(base, :settings, json_safe(resolved)), else: base
 
     case normalize(result, spec) do
       {:emit, port, value, cost} ->
@@ -927,13 +952,7 @@ defmodule PhoenixKitAutomation.Engine do
   # row deleted, the run's dedupe key cleared), so the trigger can start it
   # again when it offers the item next.
   defp rearm(%Run{dedupe_key: key, workflow_uuid: wf_uuid} = run) when is_binary(key) do
-    settings =
-      repo().one(
-        from(w in PhoenixKitAutomation.Schemas.Workflow,
-          where: w.uuid == ^wf_uuid,
-          select: w.settings
-        )
-      )
+    settings = workflow_settings(run)
 
     if is_map(settings) and settings["retry_failed_items"] == true do
       repo().delete_all(
@@ -945,7 +964,7 @@ defmodule PhoenixKitAutomation.Engine do
 
       # The key is kept, marked, so a person's retry of this run can take
       # it back (and is refused if the item started again meanwhile).
-      %{dedupe_key: String.slice("failed:" <> run_uuid_prefix(run) <> ":" <> key, 0, 300)}
+      %{dedupe_key: "failed:" <> run_tag(run) <> ":" <> key}
     else
       %{}
     end
@@ -953,7 +972,9 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp rearm(_run), do: %{}
 
-  defp run_uuid_prefix(%Run{uuid: uuid}), do: String.slice(uuid, 0, 8)
+  # The random end of the UUIDv7. Its start is the time, the same for every
+  # run made within about a minute, and the marked key must be unique.
+  defp run_tag(%Run{uuid: uuid}), do: String.slice(uuid, -12, 12)
 
   # A run whose item was freed for the trigger ("Try failed items again")
   # takes its key back before it goes on; if the trigger already started
@@ -997,12 +1018,29 @@ defmodule PhoenixKitAutomation.Engine do
       from(s in Step, where: s.run_uuid == ^run.uuid and s.status == "cancelled", select: s)
       |> repo().update_all(set: [status: "ready", updated_at: now_usec()])
 
-    run = update_run!(run, %{status: "running", error: nil, finished_at: nil})
+    run =
+      update_run!(run, %{
+        status: "running",
+        error: nil,
+        finished_at: nil,
+        deadline_at: renewed_deadline(run)
+      })
+
     Enum.each(revived, &enqueue/1)
     run
   end
 
   defp reopen(run), do: run
+
+  # A deadline that passed while the run lay failed starts over; otherwise
+  # the next tick would fail the run a person just carried on.
+  defp renewed_deadline(%Run{deadline_at: %NaiveDateTime{} = at} = run) do
+    if NaiveDateTime.compare(at, now()) == :gt,
+      do: at,
+      else: deadline(workflow_settings(run) || %{})
+  end
+
+  defp renewed_deadline(_run), do: nil
 
   defp cancel_open_steps(run) do
     from(s in Step, where: s.run_uuid == ^run.uuid and s.status in ["ready", "waiting"])
@@ -1105,19 +1143,18 @@ defmodule PhoenixKitAutomation.Engine do
 
     edges = Graph.outgoing(ctx.graph, step.node_id)
 
-    targets =
+    fired =
       if items == [] do
         skip_scope(ctx, step, false)
       else
         items
         |> Enum.with_index()
         |> Enum.flat_map(fn {element, i} -> emit_element(ctx, step, edges, as, element, i) end)
-        |> Kernel.++(
-          # Its other outputs (error) did not fire: told so once, so a step
-          # waiting on them is not left waiting.
-          emit_unfired(ctx, step, edges)
-        )
       end
+
+    # Its other outputs (error) did not fire: told so once, so a step
+    # waiting on them is not left waiting (with an empty list too).
+    targets = fired ++ emit_unfired(ctx, step, edges)
 
     targets |> Enum.uniq() |> Enum.each(fn {node_id, occ} -> check_ready(ctx, node_id, occ) end)
   end
@@ -1432,8 +1469,8 @@ defmodule PhoenixKitAutomation.Engine do
   # ── the minute tick ─────────────────────────────────────────────────
 
   @doc false
-  # Leases that ran out, waiting steps that are due, run deadlines, and
-  # queued runs that can start. Triggers are `PhoenixKitAutomation.Triggers`.
+  # Leases that ran out, waiting steps that are due, ready steps whose job
+  # was lost, run deadlines, and queued runs that can start. Triggers are `PhoenixKitAutomation.Triggers`.
   def tick do
     now = now()
 
@@ -1454,6 +1491,8 @@ defmodule PhoenixKitAutomation.Engine do
     |> repo().all()
     |> Enum.each(&enqueue/1)
 
+    requeue_lost(now)
+
     from(r in Run,
       where:
         r.status in ["queued", "running", "paused"] and not is_nil(r.deadline_at) and
@@ -1461,7 +1500,7 @@ defmodule PhoenixKitAutomation.Engine do
       select: r.uuid
     )
     |> repo().all()
-    |> Enum.each(&expire_deadline/1)
+    |> Enum.each(&isolated(fn -> expire_deadline(&1) end, "expire_deadline"))
 
     from(r in Run, where: r.status == "queued", distinct: true, select: r.workflow_uuid)
     |> repo().all()
@@ -1470,16 +1509,49 @@ defmodule PhoenixKitAutomation.Engine do
     :ok
   end
 
-  defp expire_deadline(uuid) do
-    repo().transaction(fn ->
-      run = lock_run(uuid)
+  # A ready step normally has a job, or a retry's backoff of at most five
+  # minutes. One still ready after this long may have lost it (the job was
+  # discarded, or its node died before claiming the step). `unique` keeps a
+  # job that is only waiting in a long queue from being doubled; an
+  # `executing` one is not counted, since that is what a dead node leaves.
+  @lost_after 15 * 60
+  @requeue_limit 500
 
-      if run.status in Run.live_statuses(),
-        do:
-          fail_run(run, %{
-            "error" => %{"kind" => "deadline", "message" => "The run passed its deadline"}
-          })
-    end)
+  defp requeue_lost(now) do
+    before = NaiveDateTime.add(now, -@lost_after)
+
+    from(s in Step,
+      join: r in Run,
+      on: r.uuid == s.run_uuid,
+      where: s.status == "ready" and s.updated_at < ^before and r.status == "running",
+      order_by: [asc: s.updated_at],
+      limit: @requeue_limit
+    )
+    |> repo().all()
+    |> Enum.each(
+      &enqueue(&1,
+        unique: [
+          period: :infinity,
+          keys: [:step],
+          states: [:available, :scheduled, :retryable]
+        ]
+      )
+    )
+  end
+
+  defp expire_deadline(uuid) do
+    {:ok, run} =
+      repo().transaction(fn ->
+        run = lock_run(uuid)
+
+        if run && run.status in Run.live_statuses(),
+          do:
+            fail_run(run, %{
+              "error" => %{"kind" => "deadline", "message" => "The run passed its deadline"}
+            })
+      end)
+
+    broadcast_run(run)
   end
 
   defp expire_lease(step_uuid) do
@@ -1538,6 +1610,8 @@ defmodule PhoenixKitAutomation.Engine do
         %NaiveDateTime{} = at -> [scheduled_at: DateTime.from_naive!(at, "Etc/UTC")]
       end
 
+    job_opts = if opts[:unique], do: [unique: opts[:unique]] ++ job_opts, else: job_opts
+
     PhoenixKitAutomation.Workers.Step.new(args, job_opts) |> oban_insert()
   end
 
@@ -1579,8 +1653,16 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp context(run) do
     version = repo().get!(Version, run.version_uuid)
-    %{run: run, graph: version.graph, settings: version.settings || %{}, registry: Registry.all()}
+
+    # The graph is the version's; the settings are the workflow's as they are
+    # now, like its concurrency and deadline: a budget lowered while the
+    # workflow is on holds from the next step, not from the next publish.
+    settings = workflow_settings(run) || version.settings || %{}
+    %{run: run, graph: version.graph, settings: settings, registry: Registry.all()}
   end
+
+  defp workflow_settings(run),
+    do: repo().one(from(w in Workflow, where: w.uuid == ^run.workflow_uuid, select: w.settings))
 
   defp spec_of(ctx, node_id) do
     case Graph.node(ctx.graph, node_id) do

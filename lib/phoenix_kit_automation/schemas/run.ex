@@ -14,6 +14,8 @@ defmodule PhoenixKitAutomation.Schemas.Run do
   @primary_key {:uuid, UUIDv7, autogenerate: true}
   @foreign_key_type UUIDv7
 
+  @type t :: %__MODULE__{}
+
   @live ~w(queued running paused)
   @finished ~w(succeeded failed cancelled)
 

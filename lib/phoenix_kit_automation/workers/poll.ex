@@ -7,7 +7,7 @@ defmodule PhoenixKitAutomation.Workers.Poll do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"workflow" => uuid}}) do
-    PhoenixKitAutomation.Triggers.poll(uuid)
+    if PhoenixKitAutomation.enabled?(), do: PhoenixKitAutomation.Triggers.poll(uuid)
     :ok
   end
 end

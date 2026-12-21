@@ -237,6 +237,13 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end
   end
 
+  defp error_text({:not_allowed, :error_routed}),
+    do:
+      "Its failure already went on along the error output. Run again from here as a new run instead."
+
+  defp error_text({:not_allowed, :item_started_again}),
+    do: "The trigger has already started this item again, in a newer run."
+
   defp error_text({:not_allowed, status}),
     do: "Not possible while it is #{status_label(status) |> String.downcase()}."
 
@@ -335,11 +342,21 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       editing: %{
         uuid: uuid,
         input: Jason.encode!(step.input || %{}, pretty: true),
-        override: Jason.encode!(step.override || step.settings || %{}, pretty: true),
+        override: Jason.encode!(configured(socket, step), pretty: true),
         status: step.status
       },
       edit_error: nil
     )
+  end
+
+  # The settings as written, placeholders and all, with this step's changes.
+  # Not `step.settings`, which the old item already filled in: saved as the
+  # override, those would hide any change made to the input.
+  defp configured(socket, step) do
+    node = Graph.node(socket.assigns.graph, step.node_id)
+    spec = node && socket.assigns.registry[node["type"]]
+    settings = if spec, do: Graph.settings(node, spec), else: Graph.node_settings(node)
+    Map.merge(settings, step.override || %{})
   end
 
   # The form stays open, with what was typed, when the change is refused.
@@ -461,7 +478,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
         <aside class="card bg-base-100 border border-base-300 xl:h-[calc(100vh-12rem)] overflow-y-auto">
           <div class="card-body p-4 gap-3">
-            <div role="tablist" class="tabs tabs-boxed tabs-sm">
+            <div role="tablist" class="tabs tabs-box tabs-sm">
               <button type="button" role="tab" class={["tab", @tab == :steps && "tab-active"]} phx-click="tab" phx-value-tab="steps">Inspector</button>
               <button type="button" role="tab" class={["tab", @tab == :item && "tab-active"]} phx-click="tab" phx-value-tab="item">Run input</button>
               <button type="button" role="tab" class={["tab", @tab == :log && "tab-active"]} phx-click="tab" phx-value-tab="log">Log ({length(@events)})</button>
@@ -489,7 +506,14 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   defp inspector(assigns) do
     spec = assigns.node && assigns.registry[assigns.node["type"]]
-    assigns = assign(assigns, spec: spec)
+    step = assigns.step
+
+    # Steps a person may still act on in place.
+    open? =
+      step != nil and step.status in ["ready", "waiting", "failed"] and
+        not Engine.error_routed?(step)
+
+    assigns = assign(assigns, spec: spec, open?: open?)
 
     ~H"""
     <p :if={!@node} class="text-sm opacity-60">Click a node on the canvas.</p>
@@ -533,7 +557,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           <form id={"decide-#{@step.uuid}"} phx-submit="decide" class="card-body p-3 gap-2">
             <p class="text-sm font-medium">{get_in(@step.settings || %{}, ["question"]) || get_in(@node, ["settings", "question"]) || "Approve this item?"}</p>
             <input type="hidden" name="uuid" value={@step.uuid} />
-            <input type="text" name="note" placeholder="Note (optional)" class="input input-sm input-bordered" />
+            <input type="text" name="note" placeholder="Note (optional)" class="input input-sm" />
             <div class="flex gap-2">
               <button type="submit" name="answer" value="approved" class="btn btn-sm btn-success">Approve</button>
               <button type="submit" name="answer" value="rejected" class="btn btn-sm btn-error btn-outline">Reject</button>
@@ -550,16 +574,16 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         </div>
 
         <div :if={@operate} class="flex flex-wrap gap-1">
-          <button :if={@step.status in ["failed"]} type="button" class="btn btn-xs btn-primary" phx-click="retry" phx-value-uuid={@step.uuid} phx-disable-with="…">
+          <button :if={@open? and @step.status == "failed"} type="button" class="btn btn-xs btn-primary" phx-click="retry" phx-value-uuid={@step.uuid} phx-disable-with="…">
             <.icon name="hero-arrow-path" class="w-3.5 h-3.5" /> Retry
           </button>
-          <button :if={@step.status in ["ready", "waiting", "failed"]} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}>
+          <button :if={@open?} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}>
             <.icon name="hero-pencil" class="w-3.5 h-3.5" /> Edit
           </button>
-          <button :if={@step.status in ["ready", "waiting", "failed"]} type="button" class="btn btn-xs" phx-click="pass" phx-value-uuid={@step.uuid} title="Hand the item on unchanged">
+          <button :if={@open?} type="button" class="btn btn-xs" phx-click="pass" phx-value-uuid={@step.uuid} title="Hand the item on unchanged">
             Pass on
           </button>
-          <button :if={@step.status in ["ready", "waiting", "failed"]} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title="Stop the item here">
+          <button :if={@open?} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title="Stop the item here">
             Skip
           </button>
           <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
@@ -573,13 +597,13 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
         <form id={"edit-#{@step.uuid}"} :if={@editing && @editing.uuid == @step.uuid} phx-submit="save_edit" class="space-y-2 rounded-box border border-base-300 p-3">
           <label class="text-xs font-semibold uppercase opacity-70">Input (the item it gets)</label>
-          <textarea name="input" rows="8" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs">{@editing.input}</textarea>
+          <textarea name="input" rows="8" class="textarea textarea-sm w-full font-mono text-xs">{@editing.input}</textarea>
           <label class="text-xs font-semibold uppercase opacity-70">Settings for this step</label>
-          <textarea name="override" rows="6" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs">{@editing.override}</textarea>
+          <textarea name="override" rows="6" class="textarea textarea-sm w-full font-mono text-xs">{@editing.override}</textarea>
           <p :if={@edit_error} class="text-error text-sm">{@edit_error}</p>
           <div class="flex flex-wrap gap-2 justify-end">
             <button type="button" class="btn btn-sm btn-ghost" phx-click="cancel_edit">Cancel</button>
-            <button :if={@step.status in ["ready", "waiting", "failed"]} type="submit" name="then" value="here" class="btn btn-sm btn-primary" phx-disable-with="Saving…">
+            <button :if={@open?} type="submit" name="then" value="here" class="btn btn-sm btn-primary" phx-disable-with="Saving…">
               {if @step.status == "failed", do: "Save and retry", else: "Save"}
             </button>
             <button :if={@wf} type="submit" name="then" value="rerun" class="btn btn-sm" phx-disable-with="Starting…">Run from here as a new run</button>

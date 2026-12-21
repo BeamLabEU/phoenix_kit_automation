@@ -69,11 +69,11 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     ~H"""
     <div class="container mx-auto px-4 py-6 space-y-4">
       <form id="runs-filter" phx-change="filter" class="flex flex-wrap gap-2">
-        <select name="workflow" class="select select-sm select-bordered">
+        <select name="workflow" class="select select-sm">
           <option value="">All workflows</option>
           <option :for={wf <- @workflows} value={wf.uuid} selected={@params["workflow"] == wf.uuid}>{wf.name}</option>
         </select>
-        <select name="status" class="select select-sm select-bordered">
+        <select name="status" class="select select-sm">
           <option value="">Any status</option>
           <option :for={s <- @statuses} value={s} selected={@params["status"] == s}>{status_label(s)}</option>
         </select>

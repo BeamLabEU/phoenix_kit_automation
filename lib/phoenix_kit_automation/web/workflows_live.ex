@@ -469,15 +469,15 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
         <form id="automation-create-form" phx-submit="create" class="space-y-3">
           <label class="flex flex-col gap-1">
             <span class="text-sm">Start from</span>
-            <select name="template" class="select select-bordered w-full">
+            <select name="template" class="select w-full">
               <option value="">An empty workflow</option>
               <option :for={t <- @templates} value={t.key} disabled={!t.available}>
                 {t.name}{if !t.available, do: " (needs " <> Enum.join(t.missing, ", ") <> ")"}
               </option>
             </select>
           </label>
-          <input type="text" name="name" placeholder="Name (the template's when empty)" class="input input-bordered w-full" autofocus />
-          <textarea name="description" rows="2" placeholder="What it does (optional)" class="textarea textarea-bordered w-full"></textarea>
+          <input type="text" name="name" placeholder="Name (the template's when empty)" class="input w-full" autofocus />
+          <textarea name="description" rows="2" placeholder="What it does (optional)" class="textarea w-full"></textarea>
           <p :if={@create_error} class="text-error text-sm">{@create_error}</p>
           <div class="flex justify-end gap-2">
             <button type="button" class="btn btn-ghost" phx-click="close_create">Cancel</button>
