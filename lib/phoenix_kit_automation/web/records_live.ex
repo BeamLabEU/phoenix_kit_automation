@@ -50,18 +50,19 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
   def render(assigns) do
     ~H"""
     <div class="container mx-auto px-4 py-6 space-y-4">
-      <div :if={@collections == []} class="card bg-base-100 border border-base-300">
-        <div class="card-body items-center text-center py-10">
-          <.icon name="hero-archive-box" class="w-10 h-10 opacity-40" />
-          <p class="font-medium">No records yet</p>
-          <p class="text-sm opacity-60">A workflow's "Save record" node keeps its results here, under a collection name.</p>
-        </div>
-      </div>
-      <div :if={@collections != []} class="flex flex-wrap gap-1">
-        <.link :for={{c, n} <- @collections} patch={records_path(c)} class={["btn btn-sm", c == @current && "btn-primary", c != @current && "btn-ghost"]}>
-          {c} <span class="badge badge-sm">{n}</span>
-        </.link>
-      </div>
+      <.empty_state
+        :if={@collections == []}
+        variant="featured"
+        icon="hero-archive-box"
+        title="No records yet"
+        description={"A workflow's \"Save record\" node keeps its results here, under a collection name."}
+      />
+      <.nav_tabs
+        :if={@collections != []}
+        variant={:border}
+        active_tab={@current}
+        tabs={for {c, n} <- @collections, do: %{id: c, label: c, badge: n, patch: records_path(c)}}
+      />
       <div :if={@records != []} class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
         <table class="table table-sm">
           <thead>

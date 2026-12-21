@@ -128,22 +128,23 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
     ~H"""
     <div class="container mx-auto px-4 py-6 space-y-4">
       <div class="flex flex-wrap items-center gap-2">
-        <div class="stats stats-horizontal border border-base-300 bg-base-100 text-sm">
-          <div class="stat py-2 px-4">
-            <div class="stat-title text-xs">Running</div>
-            <div class="stat-value text-2xl text-info">{Map.get(@by_status, "running", 0)}</div>
+        <%!-- Tiles as on Publishing's cards: coloured while there is something to count. --%>
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class={["rounded-lg px-4 py-2 text-center min-w-24", if(Map.get(@by_status, "running", 0) > 0, do: "bg-info/10", else: "bg-base-200/60")]}>
+            <p class={["text-xs uppercase tracking-wide", if(Map.get(@by_status, "running", 0) > 0, do: "text-info", else: "text-base-content/60")]}>Running</p>
+            <p class={["text-base font-semibold", if(Map.get(@by_status, "running", 0) > 0, do: "text-info", else: "text-base-content")]}>{Map.get(@by_status, "running", 0)}</p>
           </div>
-          <div class="stat py-2 px-4">
-            <div class="stat-title text-xs">Paused</div>
-            <div class="stat-value text-2xl text-warning">{Map.get(@by_status, "paused", 0)}</div>
+          <div class={["rounded-lg px-4 py-2 text-center min-w-24", if(Map.get(@by_status, "paused", 0) > 0, do: "bg-warning/10", else: "bg-base-200/60")]}>
+            <p class={["text-xs uppercase tracking-wide", if(Map.get(@by_status, "paused", 0) > 0, do: "text-warning", else: "text-base-content/60")]}>Paused</p>
+            <p class={["text-base font-semibold", if(Map.get(@by_status, "paused", 0) > 0, do: "text-warning", else: "text-base-content")]}>{Map.get(@by_status, "paused", 0)}</p>
           </div>
-          <div class="stat py-2 px-4">
-            <div class="stat-title text-xs">Queued</div>
-            <div class="stat-value text-2xl">{Map.get(@by_status, "queued", 0)}</div>
+          <div class="rounded-lg bg-base-200/60 px-4 py-2 text-center min-w-24">
+            <p class="text-xs uppercase tracking-wide text-base-content/60">Queued</p>
+            <p class="text-base font-semibold text-base-content">{Map.get(@by_status, "queued", 0)}</p>
           </div>
         </div>
         <form id="threads-filter" phx-change="filter" class="ml-2">
-          <select name="workflow" class="select select-sm select-bordered">
+          <select name="workflow" class="select select-sm select-bordered w-64">
             <option value="">All workflows</option>
             <option :for={{uuid, wf} <- Enum.sort_by(@workflows, &elem(&1, 1).name)} value={uuid} selected={@filter == uuid}>{wf.name}</option>
           </select>
@@ -159,13 +160,13 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
         </div>
       </div>
 
-      <div :if={@runs == []} class="card bg-base-100 border border-base-300">
-        <div class="card-body items-center text-center py-10">
-          <.icon name="hero-signal-slash" class="w-10 h-10 opacity-40" />
-          <p class="font-medium">Nothing is running right now</p>
-          <p class="text-sm opacity-60">Runs appear here the moment a trigger starts one.</p>
-        </div>
-      </div>
+      <.empty_state
+        :if={@runs == []}
+        variant="card"
+        icon="hero-signal-slash"
+        title="Nothing is running right now"
+        description="Runs appear here the moment a trigger starts one."
+      />
 
       <div class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
         <div :for={run <- @runs} id={"thread-" <> run.uuid} class={["card bg-base-100 border", run.status == "paused" && "border-warning", run.status != "paused" && "border-base-300"]}>

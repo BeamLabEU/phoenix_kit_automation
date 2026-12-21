@@ -17,21 +17,22 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
        templates: Templates.list(),
        creating: false,
        create_error: nil,
-       show_archived: false
+       view_mode: "active"
      )
      |> load()}
   end
 
   defp load(socket) do
     statuses =
-      if socket.assigns.show_archived,
-        do: ["draft", "active", "paused", "archived"],
+      if socket.assigns.view_mode == "archived",
+        do: ["archived"],
         else: ["draft", "active", "paused"]
 
     workflows = Workflows.list(statuses: statuses)
 
     assign(socket,
       workflows: workflows,
+      archived_count: length(Workflows.list(statuses: ["archived"])),
       stats: Workflows.run_stats(24),
       live: Workflows.live_runs() |> Enum.frequencies_by(& &1.workflow_uuid)
     )
@@ -77,8 +78,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     end
   end
 
-  def handle_event("toggle_archived", _, socket),
-    do: {:noreply, socket |> assign(show_archived: !socket.assigns.show_archived) |> load()}
+  def handle_event("switch_view", %{"tab" => mode}, socket) when mode in ["active", "archived"],
+    do: {:noreply, socket |> assign(view_mode: mode) |> load()}
+
+  def handle_event("switch_view", _, socket), do: {:noreply, socket}
 
   def handle_event("activate", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
@@ -223,107 +226,196 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     assigns = assign(assigns, edit: edit?(assigns), operate: operate?(assigns))
 
     ~H"""
-    <div class="container mx-auto px-4 py-6 space-y-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <p class="flex-1 text-sm text-base-content/70">
-          Workflows run nodes in order: a trigger starts them, AI and other modules' nodes do the work, logic nodes route it.
-        </p>
-        <label class="label cursor-pointer gap-2 text-sm">
-          <input type="checkbox" class="toggle toggle-xs" checked={@show_archived} phx-click="toggle_archived" /> Archived
-        </label>
-        <.link navigate={live_path()} class="btn btn-ghost btn-sm">
-          <.icon name="hero-signal" class="w-4 h-4" /> Live threads
-        </.link>
-        <button :if={@edit} type="button" phx-click="open_create" class="btn btn-primary btn-sm">
-          <.icon name="hero-plus" class="w-4 h-4" /> New workflow
-        </button>
-      </div>
+    <div class="container flex-col mx-auto px-4 py-6">
+    <div class="space-y-2 sm:space-y-3">
+      <%= if @workflows == [] and @view_mode == "active" and @archived_count == 0 do %>
+        <.empty_state
+          variant="featured"
+          icon="hero-arrows-right-left"
+          title="No workflows yet"
+          description="A workflow starts from a trigger, has AI and other modules' nodes do the work, and logic nodes route each item."
+        >
+          <.button :if={@edit} type="button" phx-click="open_create" size="sm">
+            <.icon name="hero-plus" class="w-4 h-4 mr-1" /> New workflow
+          </.button>
+        </.empty_state>
+      <% else %>
+        <.nav_tabs
+          :if={@archived_count > 0 or @view_mode == "archived"}
+          variant={:border}
+          active_tab={@view_mode}
+          on_change="switch_view"
+          tabs={[%{id: "active", label: "Workflows"}, %{id: "archived", label: "Archived"}]}
+        />
 
-      <div :if={@workflows == []} class="card bg-base-100 border border-base-300">
-        <div class="card-body items-center text-center py-12">
-          <.icon name="hero-arrows-right-left" class="w-10 h-10 opacity-40" />
-          <p class="font-medium">No workflows yet</p>
-          <p class="text-sm text-base-content/60">Create one and draw it on the canvas.</p>
-        </div>
-      </div>
-
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <div :for={wf <- @workflows} class="card bg-base-100 border border-base-300" id={"wf-" <> wf.uuid}>
-          <div class="card-body p-4 gap-2">
-            <div class="flex items-start gap-2">
-              <.link navigate={workflow_path(wf)} class="link link-hover font-semibold flex-1 min-w-0 truncate">
-                {wf.name}
-              </.link>
-              <.run_badge status={wf.status} />
-            </div>
-            <p :if={wf.description not in [nil, ""]} class="text-sm text-base-content/70 line-clamp-2">{wf.description}</p>
-            <div class="flex flex-wrap gap-1 text-xs">
-              <span :for={t <- trigger_names(wf)} class="badge badge-sm badge-outline">{t}</span>
-              <span class="badge badge-sm badge-ghost">{length(Graph.nodes(wf.graph))} nodes</span>
-            </div>
-            <div class="grid grid-cols-4 gap-1 text-center text-xs mt-1">
-              <div class="rounded bg-base-200 py-1">
-                <div class="font-semibold">{Map.get(@live, wf.uuid, 0)}</div>
-                <div class="opacity-60">live</div>
-              </div>
-              <div class="rounded bg-base-200 py-1">
-                <div class="font-semibold text-success">{count(@stats, wf.uuid, "succeeded")}</div>
-                <div class="opacity-60">done 24h</div>
-              </div>
-              <div class="rounded bg-base-200 py-1">
-                <div class="font-semibold text-error">{count(@stats, wf.uuid, "failed")}</div>
-                <div class="opacity-60">failed</div>
-              </div>
-              <div class="rounded bg-base-200 py-1">
-                <div class="font-semibold">{money(cost(@stats, wf.uuid))}</div>
-                <div class="opacity-60">cost</div>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-1 mt-1">
-              <.link navigate={workflow_path(wf)} class="btn btn-xs btn-ghost">
-                <.icon name="hero-pencil-square" class="w-3.5 h-3.5" /> Edit
-              </.link>
-              <.link navigate={runs_path(%{"workflow" => wf.uuid})} class="btn btn-xs btn-ghost">Runs</.link>
-              <button :if={@operate and wf.status != "archived"} type="button" class="btn btn-xs btn-ghost" phx-click="run" phx-value-uuid={wf.uuid}
-                title={if wf.status == "active", do: "Run the active version now", else: "Test-run the draft"}>
-                <.icon name="hero-play" class="w-3.5 h-3.5" /> {if wf.status == "active", do: "Run", else: "Test run"}
-              </button>
-              <div class="flex-1"></div>
-              <button :if={@edit and wf.status in ["draft", "paused"]} type="button" class="btn btn-xs btn-success btn-outline" phx-click="activate" phx-value-uuid={wf.uuid}>
-                Switch on
-              </button>
-              <button :if={@edit and wf.status == "active"} type="button" class="btn btn-xs btn-outline" phx-click="deactivate" phx-value-uuid={wf.uuid}>
-                Switch off
-              </button>
-              <div :if={@edit} class="dropdown dropdown-end">
-                <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
-                  <.icon name="hero-ellipsis-vertical" class="w-4 h-4" />
+        <%!-- Columns follow the grid's own width (a size container), as on
+              Publishing: two from 56rem, three from 84rem. --%>
+        <div class="@container">
+          <div class="grid gap-3 sm:gap-4 @4xl:grid-cols-2 @[84rem]:grid-cols-3 @4xl:auto-rows-fr">
+            <div
+              :for={wf <- @workflows}
+              id={"wf-" <> wf.uuid}
+              class={[
+                "card min-w-0 bg-base-100 shadow-sm border transition h-full",
+                if(@view_mode == "archived",
+                  do: "border-dashed border-base-300 bg-base-200/40",
+                  else: "border-base-200 hover:border-primary/60"
+                )
+              ]}
+            >
+              <div class="card-body p-3 sm:p-6 space-y-1.5 sm:space-y-4 h-full flex flex-col">
+                <div class="min-w-0 space-y-0.5 sm:space-y-1">
+                  <div class="flex items-start gap-2">
+                    <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-semibold text-base-content wrap-anywhere line-clamp-2" title={wf.name}>
+                      <.link navigate={workflow_path(wf)} class="hover:text-primary transition-colors">{wf.name}</.link>
+                    </h3>
+                    <.run_badge status={wf.status} />
+                  </div>
+                  <p class="text-xs text-base-content/50 truncate">
+                    {Enum.join(trigger_names(wf), ", ")}{if trigger_names(wf) != [], do: " · "}{length(Graph.nodes(wf.graph))} nodes
+                  </p>
+                  <p :if={wf.description not in [nil, ""]} class="hidden sm:block text-sm text-base-content/70 line-clamp-2" title={wf.description}>
+                    {wf.description}
+                  </p>
                 </div>
-                <ul tabindex="0" class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow z-10 w-40 border border-base-300">
-                  <li><button type="button" phx-click="duplicate" phx-value-uuid={wf.uuid}>Duplicate</button></li>
-                  <li>
-                    <button type="button" phx-click="archive" phx-value-uuid={wf.uuid}>
-                      {if wf.status == "archived", do: "Restore", else: "Archive"}
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" class="text-error" phx-click="delete" phx-value-uuid={wf.uuid}
-                      data-confirm={"Delete #{wf.name}? Workflows with runs can only be archived."}>
-                      Delete
-                    </button>
-                  </li>
-                </ul>
+
+                <div class="grid grid-cols-4 gap-1.5 sm:gap-3">
+                  <div class={["rounded-lg px-1.5 py-1 sm:px-3 sm:py-2 text-center", if(Map.get(@live, wf.uuid, 0) > 0, do: "bg-info/10", else: "bg-base-200/60")]}>
+                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(Map.get(@live, wf.uuid, 0) > 0, do: "text-info", else: "text-base-content/60")]}>Live</p>
+                    <p class={["text-sm sm:text-base font-semibold", if(Map.get(@live, wf.uuid, 0) > 0, do: "text-info", else: "text-base-content")]}>{Map.get(@live, wf.uuid, 0)}</p>
+                  </div>
+                  <div class="rounded-lg bg-success/10 px-1.5 py-1 sm:px-3 sm:py-2 text-center">
+                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-success" title="Finished in the last 24 hours">Done 24h</p>
+                    <p class="text-sm sm:text-base font-semibold text-success">{count(@stats, wf.uuid, "succeeded")}</p>
+                  </div>
+                  <div class={["rounded-lg px-1.5 py-1 sm:px-3 sm:py-2 text-center", if(count(@stats, wf.uuid, "failed") > 0, do: "bg-error/10", else: "bg-base-200/60")]}>
+                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(count(@stats, wf.uuid, "failed") > 0, do: "text-error", else: "text-base-content/60")]}>Failed</p>
+                    <p class={["text-sm sm:text-base font-semibold", if(count(@stats, wf.uuid, "failed") > 0, do: "text-error", else: "text-base-content")]}>{count(@stats, wf.uuid, "failed")}</p>
+                  </div>
+                  <div class="rounded-lg bg-base-200/60 px-1.5 py-1 sm:px-3 sm:py-2 text-center">
+                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-base-content/60" title="Cost in the last 24 hours">Cost 24h</p>
+                    <p class="text-sm sm:text-base font-semibold text-base-content truncate">{money(cost(@stats, wf.uuid))}</p>
+                  </div>
+                </div>
+
+                <%!-- One row: Edit filled, the rest outlined, the menu at the
+                      far end; below 24rem the buttons show their icons only. --%>
+                <div class="@container flex flex-nowrap items-center gap-1.5 mt-auto min-w-0">
+                  <%= if @view_mode == "active" do %>
+                    <.button navigate={workflow_path(wf)} variant="primary" size="xs" class="shrink min-w-0" aria-label="Edit">
+                      <.icon name="hero-pencil-square" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Edit</span>
+                    </.button>
+                    <.button navigate={runs_path(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                      <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Runs</span>
+                    </.button>
+                    <.button
+                      :if={@operate}
+                      type="button"
+                      phx-click="run"
+                      phx-value-uuid={wf.uuid}
+                      variant="outline"
+                      size="xs"
+                      class="shrink min-w-0"
+                      aria-label={if wf.status == "active", do: "Run now", else: "Test run"}
+                      title={if wf.status == "active", do: "Run the active version now", else: "Test-run the draft"}
+                    >
+                      <.icon name="hero-play" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">{if wf.status == "active", do: "Run now", else: "Test run"}</span>
+                    </.button>
+                    <.button
+                      :if={@edit and wf.status in ["draft", "paused"]}
+                      type="button"
+                      phx-click="activate"
+                      phx-value-uuid={wf.uuid}
+                      variant="success"
+                      size="xs"
+                      class="shrink min-w-0"
+                    >
+                      <.icon name="hero-power" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Switch on</span>
+                    </.button>
+                    <.button
+                      :if={@edit and wf.status == "active"}
+                      type="button"
+                      phx-click="deactivate"
+                      phx-value-uuid={wf.uuid}
+                      variant="outline"
+                      size="xs"
+                      class="shrink min-w-0"
+                    >
+                      <.icon name="hero-power" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Switch off</span>
+                    </.button>
+                    <div :if={@edit} class="dropdown dropdown-end ml-auto shrink-0">
+                      <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
+                        <.icon name="hero-ellipsis-vertical" class="w-4 h-4" />
+                      </div>
+                      <ul tabindex="0" class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow z-10 w-40 border border-base-300">
+                        <li><button type="button" phx-click="duplicate" phx-value-uuid={wf.uuid}>Duplicate</button></li>
+                        <li><button type="button" phx-click="archive" phx-value-uuid={wf.uuid}>Archive</button></li>
+                      </ul>
+                    </div>
+                  <% else %>
+                    <.button :if={@edit} type="button" phx-click="archive" phx-value-uuid={wf.uuid} variant="primary" size="xs" class="shrink min-w-0" aria-label="Restore">
+                      <.icon name="hero-arrow-uturn-left" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Restore</span>
+                    </.button>
+                    <.button navigate={runs_path(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                      <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Runs</span>
+                    </.button>
+                    <%!-- Irreversible: a dialog, set apart at the far end. --%>
+                    <.button
+                      :if={@edit}
+                      type="button"
+                      phx-click="delete"
+                      phx-value-uuid={wf.uuid}
+                      variant="ghost"
+                      size="xs"
+                      class="ml-auto shrink min-w-0 text-error hover:bg-error/10"
+                      data-confirm={"Delete #{wf.name} for good? A workflow that has runs can only stay archived."}
+                      aria-label="Delete forever"
+                    >
+                      <.icon name="hero-trash" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Delete forever</span>
+                    </.button>
+                  <% end %>
+                </div>
               </div>
             </div>
+
+            <%!-- The create action lives in the grid, a ghost card closing the
+                  row, as Publishing's "Create Publishing Group". --%>
+            <button
+              :if={@edit and @view_mode == "active"}
+              type="button"
+              phx-click="open_create"
+              aria-label="New workflow"
+              class="card h-full min-h-40 border-2 border-dashed border-base-content/25 bg-base-200/40 shadow-none transition hover:border-primary/70 hover:bg-base-100 group"
+            >
+              <div class="card-body h-full items-center justify-center gap-2 text-base-content/70 transition-colors group-hover:text-primary">
+                <.icon name="hero-plus" class="w-10 h-10" />
+                <span class="text-sm font-medium">New workflow</span>
+              </div>
+            </button>
           </div>
         </div>
-      </div>
+
+        <.empty_state
+          :if={@workflows == [] and @view_mode == "archived"}
+          icon="hero-archive-box"
+          title="Nothing archived"
+        />
+      <% end %>
+    </div>
 
       <.modal show={@creating} on_close="close_create" id="automation-create">
         <:title>New workflow</:title>
         <form id="automation-create-form" phx-submit="create" class="space-y-3">
-          <label class="form-control">
-            <span class="label-text text-sm">Start from</span>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Start from</span>
             <select name="template" class="select select-bordered w-full">
               <option value="">An empty workflow</option>
               <option :for={t <- @templates} value={t.key} disabled={!t.available}>

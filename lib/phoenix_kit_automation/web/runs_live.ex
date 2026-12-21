@@ -77,9 +77,6 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
           <option value="">Any status</option>
           <option :for={s <- @statuses} value={s} selected={@params["status"] == s}>{status_label(s)}</option>
         </select>
-        <.link navigate={live_path()} class="btn btn-ghost btn-sm ml-auto">
-          <.icon name="hero-signal" class="w-4 h-4" /> Live threads
-        </.link>
       </form>
 
       <.table_default id="automation-runs" size="sm" fit>

@@ -13,15 +13,13 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
   def field_input(assigns) do
     ~H"""
-    <div class="form-control w-full">
-      <label class="label py-1">
-        <span class="label-text text-sm font-medium">
-          {@field.label}<span :if={@field.required} class="text-error"> *</span>
-        </span>
-      </label>
+    <div class="flex flex-col gap-1 w-full">
+      <span class="text-sm font-medium">
+        {@field.label}<span :if={@field.required} class="text-error"> *</span>
+      </span>
       {render_input(assigns)}
-      <p :if={@error} class="text-error text-xs mt-1">{@error}</p>
-      <p :if={@field.help} class="text-xs text-base-content/60 mt-1">{@field.help}</p>
+      <p :if={@error} class="text-error text-xs">{@error}</p>
+      <p :if={@field.help} class="text-xs text-base-content/60">{@field.help}</p>
     </div>
     """
   end

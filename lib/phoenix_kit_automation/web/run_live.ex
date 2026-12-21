@@ -452,7 +452,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         <label :if={@operate and @live?} class="label cursor-pointer gap-1 py-0" title="Pause the run when an item reaches this node">
           <input type="checkbox" class="checkbox checkbox-xs checkbox-error" checked={@node["id"] in (@run.breakpoints || [])}
             phx-click="breakpoint" phx-value-node={@node["id"]} />
-          <span class="label-text text-xs">Breakpoint</span>
+          <span class="text-xs">Breakpoint</span>
         </label>
       </div>
 

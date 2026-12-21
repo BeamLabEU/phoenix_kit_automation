@@ -990,8 +990,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <%= if @spec do %>
       <form id={"node-form-" <> @node["id"]} phx-change="node_settings" phx-submit="node_settings" class="space-y-1">
         <input type="hidden" name="node" value={@node["id"]} />
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-sm font-medium">Name</span></label>
+        <div class="flex flex-col gap-1">
+          <span class="text-sm font-medium">Name</span>
           <input type="text" name="name" value={@node["name"]} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="400" />
         </div>
         <.field_input
@@ -1005,12 +1005,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <details class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2">
           <summary class="collapse-title text-sm py-2 min-h-0">More</summary>
           <div class="collapse-content space-y-1">
-            <div :if={@spec.output == :put} class="form-control">
-              <label class="label py-1"><span class="label-text text-sm">Put the result under</span></label>
+            <div :if={@spec.output == :put} class="flex flex-col gap-1">
+              <span class="text-sm">Put the result under</span>
               <input type="text" name="output_key" value={get_in(@node, ["settings", "output_key"])} placeholder={@node["id"]} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
             </div>
-            <div class="form-control">
-              <label class="label py-1"><span class="label-text text-sm">Note</span></label>
+            <div class="flex flex-col gap-1">
+              <span class="text-sm">Note</span>
               <textarea name="note" rows="2" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
             </div>
           </div>
@@ -1018,7 +1018,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </form>
       <label :if={@edit} class="label cursor-pointer justify-start gap-2">
         <input type="checkbox" class="toggle toggle-sm" checked={@node["disabled"] != true} phx-click="node_toggle" phx-value-node={@node["id"]} />
-        <span class="label-text text-sm">Enabled</span>
+        <span class="text-sm">Enabled</span>
       </label>
       <div :if={@upstream != []} class="text-xs text-base-content/60">
         Use earlier results in text fields:
@@ -1116,18 +1116,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
       <input type="text" name="name" value={@wf.name} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="500" />
       <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
-      <label class="form-control">
-        <span class="label-text text-sm">Runs at once</span>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Runs at once</span>
         <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">More runs wait in the queue.</span>
       </label>
-      <label class="form-control">
-        <span class="label-text text-sm">Budget per run ($)</span>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Budget per run ($)</span>
         <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">A run that spends more stops as failed. AI nodes are also refused past it.</span>
       </label>
-      <label class="form-control">
-        <span class="label-text text-sm">Deadline per run (minutes)</span>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Deadline per run (minutes)</span>
         <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
       </label>
     </form>
