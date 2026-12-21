@@ -651,13 +651,22 @@ defmodule PhoenixKitAutomation.Engine do
           scope: scope,
           # The settings as written, before the item filled them in: a node
           # can tell "left empty" from "came out empty".
-          configured: configured
+          configured: configured,
+          # The node's own settings as saved, without the fields' defaults:
+          # a node can tell a setting never saved from one at its default.
+          stored: node["settings"] || %{},
+          run_started_at: run_started_at(ctx.run)
         }
 
         Process.put({__MODULE__, :resolved_settings}, settings)
         run_with_timeout(fn -> Node.call(spec, step.input, settings, node_ctx) end, spec.timeout)
     end
   end
+
+  defp run_started_at(%Run{started_at: %NaiveDateTime{} = at}),
+    do: DateTime.from_naive!(NaiveDateTime.truncate(at, :second), "Etc/UTC")
+
+  defp run_started_at(_run), do: nil
 
   defp run_with_timeout(fun, timeout) do
     caller_callers = [self() | Process.get(:"$callers", [])]
