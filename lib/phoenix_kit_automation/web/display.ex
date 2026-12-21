@@ -17,22 +17,35 @@ defmodule PhoenixKitAutomation.Web.Display do
   def graph(graph, registry \\ nil) do
     reg = registry || Registry.all()
 
+    # A placeholder names a node by its id or by the key its result is
+    # put under (`output_key`); both read as the node's name.
+    names =
+      graph
+      |> Graph.nodes()
+      |> Enum.flat_map(fn n ->
+        name = n["name"] || n["id"]
+        key = get_in(n, ["settings", "output_key"])
+        [{n["id"], name} | if(is_binary(key) and key != "", do: [{key, name}], else: [])]
+      end)
+      |> Map.new()
+
     %{
-      nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]])),
+      nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]], names)),
       edges: Enum.map(Graph.edges(graph), &display_edge/1)
     }
   end
 
-  defp display_node(n, nil),
-    do: Map.merge(base_node(n), %{name: n["name"] || n["id"], subtitle: subtitle(n, nil)})
+  defp display_node(n, nil, names),
+    do: Map.merge(base_node(n), %{name: n["name"] || n["id"], subtitle: subtitle(n, nil, names)})
 
-  defp display_node(n, spec) do
+  defp display_node(n, spec, names) do
     Map.merge(base_node(n), %{
       name: n["name"] || spec.name || n["id"],
       type_name: spec.name,
       icon: spec.icon || "hero-question-mark-circle",
       color: Map.get(@colors, spec.category, "#64748b"),
-      subtitle: subtitle(n, spec),
+      subtitle: subtitle(n, spec, names),
+      hint: spec.details || spec.description,
       inputs: spec.inputs || ["in"],
       outputs: spec.outputs || ["out"],
       error_port: error_port?(spec)
@@ -69,9 +82,13 @@ defmodule PhoenixKitAutomation.Web.Display do
     }
   end
 
-  defp subtitle(n, nil), do: "Unknown type #{n["type"]}"
+  defp subtitle(n, nil, _names), do: "Unknown type #{n["type"]}"
 
-  defp subtitle(n, spec) do
+  # What the box says under its name: the person's note, else what this
+  # node is set to do (a prompt, a URL, rules), else what the kind does.
+  # Placeholders are shown by name ("Describe › description"), never as
+  # raw `{{ … }}`.
+  defp subtitle(n, spec, names) do
     s = n["settings"] || %{}
 
     text =
@@ -79,13 +96,45 @@ defmodule PhoenixKitAutomation.Web.Display do
         do: by_type(spec.key, s) || first_text(s) || spec.description,
         else: n["note"]
 
-    text && String.slice(to_string(text), 0, 90)
+    text && text |> to_string() |> readable(names) |> String.slice(0, 110)
+  end
+
+  @doc false
+  # `{{ describe.json.description }}` → "‹Describe › description›": the first
+  # segment named by its node when it is one, the plumbing segments
+  # (json, data, output) left out.
+  def readable(text, names \\ %{}) do
+    text =
+      Regex.replace(~r/\{\{\s*([^{}]+?)\s*\}\}/, text, fn _, path ->
+        segments =
+          path
+          |> String.split([".", "[", "]"], trim: true)
+          |> Enum.reject(&(&1 in ~w(json data output result)))
+
+        case segments do
+          [] ->
+            "‹item›"
+
+          [first | rest] ->
+            "‹" <> Enum.join([Map.get(names, first) || first | rest], " › ") <> "›"
+        end
+      end)
+
+    text |> String.replace(~r/\s+/, " ") |> String.trim()
   end
 
   defp by_type("automation.schedule", s), do: s["cron"]
   defp by_type("automation.if", s), do: rules_text(s["rules"])
   defp by_type("automation.filter", s), do: rules_text(s["rules"])
   defp by_type("automation.for_each", s), do: s["list"]
+
+  defp by_type("automation.save_record", %{"collection" => c} = s) when is_binary(c),
+    do: "Into #{c}, key #{s["key"] || "?"}"
+
+  defp by_type("automation.http", %{"url" => url} = s) when is_binary(url),
+    do: "#{String.upcase(to_string(s["method"] || "get"))} #{url}"
+
+  defp by_type("automation.wait", s), do: s["minutes"] && "For #{s["minutes"]} min"
   defp by_type(_key, _s), do: nil
 
   defp first_text(s), do: Enum.find_value(["prompt", "url", "text"], &(is_binary(s[&1]) && s[&1]))

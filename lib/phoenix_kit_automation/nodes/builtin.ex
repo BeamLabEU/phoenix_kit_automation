@@ -18,6 +18,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.manual",
         name: "Start by hand",
         description: "Run it from the editor or the Runs page, with an item you type or pick.",
+        details:
+          "Starts a run only when someone presses Run test in the editor or Run on the workflows page. The run starts with the item typed or picked there (JSON). Use it for workflows you start by hand, or while building one.",
         category: "Triggers",
         icon: "hero-play",
         kind: :trigger,
@@ -36,6 +38,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         name: "On a schedule",
         description:
           "Starts a run at the times a cron expression names, in the site's time zone (Settings).",
+        details:
+          "Starts a run by itself at the times the cron line names, on the site's clock (Settings \u2192 time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on.",
         category: "Triggers",
         icon: "hero-clock",
         kind: :trigger,
@@ -57,6 +61,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.if",
         name: "If",
         description: "Sends the item to true or false by rules.",
+        details:
+          "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open.",
         category: "Logic",
         icon: "hero-arrows-right-left",
         kind: :logic,
@@ -79,6 +85,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         name: "Filter",
         description:
           "Lets the item through only when the rules hold; others leave by \"dropped\".",
+        details:
+          "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it.",
         category: "Logic",
         icon: "hero-funnel",
         kind: :logic,
@@ -100,6 +108,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.switch",
         name: "Switch",
         description: "Picks a branch by a value: the first case equal to it, else \"other\".",
+        details:
+          "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false.",
         category: "Logic",
         icon: "hero-queue-list",
         kind: :logic,
@@ -124,6 +134,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.for_each",
         name: "For each",
         description: "Runs what follows once per element of a list (until a Collect).",
+        details:
+          "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list.",
         category: "Logic",
         icon: "hero-arrow-path-rounded-square",
         kind: :logic,
@@ -146,6 +158,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.collect",
         name: "Collect",
         description: "Waits for every element of the For each and puts the results in a list.",
+        details:
+          "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on.",
         category: "Logic",
         icon: "hero-inbox-stack",
         kind: :logic,
@@ -165,6 +179,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.merge",
         name: "Merge",
         description: "Waits for every incoming branch and combines what arrived.",
+        details:
+          "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side.",
         category: "Logic",
         icon: "hero-arrows-pointing-in",
         kind: :logic,
@@ -184,6 +200,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.set",
         name: "Set fields",
         description: "Adds, changes or removes fields of the item.",
+        details:
+          "Changes the item itself: adds fields (values can use {{ fields }} of the item), renames or removes them. Nothing outside is touched.",
         category: "Data",
         icon: "hero-pencil-square",
         kind: :logic,
@@ -198,6 +216,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.wait",
         name: "Wait",
         description: "Holds the item for a while.",
+        details:
+          "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent.",
         category: "Logic",
         icon: "hero-pause-circle",
         kind: :logic,
@@ -209,6 +229,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.approval",
         name: "Ask a person",
         description: "Waits until someone approves or rejects the item on the run's page.",
+        details:
+          "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads.",
         category: "Logic",
         icon: "hero-hand-raised",
         kind: :logic,
@@ -223,6 +245,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.fail",
         name: "Fail the run",
         description: "Stops the run as failed, with a message.",
+        details:
+          "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further.",
         category: "Logic",
         icon: "hero-x-circle",
         kind: :logic,
@@ -235,6 +259,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.http",
         name: "HTTP request",
         description: "Calls a URL; the answer's status and body go on the item.",
+        details:
+          "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. Only addresses on the public internet are allowed.",
         category: "Data",
         icon: "hero-globe-alt",
         kind: :action,
@@ -259,6 +285,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.save_record",
         name: "Save record",
         description: "Keeps a result under a collection and key (replacing the previous one).",
+        details:
+          "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation \u2192 Records.",
         category: "Data",
         icon: "hero-archive-box-arrow-down",
         kind: :action,
@@ -292,6 +320,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         key: "automation.run_workflow",
         name: "Run a workflow",
         description: "Starts another workflow with this item (and does not wait for it).",
+        details:
+          "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish.",
         category: "Data",
         icon: "hero-arrow-top-right-on-square",
         kind: :action,
@@ -414,14 +444,14 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     req_opts =
       [
         method: s["method"] |> to_string() |> String.downcase() |> String.to_existing_atom(),
-        url: s["url"],
         headers: headers,
         receive_timeout: 50_000,
         retry: false,
-        max_redirects: 3
+        # Redirects are followed here, each target checked like the first.
+        redirect: false
       ] ++ body_opt(body) ++ Application.get_env(:phoenix_kit_automation, :req_options, [])
 
-    case Req.request(req_opts) do
+    case http_request(s["url"], req_opts, 3) do
       {:ok, %Req.Response{status: status, body: resp}} when status < 500 ->
         result = %{"status" => status, "body" => limit_body(resp)}
         if status >= 400, do: {:error, {:fatal, {:http_status, status}}}, else: {:ok, result}
@@ -429,8 +459,36 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       {:ok, %Req.Response{status: status}} ->
         {:error, {:http_status, status}}
 
+      {:error, {:fatal, _}} = refused ->
+        refused
+
       {:error, e} ->
         {:error, {:http_error, Exception.message(e) |> String.slice(0, 200)}}
+    end
+  end
+
+  defp http_request(url, opts, hops_left) do
+    with :ok <- PhoenixKitAutomation.UrlGuard.check(url) do
+      case Req.request(Keyword.put(opts, :url, url)) do
+        {:ok, %Req.Response{status: status} = resp} when status in [301, 302, 303, 307, 308] ->
+          case Req.Response.get_header(resp, "location") do
+            [location | _] when hops_left > 0 ->
+              opts =
+                if status == 303 or (status in [301, 302] and opts[:method] == :post),
+                  do: opts |> Keyword.put(:method, :get) |> Keyword.drop([:json, :body]),
+                  else: opts
+
+              http_request(URI.merge(url, location) |> to_string(), opts, hops_left - 1)
+
+            _ ->
+              {:ok, resp}
+          end
+
+        other ->
+          other
+      end
+    else
+      {:error, reason} -> {:error, {:fatal, {:url_refused, reason}}}
     end
   end
 

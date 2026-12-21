@@ -938,6 +938,27 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_kind({a, _}) when is_atom(a), do: a
   defp error_kind(_), do: :error
 
+  defp error_message({:fatal, reason}), do: error_message(reason)
+
+  defp error_message({:url_refused, why}) do
+    case why do
+      :internal_address ->
+        "The address points into this server's own network, which the HTTP node may not call"
+
+      :unresolved_host ->
+        "The address's host name does not resolve"
+
+      :unsupported_scheme ->
+        "Only http and https addresses can be called"
+
+      _ ->
+        "The address is missing or not valid"
+    end
+  end
+
+  defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
+  defp error_message({:http_error, text}) when is_binary(text), do: "The call failed: " <> text
+
   defp error_message(reason) do
     errors = Module.concat(["PhoenixKitAI", "Errors"])
 

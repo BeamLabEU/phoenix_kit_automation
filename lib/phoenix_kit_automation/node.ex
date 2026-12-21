@@ -13,6 +13,8 @@ defmodule PhoenixKitAutomation.Node do
             key: "ai.judge",                 # "<module>.<name>", unique
             name: "Judge",
             description: "Score the item against criteria",
+            details: "Longer help: where the data comes from, " <>
+                     "what the node adds to the item, what it needs.",
             category: "AI",
             icon: "hero-scale",
             kind: :action,                   # :action | :trigger | :logic
@@ -72,6 +74,7 @@ defmodule PhoenixKitAutomation.Node do
   defstruct key: nil,
             name: nil,
             description: nil,
+            details: nil,
             category: "Other",
             icon: "hero-cube",
             kind: :action,
@@ -124,6 +127,7 @@ defmodule PhoenixKitAutomation.Node do
            key: key,
            name: name,
            description: get(map, :description),
+           details: get(map, :details),
            category: get(map, :category) || "Other",
            icon: get(map, :icon) || "hero-cube",
            kind: kind,

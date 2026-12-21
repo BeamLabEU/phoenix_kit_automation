@@ -10,6 +10,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   """
   use PhoenixKitWeb, :live_view
 
+  alias Phoenix.LiveView.JS
+
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
 
@@ -42,8 +44,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            selected_edges: [],
            json_errors: %{},
            problems: problems(wf.graph),
-           panel: :node,
+           panel: nil,
            pending_wire: nil,
+           samples: nil,
+           sample_pick: nil,
            palette_query: "",
            test_run: nil,
            test_steps: %{},
@@ -176,8 +180,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_event("flow:delete", %{"nodes" => nodes, "edges" => edges}, socket),
     do: change(socket, &Editing.delete(&1, nodes, edges))
 
-  def handle_event("flow:select", %{"nodes" => nodes, "edges" => edges}, socket),
-    do: {:noreply, assign(socket, selected: nodes, selected_edges: edges, panel: :node)}
+  # A click on empty canvas clears the selection: it closes a node's panel,
+  # but leaves Test or Settings open.
+  def handle_event("flow:select", %{"nodes" => nodes, "edges" => edges}, socket) do
+    panel =
+      cond do
+        nodes != [] -> :node
+        socket.assigns.panel == :node -> nil
+        true -> socket.assigns.panel
+      end
+
+    {:noreply, assign(socket, selected: nodes, selected_edges: edges, panel: panel)}
+  end
 
   def handle_event("flow:open", %{"id" => id}, socket),
     do: {:noreply, assign(socket, selected: [id], selected_edges: [], panel: :node)}
@@ -310,8 +324,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   @panels %{"node" => :node, "test" => :test, "workflow" => :workflow, "problems" => :problems}
 
-  def handle_event("panel", %{"panel" => p}, socket),
-    do: {:noreply, assign(socket, panel: Map.get(@panels, p, :node))}
+  def handle_event("panel", %{"panel" => "close"}, socket),
+    do: {:noreply, assign(socket, panel: nil, selected: [], selected_edges: [])}
+
+  # The same button closes its panel again.
+  def handle_event("panel", %{"panel" => p}, socket) do
+    panel = Map.get(@panels, p, :node)
+
+    if socket.assigns.panel == panel and panel != :node do
+      {:noreply, assign(socket, panel: nil)}
+    else
+      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel)}
+    end
+  end
 
   # ── workflow ─────────────────────────────────────────────────────────
 
@@ -384,12 +409,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # ── test runs ────────────────────────────────────────────────────────
 
   def handle_event("test_input", %{"input" => text}, socket),
-    do: {:noreply, assign(socket, test_input: text, test_error: nil)}
+    do: {:noreply, assign(socket, test_input: text, test_error: nil, sample_pick: nil)}
+
+  def handle_event("pick_sample", %{"i" => i}, socket) do
+    case Integer.parse(to_string(i)) do
+      {n, ""} -> {:noreply, pick_sample(socket, n)}
+      _ -> {:noreply, socket}
+    end
+  end
 
   def handle_event("fetch_sample", params, socket) do
     case (edit?(socket) or operate?(socket)) && first_trigger(socket) do
       {node, spec} when spec.poll != nil ->
-        settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 3})
+        settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 8})
         lv = self()
 
         wf_uuid = socket.assigns.wf.uuid
@@ -508,6 +540,35 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       end
   end
 
+  defp pick_sample(socket, n) do
+    case Enum.at(socket.assigns.samples || [], n) do
+      %{data: data} ->
+        assign(socket,
+          sample_pick: n,
+          test_input: Jason.encode!(data, pretty: true),
+          test_error: nil
+        )
+
+      nil ->
+        socket
+    end
+  end
+
+  # Opening Test on a trigger that can fetch: its latest items, to pick one.
+  defp maybe_fetch_samples(socket, :test) do
+    with nil <- socket.assigns.samples,
+         false <- socket.assigns.fetching_sample,
+         true <- edit?(socket) or operate?(socket),
+         {_node, %{poll: poll}} when poll != nil <- first_trigger(socket) do
+      {:noreply, socket} = handle_event("fetch_sample", %{}, socket)
+      socket
+    else
+      _ -> socket
+    end
+  end
+
+  defp maybe_fetch_samples(socket, _), do: socket
+
   defp test_input(socket) do
     text = socket.assigns.test_input
 
@@ -569,16 +630,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_info(:reload_test, socket),
     do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
 
-  def handle_info({:sample, {:ok, [item | _], _}}, socket) do
-    data = item[:data] || item["data"] || %{}
+  def handle_info({:sample, {:ok, [_ | _] = items, _}}, socket) do
+    samples =
+      Enum.map(items, fn item ->
+        %{
+          title: item[:title] || item["title"],
+          data: Engine.json_safe(item[:data] || item["data"] || %{})
+        }
+      end)
+
     run? = socket.assigns[:run_after_fetch] == true
 
     socket =
-      assign(socket,
-        fetching_sample: false,
-        run_after_fetch: false,
-        test_input: Jason.encode!(Engine.json_safe(data), pretty: true)
-      )
+      socket
+      |> assign(fetching_sample: false, run_after_fetch: false, samples: samples)
+      |> pick_sample(0)
 
     if run?, do: start_test_run(socket), else: {:noreply, socket}
   end
@@ -833,6 +899,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           {length(@problems)} to fix
         </span>
         <div class="flex-1"></div>
+        <button
+          :if={@edit}
+          type="button"
+          id="flow-palette-toggle"
+          class="btn btn-sm btn-primary"
+          phx-click={JS.toggle(to: "#flow-palette", display: "flex")}
+        >
+          <.icon name="hero-squares-plus" class="w-4 h-4" /> Nodes
+        </button>
         <div class="join">
           <button type="button" class="btn btn-sm join-item" phx-click="flow:undo" disabled={!@edit or !History.can_undo?(@history)} title="Undo (Ctrl+Z)">
             <.icon name="hero-arrow-uturn-left" class="w-4 h-4" />
@@ -862,9 +937,35 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-ghost" phx-click="deactivate">Switch off</button>
       </div>
 
-      <div class="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_360px]">
-        <%!-- palette --%>
-        <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-hidden flex flex-col">
+      <%!-- The canvas takes the page; the node list and the panel float over
+            it as drawers (as the dashboard builder's widget catalog), so the
+            workflow is never squeezed. --%>
+      <div class="relative">
+        <PhoenixLiveFlow.canvas
+          id={"flow-" <> @wf.uuid}
+          graph={@display}
+          status={@overlay.status}
+          edge_status={@overlay.edges}
+          badges={@overlay.badges}
+          selected={%{nodes: @selected, edges: @selected_edges}}
+          readonly={!@edit}
+          empty={if @edit, do: "Open Nodes and add a trigger to begin.", else: "This workflow has no nodes yet."}
+          class="h-[calc(100vh-9.5rem)]"
+        />
+
+        <%!-- node list: closed by default, opened by the Nodes button; JS.toggle
+              keeps its state client-side across patches --%>
+        <aside
+          :if={@edit}
+          id="flow-palette"
+          class="hidden absolute left-3 top-3 bottom-3 z-20 w-72 flex-col rounded-box border border-base-300 bg-base-100 shadow-xl overflow-hidden"
+        >
+          <div class="flex items-center gap-2 border-b border-base-300 p-3">
+            <span class="text-sm font-semibold flex-1">Nodes</span>
+            <button type="button" class="btn btn-ghost btn-xs btn-square" phx-click={JS.hide(to: "#flow-palette")} aria-label="Close">
+              <.icon name="hero-x-mark" class="w-4 h-4" />
+            </button>
+          </div>
           <div class="p-2 border-b border-base-300">
             <form id="palette-search-pop" phx-change="palette_search" phx-submit="palette_search">
               <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm input-bordered w-full" phx-debounce="150" />
@@ -872,43 +973,38 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           </div>
           <div class="overflow-y-auto p-2 space-y-3 flex-1">
             <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
-              <p class="text-xs font-semibold uppercase tracking-wide opacity-60 px-1 mb-1">{cat}</p>
+              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/50 px-2 mb-1">{cat}</p>
               <div
                 :for={s <- specs}
-                draggable={to_string(@edit)}
+                draggable="true"
                 data-flow-type={s.key}
-                phx-click={@edit && "palette_add"}
+                phx-click="palette_add"
                 phx-value-type={s.key}
-                class={["flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-base-200", @edit && "cursor-grab"]}
-                title={s.description}
+                class="flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-base-200 cursor-grab"
+                title={s.details || s.description}
               >
-                <.icon name={s.icon} class="w-4 h-4 mt-0.5 shrink-0 opacity-70" />
-                <span class="leading-tight">{s.name}</span>
+                <.icon name={s.icon} class="w-5 h-5 mt-0.5 shrink-0 text-base-content/60" />
+                <span class="min-w-0">
+                  <span class="block text-sm font-medium leading-tight">{s.name}</span>
+                  <span :if={s.description} class="block text-xs text-base-content/60 leading-snug">{s.description}</span>
+                </span>
               </div>
             </div>
           </div>
-          <p class="text-xs opacity-60 p-2 border-t border-base-300">Drag onto the canvas, or click to add.</p>
+          <p class="text-xs text-base-content/60 p-2 border-t border-base-300">Drag onto the canvas, or click to add.</p>
         </aside>
 
-        <%!-- canvas --%>
-        <div class="min-w-0">
-          <PhoenixLiveFlow.canvas
-            id={"flow-" <> @wf.uuid}
-            graph={@display}
-            status={@overlay.status}
-            edge_status={@overlay.edges}
-            badges={@overlay.badges}
-            selected={%{nodes: @selected, edges: @selected_edges}}
-            readonly={!@edit}
-            empty="Drag a trigger from the left to begin."
-            class="h-[60vh] lg:h-[calc(100vh-11rem)]"
-          />
-        </div>
-
-        <%!-- side panel --%>
-        <aside class="card bg-base-100 border border-base-300 lg:h-[calc(100vh-11rem)] overflow-y-auto">
-          <%!-- not card-body: it spreads a short panel over the card's height --%>
-          <div class="p-4 flex flex-col gap-3">
+        <%!-- panel: only while something is open; not card-body, which spreads a
+              short panel over the card's height --%>
+        <aside
+          :if={panel_open?(@panel, @node)}
+          id="flow-panel"
+          class="absolute right-3 top-3 bottom-3 z-20 w-[26rem] max-w-[calc(100%-1.5rem)] rounded-box border border-base-300 bg-base-100 shadow-xl overflow-y-auto"
+        >
+          <button type="button" class="btn btn-ghost btn-xs btn-square absolute right-2 top-2 z-10" phx-click="panel" phx-value-panel="close" aria-label="Close">
+            <.icon name="hero-x-mark" class="w-4 h-4" />
+          </button>
+          <div class="p-4 pr-10 flex flex-col gap-3">
             <%= case @panel do %>
               <% :workflow -> %>
                 {workflow_panel(assigns)}
@@ -917,11 +1013,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
               <% :test -> %>
                 {test_panel(assigns)}
               <% _ -> %>
-                <%= if @node do %>
-                  {node_panel(assigns)}
-                <% else %>
-                  {test_panel(assigns)}
-                <% end %>
+                {node_panel(assigns)}
             <% end %>
           </div>
         </aside>
@@ -954,6 +1046,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     """
   end
 
+  defp panel_open?(panel, _node) when panel in [:workflow, :problems, :test], do: true
+  defp panel_open?(:node, node), do: node != nil
+  defp panel_open?(_, _), do: false
+
   defp node_panel(assigns) do
     spec = assigns.registry[assigns.node["type"]]
     steps = Map.get(assigns.test_steps, assigns.node["id"], [])
@@ -984,7 +1080,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </button>
       </div>
     </div>
-    <p :if={@spec && @spec.description} class="text-sm text-base-content/70">{@spec.description}</p>
+    <p :if={@spec && (@spec.details || @spec.description)} class="text-sm text-base-content/70 whitespace-pre-line">{@spec.details || @spec.description}</p>
     <div :for={msg <- @node_problems} class="alert alert-warning py-2 text-sm">{msg}</div>
 
     <%= if @spec do %>
@@ -1060,19 +1156,67 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ~H"""
     <p class="font-semibold">Test run</p>
     <p class="text-sm text-base-content/70">
-      Runs the draft as it is now, with the item below, and draws each node's state on the canvas. Click a node to see what it got and gave.
+      Runs the draft as it is now with one item, and colours each node on the canvas as it goes. Click a node to see what it got and gave.
     </p>
-    <form id="test-input" phx-change="test_input" class="space-y-2">
-      <textarea name="input" rows="6" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
-        placeholder={"Test item as JSON. Empty: the trigger's test item."} phx-debounce="300">{@test_input}</textarea>
-    </form>
+
+    <%= cond do %>
+      <% @trigger == nil -> %>
+        <p class="text-sm text-warning">Add a trigger first: it decides what a run starts with.</p>
+      <% @can_fetch -> %>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-medium flex-1">
+            Test with one of <span class="text-base-content/70">{elem(@trigger, 1).name}</span>'s latest items
+          </span>
+          <button type="button" class="btn btn-ghost btn-xs" phx-click="fetch_sample" disabled={@fetching_sample} title="Fetch the latest items again">
+            <.icon name="hero-arrow-path" class={"w-3.5 h-3.5" <> if(@fetching_sample, do: " animate-spin", else: "")} /> Refresh
+          </button>
+        </div>
+        <div :if={@fetching_sample and @samples == nil} class="grid grid-cols-4 gap-2">
+          <div :for={_ <- 1..4} class="skeleton aspect-square rounded-lg"></div>
+        </div>
+        <p :if={@samples == [] and not @fetching_sample} class="text-sm text-base-content/60">Nothing has arrived yet.</p>
+        <div :if={@samples not in [nil, []]} class="grid grid-cols-4 gap-2">
+          <button
+            :for={{sample, i} <- Enum.with_index(@samples)}
+            type="button"
+            phx-click="pick_sample"
+            phx-value-i={i}
+            title={sample.title}
+            class={[
+              "relative aspect-square rounded-lg overflow-hidden border-2 bg-base-200 transition",
+              if(@sample_pick == i, do: "border-primary", else: "border-transparent hover:border-base-300")
+            ]}
+          >
+            <%= case Enum.find_value(file_uuids(sample.data), &thumb_url/1) do %>
+              <% nil -> %>
+                <span class="absolute inset-0 flex items-center justify-center p-1 text-[10px] leading-tight text-base-content/70 break-all">{sample.title}</span>
+              <% url -> %>
+                <img src={url} alt={sample.title} class="w-full h-full object-cover" loading="lazy" />
+            <% end %>
+            <span :if={@sample_pick == i} class="absolute right-1 top-1 rounded-full bg-primary text-primary-content">
+              <.icon name="hero-check" class="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </div>
+        <p :if={pick = @samples && @sample_pick && Enum.at(@samples, @sample_pick)} class="text-xs text-base-content/60 truncate">{pick.title}</p>
+      <% elem(@trigger, 1).key == "automation.schedule" -> %>
+        <p class="text-sm text-base-content/70">A scheduled run starts with an empty item; add fields below if the nodes need some.</p>
+      <% true -> %>
+        <p class="text-sm text-base-content/70">Type the item this run starts with below, as JSON.</p>
+    <% end %>
+
+    <details class="group" open={!@can_fetch and @trigger != nil}>
+      <summary class="cursor-pointer text-xs text-base-content/60 select-none">
+        {if @can_fetch, do: "Edit the item as JSON", else: "The item, as JSON"}
+      </summary>
+      <form id="test-input" phx-change="test_input" class="mt-2">
+        <textarea name="input" rows="8" class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
+          placeholder={"{\"field\": \"value\"}"} phx-debounce="300">{@test_input}</textarea>
+      </form>
+    </details>
     <p :if={@test_error} class="text-error text-sm">{@test_error}</p>
-    <div class="flex flex-wrap gap-2">
-      <button :if={@can_fetch} type="button" class="btn btn-sm btn-ghost" phx-click="fetch_sample" disabled={@fetching_sample}>
-        <span :if={@fetching_sample} class="loading loading-spinner loading-xs"></span>
-        Fetch an item from the trigger
-      </button>
-      <button :if={@operate} type="button" class="btn btn-sm btn-primary" phx-click="test_run" disabled={@trigger == nil}>
+    <div>
+      <button :if={@operate} type="button" class="btn btn-sm btn-primary" phx-click="test_run" disabled={@trigger == nil or @fetching_sample}>
         <.icon name="hero-play" class="w-4 h-4" /> Run test
       </button>
     </div>
