@@ -88,6 +88,7 @@ defmodule PhoenixKitAutomation.Node do
             max_attempts: 1,
             output: :put,
             sample: nil,
+            result_fields: nil,
             provider: nil,
             version: 1
 
@@ -141,6 +142,7 @@ defmodule PhoenixKitAutomation.Node do
            max_attempts: get(map, :max_attempts) || 1,
            output: if(get(map, :output) in [:replace, "replace"], do: :replace, else: :put),
            sample: get(map, :sample),
+           result_fields: get(map, :result_fields),
            provider: provider,
            version: get(map, :version) || 1
          }}
@@ -191,9 +193,47 @@ defmodule PhoenixKitAutomation.Node do
       help: get(map, :help),
       placeholder: get(map, :placeholder),
       options: get(map, :options),
-      advanced: get(map, :advanced) == true
+      advanced: get(map, :advanced) == true,
+      show_if: show_if(get(map, :show_if))
     }
   end
+
+  # `{other_key, [values]}`: the field is shown (and asked) only while that
+  # setting is one of the values.
+  defp show_if({key, values}) when is_list(values),
+    do: {to_string(key), Enum.map(values, &to_string/1)}
+
+  defp show_if({key, value}), do: show_if({key, [value]})
+  defp show_if(_), do: nil
+
+  @doc "Whether a field is shown with these settings (`show_if`)."
+  def shown?(%{show_if: {key, values}}, settings), do: to_string(settings[key]) in values
+  def shown?(_field, _settings), do: true
+
+  @doc """
+  What the node adds to the item, as `[{field, what it is}]`: its
+  `result_fields` (a list, or `{m, f, a}` called with the node's settings
+  first), else the keys of its `sample`.
+  """
+  def result_fields(%__MODULE__{result_fields: {m, f, a}}, settings) do
+    apply(m, f, [settings | a])
+  rescue
+    _ -> []
+  catch
+    :exit, _ -> []
+  end
+
+  def result_fields(%__MODULE__{result_fields: list}, _settings) when is_list(list),
+    do:
+      Enum.map(list, fn
+        {k, d} -> {to_string(k), d}
+        k -> {to_string(k), nil}
+      end)
+
+  def result_fields(%__MODULE__{sample: %{} = sample}, _settings),
+    do: sample |> Map.keys() |> Enum.map(&{to_string(&1), nil})
+
+  def result_fields(_, _), do: []
 
   defp to_type(t) when is_atom(t) and t in @field_types, do: t
 

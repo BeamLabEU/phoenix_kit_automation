@@ -186,6 +186,7 @@ defmodule PhoenixKitAutomation.Templates do
             "image" => @image,
             "prompt" =>
               "Describe this photograph for a search index. The caption, for context only: {{ caption }}",
+            "format" => "json",
             "schema" => describe_schema(),
             "output_key" => "description"
           }),
@@ -199,7 +200,7 @@ defmodule PhoenixKitAutomation.Templates do
             "output_key" => "text_in_image"
           }),
           node("embed", "ai.embed", "Embed", 1200, 120, %{
-            "text" => "{{ description.json.description }}\n{{ caption }}",
+            "text" => "{{ description.description }}\n{{ caption }}",
             "role" => "document",
             "output_key" => "embedding"
           }),

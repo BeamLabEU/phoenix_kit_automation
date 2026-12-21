@@ -1304,6 +1304,29 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         upstream: upstream_fields(assigns.graph, assigns.node["id"])
       )
 
+    settings = if spec, do: Graph.settings(assigns.node, spec), else: %{}
+    out_key = out_key(assigns.node, settings)
+
+    last_values =
+      case List.last(steps) do
+        %{output: %{} = out} ->
+          case out[out_key] do
+            %{} = v -> v
+            _ -> nil
+          end
+
+        _ ->
+          nil
+      end
+
+    assigns =
+      assign(assigns,
+        settings: settings,
+        out_key: out_key,
+        result_fields: if(spec, do: Node.result_fields(spec, settings), else: []),
+        last_values: last_values
+      )
+
     ~H"""
     <div class="flex items-start gap-2">
       <.icon name={(@spec && @spec.icon) || "hero-question-mark-circle"} class="w-5 h-5 mt-0.5" />
@@ -1341,18 +1364,36 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <.field_input
           :for={f <- @spec.settings}
           field={f}
-          value={get_in(@node, ["settings", f.key])}
+          settings={@settings}
+          value={Map.get(@settings, f.key)}
           error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
           raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
           disabled={!@edit}
         />
+        <div :if={@spec.output == :put} class="rounded-box border border-base-300 p-3 mt-3 space-y-2">
+          <p class="text-xs uppercase tracking-wide text-base-content/50">Output</p>
+          <div class="flex flex-col gap-1">
+            <span class="text-sm font-medium">Result name</span>
+            <input type="text" name="output_key" value={@out_key} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
+            <p class="text-xs text-base-content/60">
+              This step adds its result to the item under this name; later steps read its fields as <code>{"{{ " <> @out_key <> ".field }}"}</code>.
+            </p>
+          </div>
+          <div :if={@result_fields != []} class="space-y-1">
+            <span class="text-sm font-medium">What the next step gets</span>
+            <div :for={{name, about} <- @result_fields} class="flex items-baseline gap-2 text-xs">
+              <code class="shrink-0 cursor-pointer hover:text-primary" title="Copy" data-pk-copy={"{{ " <> @out_key <> "." <> name <> " }}"}>{@out_key <> "." <> name}</code>
+              <span :if={@last_values} class="truncate text-base-content/80" title={short_value(Map.get(@last_values, name))}>{short_value(Map.get(@last_values, name))}</span>
+              <span :if={!@last_values and about} class="text-base-content/60">{about}</span>
+            </div>
+            <p class="text-xs text-base-content/50">
+              {if @last_values, do: "Values from the last test run. Click a name to copy it.", else: "Click a name to copy it; a test run shows real values here."}
+            </p>
+          </div>
+        </div>
         <details class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2">
           <summary class="collapse-title text-sm py-2 min-h-0">More</summary>
           <div class="collapse-content space-y-1">
-            <div :if={@spec.output == :put} class="flex flex-col gap-1">
-              <span class="text-sm">Put the result under</span>
-              <input type="text" name="output_key" value={get_in(@node, ["settings", "output_key"])} placeholder={@node["id"]} class="input input-sm input-bordered w-full font-mono" disabled={!@edit} phx-debounce="400" />
-            </div>
             <div class="flex flex-col gap-1">
               <span class="text-sm">Note</span>
               <textarea name="note" rows="2" class="textarea textarea-sm textarea-bordered w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
@@ -1387,6 +1428,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     </div>
     """
   end
+
+  defp out_key(node, settings) do
+    case settings["output_key"] do
+      k when is_binary(k) and k != "" -> k
+      _ -> node["id"]
+    end
+  end
+
+  defp short_value(nil), do: "—"
+  defp short_value(v) when is_binary(v), do: String.slice(v, 0, 120)
+  defp short_value(v) when is_list(v) and length(v) > 12, do: "[#{length(v)} items]"
+  defp short_value(v), do: v |> Jason.encode!() |> String.slice(0, 120)
 
   # The nodes in the order they first ran, not by id.
   defp in_run_order(steps_by_node) do

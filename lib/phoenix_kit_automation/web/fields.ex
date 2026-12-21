@@ -10,10 +10,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
   attr(:error, :string, default: nil)
   attr(:raw, :string, default: nil, doc: "unparsed text of a JSON field")
   attr(:disabled, :boolean, default: false)
+  attr(:settings, :map, default: %{}, doc: "the node's settings, for `show_if`")
 
   def field_input(assigns) do
     ~H"""
-    <div class="flex flex-col gap-1 w-full">
+    <div :if={Node.shown?(@field, @settings)} class="flex flex-col gap-1 w-full">
       <span class="text-sm font-medium">
         {@field.label}<span :if={@field.required} class="text-error"> *</span>
       </span>
