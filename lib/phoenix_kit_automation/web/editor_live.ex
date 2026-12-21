@@ -47,6 +47,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            panel: nil,
            pending_wire: nil,
            samples: nil,
+           samples_for: nil,
            sample_pick: nil,
            palette_query: "",
            test_run: nil,
@@ -418,11 +419,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
+  # A second click while a fetch is out waits for that one.
+  def handle_event("fetch_sample", params, %{assigns: %{fetching_sample: true}} = socket) do
+    if params["run"] == "true",
+      do: {:noreply, assign(socket, run_after_fetch: true)},
+      else: {:noreply, socket}
+  end
+
   def handle_event("fetch_sample", params, socket) do
-    case (edit?(socket) or operate?(socket)) && first_trigger(socket) do
-      {node, spec} when spec.poll != nil ->
+    case fetchable?(socket) && first_trigger(socket) do
+      {node, spec} ->
         settings = Map.merge(Graph.settings(node, spec), %{"start" => "all", "batch" => 8})
         lv = self()
+        for_key = trigger_key(node)
 
         wf_uuid = socket.assigns.wf.uuid
 
@@ -438,12 +447,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
               kind, _ -> {:error, "The trigger failed (#{kind})"}
             end
 
-          send(lv, {:sample, result})
+          send(lv, {:sample, for_key, result})
         end)
 
         {:noreply,
          assign(socket,
            fetching_sample: true,
+           samples_for: for_key,
            test_error: nil,
            run_after_fetch: params["run"] == "true"
          )}
@@ -504,7 +514,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       {:noreply,
        socket
-       |> assign(test_run: run, test_steps: %{}, test_error: nil, panel: :node)
+       |> assign(test_run: run, test_steps: %{}, test_error: nil, panel: :test)
        |> load_test_steps()}
     else
       false ->
@@ -533,12 +543,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # Run test with an empty box on a trigger that can fetch and has no
   # sample of its own: the item comes from the trigger.
   defp fetch_first?(socket) do
-    socket.assigns.test_input in [nil, ""] and operate?(socket) and
+    socket.assigns.test_input in [nil, ""] and operate?(socket) and fetchable?(socket) and
       case first_trigger(socket) do
-        {node, spec} -> spec.poll != nil and get_in(node, ["settings", "sample"]) in [nil, %{}]
+        {node, _} -> get_in(node, ["settings", "sample"]) in [nil, %{}]
         nil -> false
       end
   end
+
+  # Whether Test can fetch the trigger's latest items: a polling trigger
+  # (not the schedule, which only answers at its minute), for someone who
+  # may run or edit the workflow.
+  defp fetchable?(%Phoenix.LiveView.Socket{} = socket),
+    do: (edit?(socket) or operate?(socket)) and fetchable?(first_trigger(socket))
+
+  defp fetchable?({_node, %{poll: poll, key: key}}),
+    do: poll != nil and key != "automation.schedule"
+
+  defp fetchable?(_), do: false
+
+  defp trigger_key({node, _}), do: trigger_key(node)
+  defp trigger_key(%{} = node), do: {node["id"], node["type"], node["settings"]}
+  defp trigger_key(_), do: nil
 
   defp pick_sample(socket, n) do
     case Enum.at(socket.assigns.samples || [], n) do
@@ -555,15 +580,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   # Opening Test on a trigger that can fetch: its latest items, to pick one.
+  # Items fetched for another trigger (changed, replaced, undone) are
+  # dropped and fetched again.
   defp maybe_fetch_samples(socket, :test) do
-    with nil <- socket.assigns.samples,
-         false <- socket.assigns.fetching_sample,
-         true <- edit?(socket) or operate?(socket),
-         {_node, %{poll: poll}} when poll != nil <- first_trigger(socket) do
+    current = trigger_key(first_trigger(socket))
+
+    socket =
+      if socket.assigns.samples_for != current,
+        do:
+          assign(socket,
+            samples: nil,
+            sample_pick: nil,
+            samples_for: current,
+            fetching_sample: false
+          ),
+        else: socket
+
+    if socket.assigns.samples == nil and not socket.assigns.fetching_sample and fetchable?(socket) do
       {:noreply, socket} = handle_event("fetch_sample", %{}, socket)
       socket
     else
-      _ -> socket
+      socket
     end
   end
 
@@ -581,8 +618,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       true ->
         case first_trigger(socket) do
-          {node, _} -> {:ok, get_in(node, ["settings", "sample"]) || %{}}
-          nil -> {:ok, %{}}
+          {%{"type" => "automation.schedule"} = node, _} ->
+            item = get_in(node, ["settings", "item"])
+            item = if is_map(item), do: item, else: %{}
+            {:ok, Map.put(item, "scheduled_at", DateTime.utc_now() |> DateTime.to_iso8601())}
+
+          {node, _} ->
+            {:ok, get_in(node, ["settings", "sample"]) || %{}}
+
+          nil ->
+            {:ok, %{}}
         end
     end
   end
@@ -630,7 +675,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_info(:reload_test, socket),
     do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
 
-  def handle_info({:sample, {:ok, [_ | _] = items, _}}, socket) do
+  # A fetch for a trigger the graph no longer starts with is dropped.
+  def handle_info({:sample, for_key, _}, %{assigns: %{samples_for: current}} = socket)
+      when for_key != current,
+      do: {:noreply, socket}
+
+  def handle_info({:sample, _, {:ok, [_ | _] = items, _}}, socket) do
     samples =
       Enum.map(items, fn item ->
         %{
@@ -640,30 +690,38 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       end)
 
     run? = socket.assigns[:run_after_fetch] == true
+    a = socket.assigns
+    # Pick the first item only where it replaces nothing the person chose:
+    # an empty box, a picked item, or a run waiting for one. JSON typed
+    # while the fetch was out stays.
+    take_first? = run? or a.sample_pick != nil or a.test_input in [nil, ""]
 
     socket =
       socket
       |> assign(fetching_sample: false, run_after_fetch: false, samples: samples)
-      |> pick_sample(0)
+      |> then(&if(take_first?, do: pick_sample(&1, 0), else: &1))
 
     if run?, do: start_test_run(socket), else: {:noreply, socket}
   end
 
-  def handle_info({:sample, {:ok, [], _}}, socket),
+  def handle_info({:sample, _, {:ok, [], _}}, socket),
     do:
       {:noreply,
        assign(socket,
          fetching_sample: false,
          run_after_fetch: false,
-         test_error: "The trigger found nothing to test with yet."
+         samples: [],
+         sample_pick: nil
        )}
 
-  def handle_info({:sample, other}, socket),
+  def handle_info({:sample, _, other}, socket),
     do:
       {:noreply,
        assign(socket,
          fetching_sample: false,
          run_after_fetch: false,
+         samples: [],
+         sample_pick: nil,
          test_error: "The trigger failed: #{inspect(other, limit: 4)}"
        )}
 
@@ -1142,16 +1200,25 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   # The nodes in the order they first ran, not by id.
   defp in_run_order(steps_by_node) do
-    Enum.sort_by(steps_by_node, fn {_id, steps} ->
-      steps |> Enum.map(&(&1.started_at || ~N[9999-01-01 00:00:00])) |> Enum.min(NaiveDateTime)
-    end)
+    # Compared as times (`NaiveDateTime`), not as terms, which order a
+    # struct field by field and put seconds before hours.
+    Enum.sort_by(
+      steps_by_node,
+      fn {_id, steps} ->
+        steps |> Enum.map(&(&1.started_at || ~N[9999-01-01 00:00:00])) |> Enum.min(NaiveDateTime)
+      end,
+      NaiveDateTime
+    )
   end
 
   defp test_panel(assigns) do
     trigger = first_trigger(assigns)
 
     assigns =
-      assign(assigns, trigger: trigger, can_fetch: match?({_, %{poll: p}} when p != nil, trigger))
+      assign(assigns,
+        trigger: trigger,
+        can_fetch: (assigns.edit or assigns.operate) and fetchable?(trigger)
+      )
 
     ~H"""
     <p class="font-semibold">Test run</p>
@@ -1200,7 +1267,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </div>
         <p :if={pick = @samples && @sample_pick && Enum.at(@samples, @sample_pick)} class="text-xs text-base-content/60 truncate">{pick.title}</p>
       <% elem(@trigger, 1).key == "automation.schedule" -> %>
-        <p class="text-sm text-base-content/70">A scheduled run starts with an empty item; add fields below if the nodes need some.</p>
+        <p class="text-sm text-base-content/70">A scheduled run starts with the item set on the trigger plus scheduled_at (now, for a test). Type an item below to test with another.</p>
       <% true -> %>
         <p class="text-sm text-base-content/70">Type the item this run starts with below, as JSON.</p>
     <% end %>

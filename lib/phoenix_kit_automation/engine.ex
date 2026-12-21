@@ -957,6 +957,7 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
+  defp error_message(:too_many_redirects), do: "The address redirected more than three times"
   defp error_message({:http_error, text}) when is_binary(text), do: "The call failed: " <> text
 
   defp error_message(reason) do

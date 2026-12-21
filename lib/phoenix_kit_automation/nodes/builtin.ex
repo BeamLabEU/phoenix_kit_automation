@@ -260,7 +260,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         name: "HTTP request",
         description: "Calls a URL; the answer's status and body go on the item.",
         details:
-          "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. Only addresses on the public internet are allowed.",
+          "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them.",
         category: "Data",
         icon: "hero-globe-alt",
         kind: :action,
@@ -441,15 +441,19 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
     body = s["body"]
 
+    # Redirects are followed here, each target checked like the first, so
+    # a host's `req_options` cannot switch Req's own following back on.
     req_opts =
-      [
-        method: s["method"] |> to_string() |> String.downcase() |> String.to_existing_atom(),
-        headers: headers,
-        receive_timeout: 50_000,
-        retry: false,
-        # Redirects are followed here, each target checked like the first.
-        redirect: false
-      ] ++ body_opt(body) ++ Application.get_env(:phoenix_kit_automation, :req_options, [])
+      Application.get_env(:phoenix_kit_automation, :req_options, [])
+      |> Keyword.merge(
+        [
+          method: s["method"] |> to_string() |> String.downcase() |> String.to_existing_atom(),
+          headers: headers,
+          receive_timeout: 50_000,
+          retry: false,
+          redirect: false
+        ] ++ body_opt(body)
+      )
 
     case http_request(s["url"], req_opts, 3) do
       {:ok, %Req.Response{status: status, body: resp}} when status < 500 ->
@@ -467,20 +471,23 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     end
   end
 
+  @redirects [301, 302, 303, 307, 308]
+  @credential_headers ~w(authorization proxy-authorization cookie)
+  @body_headers ~w(content-type content-length content-encoding)
+
   defp http_request(url, opts, hops_left) do
     with :ok <- PhoenixKitAutomation.UrlGuard.check(url) do
       case Req.request(Keyword.put(opts, :url, url)) do
-        {:ok, %Req.Response{status: status} = resp} when status in [301, 302, 303, 307, 308] ->
+        {:ok, %Req.Response{status: status} = resp} when status in @redirects ->
           case Req.Response.get_header(resp, "location") do
             [location | _] when hops_left > 0 ->
-              opts =
-                if status == 303 or (status in [301, 302] and opts[:method] == :post),
-                  do: opts |> Keyword.put(:method, :get) |> Keyword.drop([:json, :body]),
-                  else: opts
+              next = URI.merge(url, String.trim(location)) |> to_string()
+              http_request(next, redirect_opts(opts, status, url, next), hops_left - 1)
 
-              http_request(URI.merge(url, location) |> to_string(), opts, hops_left - 1)
+            [_ | _] ->
+              {:error, {:fatal, :too_many_redirects}}
 
-            _ ->
+            [] ->
               {:ok, resp}
           end
 
@@ -490,6 +497,35 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     else
       {:error, reason} -> {:error, {:fatal, {:url_refused, reason}}}
     end
+  end
+
+  # 303 becomes GET (HEAD stays HEAD), and so does a POST answered by 301 or
+  # 302; the body goes with the method, and with it the headers about the
+  # body. Credentials are not sent to another origin.
+  defp redirect_opts(opts, status, from, to) do
+    method = opts[:method]
+
+    opts =
+      if (status == 303 and method != :head) or (status in [301, 302] and method == :post),
+        do:
+          opts
+          |> Keyword.put(:method, :get)
+          |> Keyword.drop([:json, :body])
+          |> drop_headers(@body_headers),
+        else: opts
+
+    if origin(from) == origin(to), do: opts, else: drop_headers(opts, @credential_headers)
+  end
+
+  defp drop_headers(opts, names) do
+    Keyword.update(opts, :headers, [], fn headers ->
+      Enum.reject(headers, fn {k, _} -> String.downcase(to_string(k)) in names end)
+    end)
+  end
+
+  defp origin(url) do
+    u = URI.parse(url)
+    {u.scheme && String.downcase(u.scheme), u.host && String.downcase(u.host), u.port}
   end
 
   defp body_opt(nil), do: []

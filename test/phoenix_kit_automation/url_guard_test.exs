@@ -16,7 +16,19 @@ defmodule PhoenixKitAutomation.UrlGuardTest do
           "http://[::1]/",
           "http://[fd00::1]/",
           "http://[fe80::1]/",
-          "http://[::ffff:127.0.0.1]/"
+          "http://[::ffff:127.0.0.1]/",
+          "http://[::127.0.0.1]/",
+          "http://[64:ff9b::7f00:1]/",
+          "http://[64:ff9b::a9fe:a9fe]/",
+          "http://[2002:7f00:1::]/",
+          "http://[2002:c0a8:101::1]/",
+          "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
+          "http://127.1/",
+          "http://2130706433/",
+          "http://0x7f.0.0.1/",
+          "http://203.0.113.1/",
+          "http://[2001:db8::1]/",
+          "http://[fec0::1]/"
         ] do
       assert UrlGuard.check(url) == {:error, :internal_address}, url
     end
@@ -25,6 +37,7 @@ defmodule PhoenixKitAutomation.UrlGuardTest do
   test "allows a public address" do
     assert UrlGuard.check("https://1.1.1.1/") == :ok
     assert UrlGuard.check("https://[2606:4700:4700::1111]/") == :ok
+    assert UrlGuard.check("https://[2002:101:101::1]/") == :ok
   end
 
   test "refuses other schemes and a missing host" do

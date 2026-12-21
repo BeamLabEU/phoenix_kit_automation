@@ -18,16 +18,22 @@ defmodule PhoenixKitAutomation.Web.Display do
     reg = registry || Registry.all()
 
     # A placeholder names a node by its id or by the key its result is
-    # put under (`output_key`); both read as the node's name.
-    names =
-      graph
-      |> Graph.nodes()
-      |> Enum.flat_map(fn n ->
-        name = n["name"] || n["id"]
-        key = get_in(n, ["settings", "output_key"])
-        [{n["id"], name} | if(is_binary(key) and key != "", do: [{key, name}], else: [])]
+    # put under (`output_key`); both read as the node's name, as its box
+    # shows it. An id wins over another node's output key.
+    named =
+      Enum.map(Graph.nodes(graph), fn n ->
+        spec = reg[n["type"]]
+        {n, n["name"] || (spec && spec.name) || n["id"]}
       end)
-      |> Map.new()
+
+    by_key =
+      for {n, name} <- named,
+          key = get_in(n, ["settings", "output_key"]),
+          is_binary(key) and key != "",
+          into: %{},
+          do: {key, name}
+
+    names = Map.merge(by_key, Map.new(named, fn {n, name} -> {n["id"], name} end))
 
     %{
       nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]], names)),
@@ -96,7 +102,7 @@ defmodule PhoenixKitAutomation.Web.Display do
         do: by_type(spec.key, s) || first_text(s) || spec.description,
         else: n["note"]
 
-    text && text |> to_string() |> readable(names) |> String.slice(0, 110)
+    if is_binary(text), do: text |> readable(names) |> String.slice(0, 110)
   end
 
   @doc false
@@ -105,37 +111,53 @@ defmodule PhoenixKitAutomation.Web.Display do
   # (json, data, output) left out.
   def readable(text, names \\ %{}) do
     text =
-      Regex.replace(~r/\{\{\s*([^{}]+?)\s*\}\}/, text, fn _, path ->
-        segments =
-          path
-          |> String.split([".", "[", "]"], trim: true)
-          |> Enum.reject(&(&1 in ~w(json data output result)))
+      Regex.replace(~r/\{\{\s*([^{}]*?)\s*\}\}/, text, fn _, expr ->
+        # `a | or: b` reads "‹A› or ‹B›"; other filters are left out.
+        [path | filters] = String.split(expr, "|")
 
-        case segments do
-          [] ->
-            "‹item›"
+        alternatives =
+          for f <- filters,
+              [name, arg] <- [String.split(f, ":", parts: 2)],
+              String.trim(name) == "or",
+              do: " or " <> placeholder(arg, names)
 
-          [first | rest] ->
-            "‹" <> Enum.join([Map.get(names, first) || first | rest], " › ") <> "›"
-        end
+        placeholder(path, names) <> Enum.join(alternatives)
       end)
 
     text |> String.replace(~r/\s+/, " ") |> String.trim()
   end
 
+  defp placeholder(path, names) do
+    segments =
+      path
+      |> String.trim()
+      |> String.split([".", "[", "]"], trim: true)
+      |> Enum.reject(&(&1 in ~w(json data output result)))
+
+    case segments do
+      [] -> "‹item›"
+      [first | rest] -> "‹" <> Enum.join([Map.get(names, first) || first | rest], " › ") <> "›"
+    end
+  end
+
   defp by_type("automation.schedule", s), do: s["cron"]
   defp by_type("automation.if", s), do: rules_text(s["rules"])
   defp by_type("automation.filter", s), do: rules_text(s["rules"])
-  defp by_type("automation.for_each", s), do: s["list"]
+  defp by_type("automation.for_each", %{"list" => l}) when is_binary(l), do: l
 
   defp by_type("automation.save_record", %{"collection" => c} = s) when is_binary(c),
-    do: "Into #{c}, key #{s["key"] || "?"}"
+    do: "Into #{c}, key #{scalar(s["key"]) || "?"}"
 
   defp by_type("automation.http", %{"url" => url} = s) when is_binary(url),
-    do: "#{String.upcase(to_string(s["method"] || "get"))} #{url}"
+    do: "#{String.upcase(scalar(s["method"]) || "get")} #{url}"
 
-  defp by_type("automation.wait", s), do: s["minutes"] && "For #{s["minutes"]} min"
+  defp by_type("automation.wait", s),
+    do: (m = scalar(s["minutes"])) && "For #{m} min"
+
   defp by_type(_key, _s), do: nil
+
+  defp scalar(v) when is_binary(v) or is_number(v), do: to_string(v)
+  defp scalar(_), do: nil
 
   defp first_text(s), do: Enum.find_value(["prompt", "url", "text"], &(is_binary(s[&1]) && s[&1]))
 
