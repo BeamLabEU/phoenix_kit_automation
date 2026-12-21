@@ -106,47 +106,50 @@ defmodule PhoenixKitAutomation.Node do
     name = get(map, :name)
     kind = to_kind(get(map, :kind) || :action)
 
-    cond do
-      not (is_binary(key) and key =~ ~r/^[a-z0-9_]+(\.[a-z0-9_]+)+$/) ->
-        {:error, {:bad_key, key}}
-
-      not is_binary(name) ->
-        {:error, {:no_name, key}}
-
-      kind == nil ->
-        {:error, {:bad_kind, key}}
-
-      kind != :trigger and not callable?(get(map, :run)) ->
-        {:error, {:no_run, key}}
-
-      kind == :trigger and get(map, :poll) != nil and not callable?(get(map, :poll)) ->
-        {:error, {:bad_poll, key}}
-
-      true ->
-        {:ok,
-         %__MODULE__{
-           key: key,
-           name: name,
-           description: get(map, :description),
-           details: get(map, :details),
-           category: get(map, :category) || "Other",
-           icon: get(map, :icon) || "hero-cube",
-           kind: kind,
-           inputs: ports(get(map, :inputs), if(kind == :trigger, do: [], else: ["in"])),
-           outputs: ports(get(map, :outputs), ["out"]),
-           settings: Enum.map(get(map, :settings) || [], &field/1),
-           run: get(map, :run),
-           poll: get(map, :poll),
-           wake: get(map, :wake),
-           timeout: positive(get(map, :timeout), 120_000),
-           max_attempts: positive(get(map, :max_attempts), 1),
-           output: if(get(map, :output) in [:replace, "replace"], do: :replace, else: :put),
-           sample: get(map, :sample),
-           result_fields: get(map, :result_fields),
-           provider: provider,
-           version: get(map, :version) || 1
-         }}
+    case spec_problem(map, key, name, kind) do
+      nil -> {:ok, build_spec(map, provider, key, name, kind)}
+      problem -> {:error, problem}
     end
+  end
+
+  defp spec_problem(map, key, name, kind) do
+    cond do
+      not valid_key?(key) -> {:bad_key, key}
+      not is_binary(name) -> {:no_name, key}
+      kind == nil -> {:bad_kind, key}
+      kind != :trigger and not callable?(get(map, :run)) -> {:no_run, key}
+      kind == :trigger and bad_poll?(get(map, :poll)) -> {:bad_poll, key}
+      true -> nil
+    end
+  end
+
+  defp valid_key?(key), do: is_binary(key) and key =~ ~r/^[a-z0-9_]+(\.[a-z0-9_]+)+$/
+
+  defp bad_poll?(poll), do: poll != nil and not callable?(poll)
+
+  defp build_spec(map, provider, key, name, kind) do
+    %__MODULE__{
+      key: key,
+      name: name,
+      description: get(map, :description),
+      details: get(map, :details),
+      category: get(map, :category) || "Other",
+      icon: get(map, :icon) || "hero-cube",
+      kind: kind,
+      inputs: ports(get(map, :inputs), if(kind == :trigger, do: [], else: ["in"])),
+      outputs: ports(get(map, :outputs), ["out"]),
+      settings: Enum.map(get(map, :settings) || [], &field/1),
+      run: get(map, :run),
+      poll: get(map, :poll),
+      wake: get(map, :wake),
+      timeout: positive(get(map, :timeout), 120_000),
+      max_attempts: positive(get(map, :max_attempts), 1),
+      output: if(get(map, :output) in [:replace, "replace"], do: :replace, else: :put),
+      sample: get(map, :sample),
+      result_fields: get(map, :result_fields),
+      provider: provider,
+      version: get(map, :version) || 1
+    }
   end
 
   @doc "Calls the node's run function, turning a raise or exit into an error."

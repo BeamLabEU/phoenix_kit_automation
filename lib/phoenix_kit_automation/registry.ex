@@ -45,25 +45,25 @@ defmodule PhoenixKitAutomation.Registry do
   defp kind_order(:logic), do: 2
   defp kind_order(_), do: 1
 
+  defp usable_node(map, mod) do
+    case safe_from_map(map, mod) do
+      {:ok, node} ->
+        [node]
+
+      {:error, why} ->
+        Logger.warning("[Automation] #{inspect(mod)} offers an unusable node: #{inspect(why)}")
+
+        []
+    end
+  end
+
   defp build(providers) do
     nodes =
       providers
       |> Enum.flat_map(fn mod ->
         mod
         |> safe_nodes()
-        |> Enum.flat_map(fn map ->
-          case safe_from_map(map, mod) do
-            {:ok, node} ->
-              [node]
-
-            {:error, why} ->
-              Logger.warning(
-                "[Automation] #{inspect(mod)} offers an unusable node: #{inspect(why)}"
-              )
-
-              []
-          end
-        end)
+        |> Enum.flat_map(&usable_node(&1, mod))
       end)
       |> Enum.reduce(%{}, fn node, acc ->
         if Map.has_key?(acc, node.key) do

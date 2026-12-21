@@ -153,7 +153,7 @@ defmodule PhoenixKitAutomation.Web.Display do
           text not in [nil, ""],
           do: "#{f.label}: " <> readable(text, names)
 
-    note = if n["note"] not in [nil, ""], do: [n["note"]], else: []
+    note = if n["note"] in [nil, ""], do: [], else: [n["note"]]
 
     case note ++ lines do
       [] -> nil

@@ -10,6 +10,7 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
   require Logger
 
   alias PhoenixKitAutomation.Triggers
+  alias PhoenixKitAutomation.Workers.Poll
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -65,7 +66,7 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
 
   defp queue_poll(workflow_uuid) do
     name = Application.get_env(:phoenix_kit_automation, :oban_name, Oban)
-    Oban.insert(name, PhoenixKitAutomation.Workers.Poll.new(%{"workflow" => workflow_uuid}))
+    Oban.insert(name, Poll.new(%{"workflow" => workflow_uuid}))
   rescue
     _ -> :ok
   end

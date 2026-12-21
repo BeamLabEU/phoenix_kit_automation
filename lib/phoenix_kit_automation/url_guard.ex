@@ -65,13 +65,7 @@ defmodule PhoenixKitAutomation.UrlGuard do
   end
 
   @doc false
-  def public?({a, b, c, _d}) do
-    not (a == 0 or a == 10 or a == 127 or (a == 100 and b >= 64 and b <= 127) or
-           (a == 169 and b == 254) or (a == 172 and b >= 16 and b <= 31) or
-           (a == 192 and b == 168) or (a == 192 and b == 0) or (a == 198 and b in [18, 19]) or
-           (a == 198 and b == 51 and c == 100) or (a == 203 and b == 0 and c == 113) or
-           a >= 224)
-  end
+  def public?({a, b, c, _d}), do: not special_v4?(a, b, c)
 
   # IPv6 forms that carry an IPv4 address are judged by it: mapped
   # (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and
@@ -90,6 +84,19 @@ defmodule PhoenixKitAutomation.UrlGuard do
   end
 
   def public?(_), do: false
+
+  # IPv4 blocks that are not public: this network, private, loopback, CGNAT,
+  # link-local, the IETF and documentation blocks, benchmarking, multicast
+  # and reserved.
+  defp special_v4?(a, _b, _c) when a == 0 or a == 10 or a == 127 or a >= 224, do: true
+  defp special_v4?(a, b, _c) when a == 100 and b >= 64 and b <= 127, do: true
+  defp special_v4?(a, b, _c) when a == 169 and b == 254, do: true
+  defp special_v4?(a, b, _c) when a == 172 and b >= 16 and b <= 31, do: true
+  defp special_v4?(a, b, _c) when a == 192 and (b == 168 or b == 0), do: true
+  defp special_v4?(a, b, _c) when a == 198 and b in [18, 19], do: true
+  defp special_v4?(a, b, c) when a == 198 and b == 51 and c == 100, do: true
+  defp special_v4?(a, b, c) when a == 203 and b == 0 and c == 113, do: true
+  defp special_v4?(_a, _b, _c), do: false
 
   defp v4(hi, lo), do: {hi >>> 8, hi &&& 0xFF, lo >>> 8, lo &&& 0xFF}
 end

@@ -107,23 +107,7 @@ defmodule PhoenixKitAutomation.Triggers do
         node = graph_node(wf, node_id)
         start = node && get_in(node, ["settings", "start"])
 
-        {changes, answer} =
-          cond do
-            due != [] ->
-              gen = (state["gen"] || 0) + 1
-
-              {%{"slot" => now, "checked" => now, "draining" => true, "gen" => gen, "fails" => 0},
-               {:drain, gen}}
-
-            state["draining"] == true ->
-              {%{"checked" => now}, {:drain, state["gen"] || 0}}
-
-            not Map.has_key?(state, "cursor") and start == "new" ->
-              {%{"checked" => now}, :baseline}
-
-            true ->
-              {%{"checked" => now}, :idle}
-          end
+        {changes, answer} = slot_decision(state, due, start, now)
 
         node_state = Map.merge(state, changes)
         new = Map.put(wf.trigger_state || %{}, node_id, node_state)
@@ -132,6 +116,25 @@ defmodule PhoenixKitAutomation.Triggers do
       end)
 
     answer
+  end
+
+  defp slot_decision(state, due, start, now) do
+    cond do
+      due != [] ->
+        gen = (state["gen"] || 0) + 1
+
+        {%{"slot" => now, "checked" => now, "draining" => true, "gen" => gen, "fails" => 0},
+         {:drain, gen}}
+
+      state["draining"] == true ->
+        {%{"checked" => now}, {:drain, state["gen"] || 0}}
+
+      not Map.has_key?(state, "cursor") and start == "new" ->
+        {%{"checked" => now}, :baseline}
+
+      true ->
+        {%{"checked" => now}, :idle}
+    end
   end
 
   defp graph_node(%Workflow{active_version_uuid: v}, node_id) when is_binary(v) do

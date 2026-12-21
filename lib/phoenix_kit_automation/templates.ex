@@ -73,8 +73,8 @@ defmodule PhoenixKitAutomation.Templates do
     endpoint = Module.concat(["PhoenixKitAI", "Endpoint"])
 
     if Code.ensure_loaded?(ai) and function_exported?(ai, :list_endpoints, 1) do
-      {all, _} = apply(ai, :list_endpoints, [[enabled: true, page: 1, page_size: 100]])
-      {embedding, other} = Enum.split_with(all, &(apply(endpoint, :kind, [&1]) == :embedding))
+      {all, _} = ai.list_endpoints(enabled: true, page: 1, page_size: 100)
+      {embedding, other} = Enum.split_with(all, &(endpoint.kind(&1) == :embedding))
       %{chat: first_uuid(other), embedding: first_uuid(embedding)}
     else
       %{}

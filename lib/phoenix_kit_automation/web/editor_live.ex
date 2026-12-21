@@ -453,12 +453,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     with %{} <- form,
          true <- edit?(socket),
          {:ok, settings} <- when_settings(form) do
-      {:noreply, socket} =
-        change(socket, fn g ->
-          Editing.update_node(g, form.node_id, fn n ->
-            Map.put(n, "settings", Map.merge(n["settings"] || %{}, settings))
-          end)
-        end)
+      {:noreply, socket} = change(socket, &merge_node_settings(&1, form.node_id, settings))
 
       socket = assign(socket, when_form: nil)
       if form.activate, do: handle_event("activate", %{}, socket), else: {:noreply, socket}
@@ -719,30 +714,38 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp test_input(socket) do
     text = socket.assigns.test_input
 
-    cond do
-      text not in [nil, ""] ->
-        case Jason.decode(text) do
-          {:ok, %{} = map} -> {:ok, map}
-          _ -> {:error, :bad_json}
-        end
+    if text in [nil, ""],
+      do: trigger_test_input(socket),
+      else: decode_test_input(text)
+  end
 
-      true ->
-        case first_trigger(socket) do
-          {%{"type" => "automation.schedule"} = node, _} ->
-            item = get_in(node, ["settings", "item"])
-            item = if is_map(item), do: item, else: %{}
-            {:ok, Map.put(item, "scheduled_at", DateTime.utc_now() |> DateTime.to_iso8601())}
+  defp decode_test_input(text) do
+    case Jason.decode(text) do
+      {:ok, %{} = map} -> {:ok, map}
+      _ -> {:error, :bad_json}
+    end
+  end
 
-          {node, _} ->
-            case get_in(node, ["settings", "sample"]) do
-              %{} = sample -> {:ok, sample}
-              nil -> {:ok, %{}}
-              _ -> {:error, :bad_json}
-            end
+  defp trigger_test_input(socket) do
+    case first_trigger(socket) do
+      {%{"type" => "automation.schedule"} = node, _} ->
+        item = get_in(node, ["settings", "item"])
+        item = if is_map(item), do: item, else: %{}
+        {:ok, Map.put(item, "scheduled_at", DateTime.utc_now() |> DateTime.to_iso8601())}
 
-          nil ->
-            {:ok, %{}}
-        end
+      {node, _} ->
+        sample_input(node)
+
+      nil ->
+        {:ok, %{}}
+    end
+  end
+
+  defp sample_input(node) do
+    case get_in(node, ["settings", "sample"]) do
+      %{} = sample -> {:ok, sample}
+      nil -> {:ok, %{}}
+      _ -> {:error, :bad_json}
     end
   end
 
@@ -869,29 +872,25 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         change(socket, fn g ->
           {:ok, g, id} = Editing.add_node(g, spec, x, y)
-
-          g =
-            case wire do
-              %{from: from, port: port} when is_binary(from) ->
-                case Editing.connect(
-                       g,
-                       from,
-                       port,
-                       id,
-                       List.first(spec.inputs) || "in",
-                       socket.assigns.registry
-                     ) do
-                  {:ok, g2} -> g2
-                  _ -> g
-                end
-
-              nil ->
-                g
-            end
-
+          g = wire_new_node(g, wire, id, spec, socket.assigns.registry)
           {:ok, g, {:select, [id]}}
         end)
     end
+  end
+
+  defp wire_new_node(g, %{from: from, port: port}, id, spec, registry) when is_binary(from) do
+    case Editing.connect(g, from, port, id, List.first(spec.inputs) || "in", registry) do
+      {:ok, g2} -> g2
+      _ -> g
+    end
+  end
+
+  defp wire_new_node(g, nil, _id, _spec, _registry), do: g
+
+  defp merge_node_settings(g, node_id, settings) do
+    Editing.update_node(g, node_id, fn n ->
+      Map.put(n, "settings", Map.merge(n["settings"] || %{}, settings))
+    end)
   end
 
   defp free_spot(graph) do
@@ -1236,26 +1235,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp when_form(socket, node, spec, activate?) do
-    kind =
-      cond do
-        spec.key == "automation.schedule" -> :schedule
-        spec.poll == nil -> :manual
-        true -> :poll
-      end
+    kind = trigger_kind(spec)
 
     {mode, cron} = Triggers.run_mode(node)
     cron = if Cron.valid?(cron), do: cron, else: "0 3 * * *"
 
-    picked =
-      case Cron.read(cron) do
-        {:daily, t} -> %{"freq" => "daily", "time" => t}
-        {:hours, n} -> %{"freq" => "hours", "hours" => to_string(n)}
-        {:weekly, d, t} -> %{"freq" => "weekly", "day" => to_string(d), "time" => t}
-        {:custom, line} -> %{"freq" => "custom", "custom" => line}
-      end
+    picked = picked_schedule(cron)
 
     has_start? = Enum.any?(spec.settings, &(&1.key == "start"))
-    polled_before? = get_in(socket.assigns.wf.trigger_state || %{}, [node["id"], "cursor"]) != nil
+    polled_before? = polled_before?(socket, node)
 
     Map.merge(
       %{
@@ -1278,6 +1266,26 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       error: nil
     })
   end
+
+  defp trigger_kind(spec) do
+    cond do
+      spec.key == "automation.schedule" -> :schedule
+      spec.poll == nil -> :manual
+      true -> :poll
+    end
+  end
+
+  defp picked_schedule(cron) do
+    case Cron.read(cron) do
+      {:daily, t} -> %{"freq" => "daily", "time" => t}
+      {:hours, n} -> %{"freq" => "hours", "hours" => to_string(n)}
+      {:weekly, d, t} -> %{"freq" => "weekly", "day" => to_string(d), "time" => t}
+      {:custom, line} -> %{"freq" => "custom", "custom" => line}
+    end
+  end
+
+  defp polled_before?(socket, node),
+    do: get_in(socket.assigns.wf.trigger_state || %{}, [node["id"], "cursor"]) != nil
 
   defp take_when(w), do: Map.take(w, ~w(mode freq time hours day custom start))
 

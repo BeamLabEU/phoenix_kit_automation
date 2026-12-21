@@ -44,7 +44,8 @@ adds its own by exporting `automation_nodes/0`, a list of plain maps (no
 dependency on this module): see `PhoenixKitAutomation.Node`.
 
 - `phoenix_kit_ai`: Describe image, Judge, Classify, Tag image, Read text
-  in image, Ask a model, Embed text, Transcribe audio.
+  in image, Ask a model, Embed text (one text, its sentences, or a list),
+  Transcribe audio, Video frames and sound (ffmpeg on the server).
 - `phoenix_kit_instagram`: New Instagram media, New Instagram post
   (triggers), Get Instagram post.
 
@@ -58,7 +59,39 @@ Permissions: the module key `automation`; `automation.edit` (change
 workflows) and `automation.operate` (start, pause, decide, retry runs).
 An Owner always may.
 
+## Installing in a host
+
+1. Dependencies (until both are on Hex, from git):
+
+   ```elixir
+   {:phoenix_kit_automation, github: "mdon/phoenix_kit_automation"},
+   {:phoenix_live_flow, github: "mdon/phoenix_live_flow", override: true},
+   ```
+
+   Inside this repo `PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow` points
+   the dependency at a checkout instead.
+2. `mix phoenix_kit.update`: runs this module's migrations (its own chain,
+   version in a comment on `phoenix_kit_automation_workflows`) and adds the
+   module's Oban queue and cron to the host's config. Where a host keeps
+   its Oban config by hand, add them yourself:
+   - queue `automation: 10` (raise it to run more steps at once);
+   - cron `{"* * * * *", PhoenixKitAutomation.Workers.Tick}` (wakes
+     waits, expires leases, polls triggers, runs schedules, prunes old
+     runs). Without it nothing scheduled ever runs.
+3. Switch the module on under Settings → Modules, and grant
+   `automation`, `automation.edit` and `automation.operate` as needed.
+4. A host's own nodes: a module exporting `automation_nodes/0`, listed in
+   `config :phoenix_kit_automation, node_providers: [MyApp.AutomationNodes]`.
+5. Optional: `config :phoenix_kit_automation, oban_name: MyOban` when
+   the host's Oban instance is not named `Oban`; `allow_internal_urls:
+   true` lets the HTTP node call internal addresses (off by default).
+
+Each workflow's settings also have "Try failed items again" (a trigger
+starts an item whose run failed once more on its next look) and "Keep
+finished runs for N days" (30 by default; older finished runs and their
+steps are deleted, their items stay marked as done).
+
 ## Status
 
-Local only (not published). Depends on `phoenix_live_flow`, which is not
-on Hex yet: point at a checkout with `PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow`.
+Not on Hex yet; neither is `phoenix_live_flow`. Install both from git
+(above).

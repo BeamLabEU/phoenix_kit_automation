@@ -59,34 +59,52 @@ defmodule PhoenixKitAutomation.Editing do
       "to_port" => to_port || "in"
     }
 
-    to_spec = registry[(Graph.node(graph, to) || %{})["type"]]
+    case connect_refusal(graph, from, to, edge, registry) do
+      nil -> add_edge_without_loop(graph, edge)
+      reason -> {:error, reason}
+    end
+  end
 
+  defp connect_refusal(graph, from, to, edge, registry) do
     cond do
       Graph.node(graph, from) == nil or Graph.node(graph, to) == nil ->
-        {:error, :no_such_node}
+        :no_such_node
 
       from == to ->
-        {:error, "A node cannot connect to itself."}
+        "A node cannot connect to itself."
 
-      to_spec && to_spec.kind == :trigger ->
-        {:error, "A trigger starts the workflow; nothing can connect into it."}
+      trigger_node?(graph, to, registry) ->
+        "A trigger starts the workflow; nothing can connect into it."
 
-      Enum.any?(
-        Graph.edges(graph),
-        &(&1["from"] == from and &1["to"] == to and &1["from_port"] == edge["from_port"])
-      ) ->
-        {:error, "Those two are already connected."}
+      already_connected?(graph, from, to, edge["from_port"]) ->
+        "Those two are already connected."
 
       true ->
-        new = Map.update(graph, "edges", [edge], &(&1 ++ [edge]))
+        nil
+    end
+  end
 
-        case Graph.topo_sort(new) do
-          {:ok, _} ->
-            {:ok, new}
+  defp trigger_node?(graph, id, registry) do
+    to_spec = registry[(Graph.node(graph, id) || %{})["type"]]
+    to_spec && to_spec.kind == :trigger
+  end
 
-          {:error, _} ->
-            {:error, "That connection would make a loop. Use \"For each\" to repeat work."}
-        end
+  defp already_connected?(graph, from, to, from_port) do
+    Enum.any?(
+      Graph.edges(graph),
+      &(&1["from"] == from and &1["to"] == to and &1["from_port"] == from_port)
+    )
+  end
+
+  defp add_edge_without_loop(graph, edge) do
+    new = Map.update(graph, "edges", [edge], &(&1 ++ [edge]))
+
+    case Graph.topo_sort(new) do
+      {:ok, _} ->
+        {:ok, new}
+
+      {:error, _} ->
+        {:error, "That connection would make a loop. Use \"For each\" to repeat work."}
     end
   end
 
@@ -103,57 +121,63 @@ defmodule PhoenixKitAutomation.Editing do
 
   @doc "Pastes copied nodes (with the edges between them) at x, y under fresh ids; `{:ok, graph, new_ids}`."
   def paste(graph, nodes, edges, x, y) do
-    min_x =
-      nodes |> Enum.map(&(&1["x"] || get_in(&1, ["position", "x"]) || 0)) |> Enum.min(fn -> 0 end)
-
-    min_y =
-      nodes |> Enum.map(&(&1["y"] || get_in(&1, ["position", "y"]) || 0)) |> Enum.min(fn -> 0 end)
+    origin = {min_coord(nodes, "x"), min_coord(nodes, "y")}
 
     {graph, ids} =
-      Enum.reduce(nodes, {graph, %{}}, fn copied, {g, ids} ->
-        case Graph.node(graph, copied["id"]) do
-          nil ->
-            {g, ids}
-
-          original ->
-            new_id = Graph.new_id(g, String.replace(original["id"], ~r/\d+$/, ""))
-            cx = (copied["x"] || 0) - min_x + x
-            cy = (copied["y"] || 0) - min_y + y
-
-            node =
-              original
-              |> Map.put("id", new_id)
-              |> Map.put("name", unique_name(g, original["name"] || new_id))
-              |> Map.put("position", %{"x" => round(cx), "y" => round(cy)})
-
-            {Map.update(g, "nodes", [node], &(&1 ++ [node])),
-             Map.put(ids, original["id"], new_id)}
-        end
+      Enum.reduce(nodes, {graph, %{}}, fn copied, acc ->
+        paste_node(graph, copied, origin, {x, y}, acc)
       end)
 
-    graph =
-      Enum.reduce(edges, graph, fn e, g ->
-        case {ids[e["from"]], ids[e["to"]]} do
-          {nil, _} ->
-            g
-
-          {_, nil} ->
-            g
-
-          {f, t} ->
-            edge = %{
-              "id" => Graph.new_id(g, "e"),
-              "from" => f,
-              "from_port" => e["from_port"] || "out",
-              "to" => t,
-              "to_port" => e["to_port"] || "in"
-            }
-
-            Map.update(g, "edges", [edge], &(&1 ++ [edge]))
-        end
-      end)
+    graph = Enum.reduce(edges, graph, &paste_edge(&1, &2, ids))
 
     {:ok, graph, Map.values(ids)}
+  end
+
+  defp min_coord(nodes, axis) do
+    nodes
+    |> Enum.map(&(&1[axis] || get_in(&1, ["position", axis]) || 0))
+    |> Enum.min(fn -> 0 end)
+  end
+
+  defp paste_node(graph, copied, {min_x, min_y}, {x, y}, {g, ids}) do
+    case Graph.node(graph, copied["id"]) do
+      nil ->
+        {g, ids}
+
+      original ->
+        new_id = Graph.new_id(g, String.replace(original["id"], ~r/\d+$/, ""))
+        cx = (copied["x"] || 0) - min_x + x
+        cy = (copied["y"] || 0) - min_y + y
+
+        node =
+          original
+          |> Map.put("id", new_id)
+          |> Map.put("name", unique_name(g, original["name"] || new_id))
+          |> Map.put("position", %{"x" => round(cx), "y" => round(cy)})
+
+        {Map.update(g, "nodes", [node], &(&1 ++ [node])), Map.put(ids, original["id"], new_id)}
+    end
+  end
+
+  defp paste_edge(e, g, ids) do
+    case {ids[e["from"]], ids[e["to"]]} do
+      {nil, _} ->
+        g
+
+      {_, nil} ->
+        g
+
+      {f, t} ->
+        edge = %{
+          "id" => Graph.new_id(g, "e"),
+          "from" => f,
+          "from_port" => e["from_port"] || "out",
+          "to" => t,
+          "to_port" => e["to_port"] || "in"
+        }
+
+        Map.update(g, "edges", [edge], &(&1 ++ [edge]))
+    end
   end
 
   def update_node(graph, id, fun) do

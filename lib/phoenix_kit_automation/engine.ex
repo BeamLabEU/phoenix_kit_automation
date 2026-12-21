@@ -408,27 +408,28 @@ defmodule PhoenixKitAutomation.Engine do
   defp step_action(step_or_uuid, actor, kind, fun) do
     step_uuid = if is_binary(step_or_uuid), do: step_or_uuid, else: step_or_uuid.uuid
 
-    result =
-      repo().transaction(fn ->
-        with %Step{} = s <- repo().get(Step, step_uuid),
-             %Run{} = run <- lock_run(s.run_uuid),
-             %Step{} = step <- lock_step(step_uuid) do
-          if run.status in ["cancelled", "succeeded"],
-            do: repo().rollback({:not_allowed, run.status})
-
-          {run, step} = fun.(run, step)
-          event(run, step, kind, actor, %{"node" => step.node_id})
-          {run, step}
-        else
-          nil -> repo().rollback(:not_found)
-        end
-      end)
+    result = repo().transaction(fn -> locked_step_action(step_uuid, actor, kind, fun) end)
 
     with {:ok, {run, step}} <- result do
       broadcast_run(run)
       broadcast_step(step)
       if Run.finished?(run), do: admit(run.workflow_uuid)
       {:ok, step}
+    end
+  end
+
+  defp locked_step_action(step_uuid, actor, kind, fun) do
+    with %Step{} = s <- repo().get(Step, step_uuid),
+         %Run{} = run <- lock_run(s.run_uuid),
+         %Step{} = step <- lock_step(step_uuid) do
+      if run.status in ["cancelled", "succeeded"],
+        do: repo().rollback({:not_allowed, run.status})
+
+      {run, step} = fun.(run, step)
+      event(run, step, kind, actor, %{"node" => step.node_id})
+      {run, step}
+    else
+      nil -> repo().rollback(:not_found)
     end
   end
 
@@ -573,30 +574,33 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp claim(step_uuid, force?) do
-    repo().transaction(fn ->
-      with %Step{} = s <- repo().get(Step, step_uuid),
-           %Run{} = run <- lock_run(s.run_uuid),
-           %Step{} = step <- lock_step(step_uuid) do
-        runnable? = run.status == "running" or (run.status == "paused" and force?)
-
-        due? =
-          step.status == "waiting" and step.wake_at != nil and
-            NaiveDateTime.compare(step.wake_at, now()) != :gt
-
-        cond do
-          not runnable? -> :held
-          due? -> {:wake, step}
-          step.status != "ready" -> :not_ready
-          true -> start_step(run, step)
-        end
-      else
-        nil -> :not_found
-      end
-    end)
+    repo().transaction(fn -> locked_claim(step_uuid, force?) end)
     |> case do
       {:ok, result} -> result
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  defp locked_claim(step_uuid, force?) do
+    with %Step{} = s <- repo().get(Step, step_uuid),
+         %Run{} = run <- lock_run(s.run_uuid),
+         %Step{} = step <- lock_step(step_uuid) do
+      cond do
+        not runnable?(run, force?) -> :held
+        wake_due?(step) -> {:wake, step}
+        step.status != "ready" -> :not_ready
+        true -> start_step(run, step)
+      end
+    else
+      nil -> :not_found
+    end
+  end
+
+  defp runnable?(run, force?), do: run.status == "running" or (run.status == "paused" and force?)
+
+  defp wake_due?(step) do
+    step.status == "waiting" and step.wake_at != nil and
+      NaiveDateTime.compare(step.wake_at, now()) != :gt
   end
 
   defp start_step(run, step) do
@@ -1044,14 +1048,16 @@ defmodule PhoenixKitAutomation.Engine do
     errors = Module.concat(["PhoenixKitAI", "Errors"])
 
     if Code.ensure_loaded?(errors) and function_exported?(errors, :message, 1) do
-      try do
-        apply(errors, :message, [reason])
-      rescue
-        _ -> inspect(reason, limit: 8) |> String.slice(0, 500)
-      end
+      ai_error_message(errors, reason)
     else
       inspect(reason, limit: 8) |> String.slice(0, 500)
     end
+  end
+
+  defp ai_error_message(errors, reason) do
+    errors.message(reason)
+  rescue
+    _ -> inspect(reason, limit: 8) |> String.slice(0, 500)
   end
 
   # ── passing items on ────────────────────────────────────────────────
@@ -1063,23 +1069,25 @@ defmodule PhoenixKitAutomation.Engine do
     targets =
       ctx.graph
       |> Graph.outgoing(step.node_id)
-      |> Enum.flat_map(fn edge ->
-        port = edge["from_port"] || "out"
-
-        if split_item_edge?(ctx, edge) do
-          # A "For each" that did not split (skipped) goes straight to its Collect.
-          skip_scope(ctx, step)
-        else
-          target_occ = target_occurrence(ctx, edge, step.occurrence)
-
-          case Map.fetch(live, port) do
-            {:ok, item} -> arrive(ctx, edge, target_occ, step.occurrence, true, item)
-            :error -> arrive(ctx, edge, target_occ, step.occurrence, false, nil)
-          end
-        end
-      end)
+      |> Enum.flat_map(&emit_edge(ctx, step, live, &1))
 
     targets |> Enum.uniq() |> Enum.each(fn {node_id, occ} -> check_ready(ctx, node_id, occ) end)
+  end
+
+  defp emit_edge(ctx, step, live, edge) do
+    port = edge["from_port"] || "out"
+
+    if split_item_edge?(ctx, edge) do
+      # A "For each" that did not split (skipped) goes straight to its Collect.
+      skip_scope(ctx, step)
+    else
+      target_occ = target_occurrence(ctx, edge, step.occurrence)
+
+      case Map.fetch(live, port) do
+        {:ok, item} -> arrive(ctx, edge, target_occ, step.occurrence, true, item)
+        :error -> arrive(ctx, edge, target_occ, step.occurrence, false, nil)
+      end
+    end
   end
 
   defp emit_split(ctx, step, items) do
@@ -1094,28 +1102,34 @@ defmodule PhoenixKitAutomation.Engine do
       else
         items
         |> Enum.with_index()
-        |> Enum.flat_map(fn {element, i} ->
-          occ = child(step.occurrence, i)
-          child_item = step.input |> Map.put(as, json_safe(element)) |> Map.put("index", i)
-
-          Enum.flat_map(edges, fn edge ->
-            if (edge["from_port"] || "out") == "item",
-              do: arrive(ctx, edge, occ, occ, true, child_item),
-              else: []
-          end)
-        end)
+        |> Enum.flat_map(fn {element, i} -> emit_element(ctx, step, edges, as, element, i) end)
         |> Kernel.++(
           # Its other outputs (error) did not fire: told so once, so a step
           # waiting on them is not left waiting.
-          Enum.flat_map(edges, fn edge ->
-            if (edge["from_port"] || "out") == "item",
-              do: [],
-              else: arrive(ctx, edge, step.occurrence, step.occurrence, false, nil)
-          end)
+          emit_unfired(ctx, step, edges)
         )
       end
 
     targets |> Enum.uniq() |> Enum.each(fn {node_id, occ} -> check_ready(ctx, node_id, occ) end)
+  end
+
+  defp emit_unfired(ctx, step, edges) do
+    Enum.flat_map(edges, fn edge ->
+      if (edge["from_port"] || "out") == "item",
+        do: [],
+        else: arrive(ctx, edge, step.occurrence, step.occurrence, false, nil)
+    end)
+  end
+
+  defp emit_element(ctx, step, edges, as, element, i) do
+    occ = child(step.occurrence, i)
+    child_item = step.input |> Map.put(as, json_safe(element)) |> Map.put("index", i)
+
+    Enum.flat_map(edges, fn edge ->
+      if (edge["from_port"] || "out") == "item",
+        do: arrive(ctx, edge, occ, occ, true, child_item),
+        else: []
+    end)
   end
 
   defp blank_to(v, default) when v in [nil, ""], do: default
@@ -1210,19 +1224,23 @@ defmodule PhoenixKitAutomation.Engine do
     by_edge = Map.new(rows, fn [edge, _so, live, payload] -> {edge, {live, payload}} end)
 
     if Enum.all?(incoming, &Map.has_key?(by_edge, &1["id"])) do
-      live = for e <- incoming, {true, p} <- [by_edge[e["id"]]], do: p
+      join_arrived(ctx, node, occ, incoming, by_edge)
+    end
+  end
 
-      cond do
-        live == [] ->
-          skip(ctx, node, occ)
+  defp join_arrived(ctx, node, occ, incoming, by_edge) do
+    live = for e <- incoming, {true, p} <- [by_edge[e["id"]]], do: p
 
-        node["type"] == "automation.merge" ->
-          inputs = Enum.map(incoming, fn e -> elem(by_edge[e["id"]], 1) end)
-          ready(ctx, node, occ, %{"inputs" => inputs})
+    cond do
+      live == [] ->
+        skip(ctx, node, occ)
 
-        true ->
-          ready(ctx, node, occ, Enum.reduce(live, %{}, &Map.merge(&2, &1 || %{})))
-      end
+      node["type"] == "automation.merge" ->
+        inputs = Enum.map(incoming, fn e -> elem(by_edge[e["id"]], 1) end)
+        ready(ctx, node, occ, %{"inputs" => inputs})
+
+      true ->
+        ready(ctx, node, occ, Enum.reduce(live, %{}, &Map.merge(&2, &1 || %{})))
     end
   end
 
@@ -1237,36 +1255,44 @@ defmodule PhoenixKitAutomation.Engine do
         )
       )
 
-    marker =
-      Enum.find(rows, fn [edge, so, _, _] ->
-        so == "*" and String.starts_with?(edge, "__scope__")
-      end)
-
     item_rows = Enum.reject(rows, fn [_, so, _, _] -> so == "*" end)
 
     cond do
-      marker != nil and Enum.at(marker, 2) == false ->
+      scope_skipped?(rows) ->
         skip(ctx, node, occ)
 
-      split_step == nil or split_step.status != "succeeded" ->
+      not split_succeeded?(split_step) ->
         :wait
 
       length(item_rows) == (split_step.output["count"] || 0) ->
         field = get_in(node, ["settings", "field"]) |> blank_to("items")
-
-        results =
-          item_rows
-          |> Enum.filter(fn [_, _, live, _] -> live end)
-          |> Enum.sort_by(fn [_, so, _, _] ->
-            so |> String.split(".") |> List.last() |> String.to_integer()
-          end)
-          |> Enum.map(fn [_, _, _, payload] -> collected(payload, split_step, node) end)
-
+        results = collect_results(item_rows, split_step, node)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
 
       true ->
         :wait
     end
+  end
+
+  defp scope_skipped?(rows) do
+    marker =
+      Enum.find(rows, fn [edge, so, _, _] ->
+        so == "*" and String.starts_with?(edge, "__scope__")
+      end)
+
+    marker != nil and Enum.at(marker, 2) == false
+  end
+
+  defp split_succeeded?(split_step),
+    do: split_step != nil and split_step.status == "succeeded"
+
+  defp collect_results(item_rows, split_step, node) do
+    item_rows
+    |> Enum.filter(fn [_, _, live, _] -> live end)
+    |> Enum.sort_by(fn [_, so, _, _] ->
+      so |> String.split(".") |> List.last() |> String.to_integer()
+    end)
+    |> Enum.map(fn [_, _, _, payload] -> collected(payload, split_step, node) end)
   end
 
   # What Collect keeps of each element's item: the field named by `pick`
@@ -1426,17 +1452,7 @@ defmodule PhoenixKitAutomation.Engine do
       select: r.uuid
     )
     |> repo().all()
-    |> Enum.each(fn uuid ->
-      repo().transaction(fn ->
-        run = lock_run(uuid)
-
-        if run.status in Run.live_statuses(),
-          do:
-            fail_run(run, %{
-              "error" => %{"kind" => "deadline", "message" => "The run passed its deadline"}
-            })
-      end)
-    end)
+    |> Enum.each(&expire_deadline/1)
 
     from(r in Run, where: r.status == "queued", distinct: true, select: r.workflow_uuid)
     |> repo().all()
@@ -1445,35 +1461,51 @@ defmodule PhoenixKitAutomation.Engine do
     :ok
   end
 
+  defp expire_deadline(uuid) do
+    repo().transaction(fn ->
+      run = lock_run(uuid)
+
+      if run.status in Run.live_statuses(),
+        do:
+          fail_run(run, %{
+            "error" => %{"kind" => "deadline", "message" => "The run passed its deadline"}
+          })
+    end)
+  end
+
   defp expire_lease(step_uuid) do
-    {:ok, workflow} =
-      repo().transaction(fn ->
-        now = now()
-
-        # Checked again under the locks: another tick may have expired it
-        # already and a worker started a new attempt with a fresh lease.
-        with %Step{} = s <- repo().get(Step, step_uuid),
-             %Run{} = run <- lock_run(s.run_uuid),
-             %Step{status: "running", lease_until: %NaiveDateTime{} = until} = step <-
-               lock_step(step_uuid),
-             true <- NaiveDateTime.compare(until, now) == :lt do
-          if run.status in ["running", "paused"] do
-            ctx = context(run)
-            spec = spec_of(ctx, step.node_id)
-            fail(ctx, step, spec, :lease_expired, %{})
-          else
-            # The run ended meanwhile (cancelled): the orphan is cancelled too.
-            update_step!(step, %{status: "cancelled", lease_until: nil, finished_at: now_usec()})
-          end
-
-          run.workflow_uuid
-        else
-          _ -> nil
-        end
-      end)
+    {:ok, workflow} = repo().transaction(fn -> locked_expire_lease(step_uuid) end)
 
     # A run that failed here frees its slot now, not at the next tick.
     if workflow, do: admit(workflow)
+  end
+
+  defp locked_expire_lease(step_uuid) do
+    now = now()
+
+    # Checked again under the locks: another tick may have expired it
+    # already and a worker started a new attempt with a fresh lease.
+    with %Step{} = s <- repo().get(Step, step_uuid),
+         %Run{} = run <- lock_run(s.run_uuid),
+         %Step{status: "running", lease_until: %NaiveDateTime{} = until} = step <-
+           lock_step(step_uuid),
+         true <- NaiveDateTime.compare(until, now) == :lt do
+      expire_running_step(run, step)
+      run.workflow_uuid
+    else
+      _ -> nil
+    end
+  end
+
+  defp expire_running_step(run, step) do
+    if run.status in ["running", "paused"] do
+      ctx = context(run)
+      spec = spec_of(ctx, step.node_id)
+      fail(ctx, step, spec, :lease_expired, %{})
+    else
+      # The run ended meanwhile (cancelled): the orphan is cancelled too.
+      update_step!(step, %{status: "cancelled", lease_until: nil, finished_at: now_usec()})
+    end
   end
 
   # One bad run or workflow must not stop the tick for all the others.

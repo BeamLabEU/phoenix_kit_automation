@@ -1,6 +1,7 @@
 defmodule PhoenixKitAutomation.WebTest do
   use PhoenixKitAutomation.LiveCase, async: false
 
+  alias PhoenixKit.Utils.Routes
   alias PhoenixKitAutomation.{Engine, Graph, Workflows}
 
   @manual "automation.manual"
@@ -16,7 +17,7 @@ defmodule PhoenixKitAutomation.WebTest do
     )
   end
 
-  defp path(rest), do: PhoenixKit.Utils.Routes.path("/admin/automation" <> rest)
+  defp path(rest), do: Routes.path("/admin/automation" <> rest)
 
   test "the list shows workflows; creating one opens the editor", %{conn: conn} do
     wf = workflow(line_graph())

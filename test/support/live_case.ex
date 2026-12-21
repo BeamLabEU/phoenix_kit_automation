@@ -2,6 +2,8 @@ defmodule PhoenixKitAutomation.LiveCase do
   @moduledoc false
   use ExUnit.CaseTemplate
 
+  alias Ecto.Adapters.SQL.Sandbox
+
   using do
     quote do
       @endpoint PhoenixKitAutomation.Test.Endpoint
@@ -17,11 +19,11 @@ defmodule PhoenixKitAutomation.LiveCase do
 
   setup tags do
     pid =
-      Ecto.Adapters.SQL.Sandbox.start_owner!(PhoenixKitAutomation.Test.Repo,
+      Sandbox.start_owner!(PhoenixKitAutomation.Test.Repo,
         shared: not tags[:async]
       )
 
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    on_exit(fn -> Sandbox.stop_owner(pid) end)
     PhoenixKitAutomation.Registry.reload()
     {:ok, conn: Phoenix.ConnTest.build_conn() |> Plug.Test.init_test_session(%{})}
   end

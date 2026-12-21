@@ -210,13 +210,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         {:error, :not_found}
 
       %{status: ^opened_on} ->
-        with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
-          if opened_on == "failed", do: Engine.retry_step(uuid, actor), else: {:ok, nil}
-        end
+        edit_and_retry(uuid, opened_on, input, override, actor)
 
       %{status: now} ->
         {:error,
          "The step changed meanwhile (it is #{status_label(now) |> String.downcase()}); nothing was saved."}
+    end
+  end
+
+  defp edit_and_retry(uuid, opened_on, input, override, actor) do
+    with {:ok, _} <- Engine.edit_step(uuid, %{input: input, override: override}, actor) do
+      if opened_on == "failed", do: Engine.retry_step(uuid, actor), else: {:ok, nil}
     end
   end
 

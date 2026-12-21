@@ -2,6 +2,8 @@ defmodule PhoenixKitAutomation.DataCase do
   @moduledoc false
   use ExUnit.CaseTemplate
 
+  alias Ecto.Adapters.SQL.Sandbox
+
   using do
     quote do
       import Ecto.Query
@@ -12,11 +14,11 @@ defmodule PhoenixKitAutomation.DataCase do
 
   setup tags do
     pid =
-      Ecto.Adapters.SQL.Sandbox.start_owner!(PhoenixKitAutomation.Test.Repo,
+      Sandbox.start_owner!(PhoenixKitAutomation.Test.Repo,
         shared: not tags[:async]
       )
 
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    on_exit(fn -> Sandbox.stop_owner(pid) end)
     PhoenixKitAutomation.Registry.reload()
     :ok
   end

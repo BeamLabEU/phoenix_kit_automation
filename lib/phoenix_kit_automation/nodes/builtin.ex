@@ -462,7 +462,11 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         ] ++ body_opt(body)
       )
 
-    case http_request(s["url"], req_opts, 3) do
+    s["url"] |> http_request(req_opts, 3) |> http_result()
+  end
+
+  defp http_result(response) do
+    case response do
       {:ok, %Req.Response{status: status, body: resp}} when status < 500 ->
         result = %{"status" => status, "body" => limit_body(resp)}
         if status >= 400, do: {:error, {:fatal, {:http_status, status}}}, else: {:ok, result}
@@ -499,30 +503,36 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   @body_headers ~w(content-type content-length content-encoding)
 
   defp http_request(url, opts, hops_left) do
-    with :ok <- PhoenixKitAutomation.UrlGuard.check(url) do
-      case Req.request(Keyword.put(opts, :url, url)) do
-        {:ok, %Req.Response{status: status} = resp} when status in @redirects ->
-          case Req.Response.get_header(resp, "location") do
-            [location | _] when hops_left > 0 ->
-              next = URI.merge(url, String.trim(location)) |> to_string()
+    case PhoenixKitAutomation.UrlGuard.check(url) do
+      :ok ->
+        case Req.request(Keyword.put(opts, :url, url)) do
+          {:ok, %Req.Response{status: status} = resp} when status in @redirects ->
+            follow_redirect(resp, url, opts, hops_left)
 
-              case redirect_opts(opts, status, url, next) do
-                {:error, _} = refused -> refused
-                next_opts -> http_request(next, next_opts, hops_left - 1)
-              end
+          other ->
+            other
+        end
 
-            [_ | _] ->
-              {:error, {:fatal, :too_many_redirects}}
+      {:error, reason} ->
+        {:error, {:fatal, {:url_refused, reason}}}
+    end
+  end
 
-            [] ->
-              {:ok, resp}
-          end
+  defp follow_redirect(%Req.Response{status: status} = resp, url, opts, hops_left) do
+    case Req.Response.get_header(resp, "location") do
+      [location | _] when hops_left > 0 ->
+        next = URI.merge(url, String.trim(location)) |> to_string()
 
-        other ->
-          other
-      end
-    else
-      {:error, reason} -> {:error, {:fatal, {:url_refused, reason}}}
+        case redirect_opts(opts, status, url, next) do
+          {:error, _} = refused -> refused
+          next_opts -> http_request(next, next_opts, hops_left - 1)
+        end
+
+      [_ | _] ->
+        {:error, {:fatal, :too_many_redirects}}
+
+      [] ->
+        {:ok, resp}
     end
   end
 

@@ -124,28 +124,32 @@ defmodule PhoenixKitAutomation.Graph do
   end
 
   defp bad_edges(graph, reg) do
-    Enum.flat_map(edges(graph), fn e ->
-      from = node(graph, e["from"])
-      to = node(graph, e["to"])
-
-      cond do
-        from == nil or to == nil ->
-          [{nil, "A connection points at a node that does not exist"}]
-
-        e["from"] == e["to"] ->
-          [{e["from"], "A node cannot connect to itself"}]
-
-        not port?(reg[from["type"]], :outputs, e["from_port"] || "out") ->
-          [{e["from"], "#{from["name"] || from["id"]} has no output #{e["from_port"]}"}]
-
-        not port?(reg[to["type"]], :inputs, e["to_port"] || "in") ->
-          [{e["to"], "#{to["name"] || to["id"]} has no input #{e["to_port"]}"}]
-
-        true ->
-          []
-      end
-    end)
+    Enum.flat_map(edges(graph), &edge_problems(graph, reg, &1))
   end
+
+  defp edge_problems(graph, reg, e) do
+    from = node(graph, e["from"])
+    to = node(graph, e["to"])
+
+    cond do
+      from == nil or to == nil ->
+        [{nil, "A connection points at a node that does not exist"}]
+
+      e["from"] == e["to"] ->
+        [{e["from"], "A node cannot connect to itself"}]
+
+      not port?(reg[from["type"]], :outputs, e["from_port"] || "out") ->
+        [{e["from"], "#{node_label(from)} has no output #{e["from_port"]}"}]
+
+      not port?(reg[to["type"]], :inputs, e["to_port"] || "in") ->
+        [{e["to"], "#{node_label(to)} has no input #{e["to_port"]}"}]
+
+      true ->
+        []
+    end
+  end
+
+  defp node_label(node), do: node["name"] || node["id"]
 
   defp port?(nil, _side, _port), do: false
   defp port?(_spec, :outputs, "error"), do: true
@@ -250,40 +254,51 @@ defmodule PhoenixKitAutomation.Graph do
     {:ok, order} = topo_sort(graph)
 
     Enum.reduce_while(order, {:ok, %{}, %{}}, fn id, {:ok, stacks, closes} ->
-      node = node(graph, id)
-      ins = incoming(graph, id)
-
-      in_stacks =
-        ins
-        |> Enum.map(fn e -> out_stack(graph, stacks, e) end)
-        |> Enum.uniq()
-
-      cond do
-        length(in_stacks) > 1 ->
-          {:halt,
-           {:error,
-            [{id, "#{node["name"] || id} mixes items from inside and outside a \"For each\""}]}}
-
-        node["type"] == @collect and in_stacks in [[], [[]]] ->
-          {:halt, {:error, [{id, "\"Collect\" must come after a \"For each\""}]}}
-
-        node["type"] == @collect and length(ins) > 1 ->
-          {:halt, {:error, [{id, "\"Collect\" takes one connection; merge first"}]}}
-
-        # Nothing in between: no item would ever arrive inside the scope.
-        node["type"] == @collect and Enum.any?(ins, &(&1["from"] == List.last(hd(in_stacks)))) ->
-          {:halt, {:error, [{id, "Put at least one node between \"For each\" and \"Collect\""}]}}
-
-        node["type"] == @collect ->
-          [stack] = in_stacks
-
-          {:cont,
-           {:ok, Map.put(stacks, id, Enum.drop(stack, -1)), Map.put(closes, id, List.last(stack))}}
-
-        true ->
-          {:cont, {:ok, Map.put(stacks, id, List.first(in_stacks) || []), closes}}
-      end
+      stack_step(graph, id, stacks, closes)
     end)
+  end
+
+  defp stack_step(graph, id, stacks, closes) do
+    node = node(graph, id)
+    ins = incoming(graph, id)
+
+    in_stacks =
+      ins
+      |> Enum.map(fn e -> out_stack(graph, stacks, e) end)
+      |> Enum.uniq()
+
+    cond do
+      length(in_stacks) > 1 ->
+        {:halt,
+         {:error,
+          [{id, "#{node["name"] || id} mixes items from inside and outside a \"For each\""}]}}
+
+      node["type"] == @collect ->
+        close_scope(id, ins, in_stacks, stacks, closes)
+
+      true ->
+        {:cont, {:ok, Map.put(stacks, id, List.first(in_stacks) || []), closes}}
+    end
+  end
+
+  defp close_scope(id, ins, in_stacks, stacks, closes) do
+    cond do
+      in_stacks in [[], [[]]] ->
+        {:halt, {:error, [{id, "\"Collect\" must come after a \"For each\""}]}}
+
+      length(ins) > 1 ->
+        {:halt, {:error, [{id, "\"Collect\" takes one connection; merge first"}]}}
+
+      # Nothing in between: no item would ever arrive inside the scope.
+      Enum.any?(ins, &(&1["from"] == List.last(hd(in_stacks)))) ->
+        {:halt, {:error, [{id, "Put at least one node between \"For each\" and \"Collect\""}]}}
+
+      true ->
+        [stack] = in_stacks
+
+        {:cont,
+         {:ok, Map.put(stacks, id, Enum.drop(stack, -1)), Map.put(closes, id, List.last(stack))}}
+    end
   end
 
   defp out_stack(graph, stacks, edge) do

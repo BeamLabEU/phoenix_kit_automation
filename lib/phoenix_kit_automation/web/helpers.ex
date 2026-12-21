@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.Routes
+  alias PhoenixKit.Utils.TimeZone
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -112,7 +113,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     do: local(DateTime.from_naive!(at, "Etc/UTC"), viewer)
 
   defp local(%DateTime{} = at, viewer),
-    do: PhoenixKit.Utils.TimeZone.shift(at, PhoenixKit.Utils.TimeZone.for_viewer(viewer))
+    do: TimeZone.shift(at, TimeZone.for_viewer(viewer))
 
   defp date_text(local) do
     PhoenixKit.Utils.Date.format_date(

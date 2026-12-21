@@ -5,6 +5,9 @@ defmodule PhoenixKitAutomation.Cron do
   shapes `describe/1` reads; anything else is shown as the line itself.
   """
 
+  alias Oban.Cron.Expression
+  alias PhoenixKit.Utils.TimeZone
+
   @days ~w(Sunday Monday Tuesday Wednesday Thursday Friday Saturday)
 
   @catch_up 15
@@ -25,27 +28,30 @@ defmodule PhoenixKitAutomation.Cron do
   still starts a minute it missed. `since` nil means only the current minute.
   """
   def due_slots(cron, since, now \\ DateTime.utc_now()) do
-    with {:ok, expr} <- parse(cron) do
-      current = now |> wall() |> minute()
-
-      first =
-        case since && NaiveDateTime.from_iso8601(since <> ":00") do
-          {:ok, s} -> NaiveDateTime.add(s, 60)
-          _ -> current
-        end
-
-      first = Enum.max([first, NaiveDateTime.add(current, -(@catch_up - 1) * 60)], NaiveDateTime)
-
-      if NaiveDateTime.compare(first, current) == :gt,
-        do: [],
-        else:
-          Stream.iterate(first, &NaiveDateTime.add(&1, 60))
-          |> Enum.take_while(&(NaiveDateTime.compare(&1, current) != :gt))
-          |> Enum.filter(&matches?(expr, DateTime.from_naive!(&1, "Etc/UTC")))
-          |> Enum.map(&naive_slot/1)
-    else
+    case parse(cron) do
+      {:ok, expr} -> slots_between(expr, since, now)
       _ -> []
     end
+  end
+
+  defp slots_between(expr, since, now) do
+    current = now |> wall() |> minute()
+
+    first =
+      case since && NaiveDateTime.from_iso8601(since <> ":00") do
+        {:ok, s} -> NaiveDateTime.add(s, 60)
+        _ -> current
+      end
+
+    first = Enum.max([first, NaiveDateTime.add(current, -(@catch_up - 1) * 60)], NaiveDateTime)
+
+    if NaiveDateTime.compare(first, current) == :gt,
+      do: [],
+      else:
+        Stream.iterate(first, &NaiveDateTime.add(&1, 60))
+        |> Enum.take_while(&(NaiveDateTime.compare(&1, current) != :gt))
+        |> Enum.filter(&matches?(expr, DateTime.from_naive!(&1, "Etc/UTC")))
+        |> Enum.map(&naive_slot/1)
   end
 
   @doc """
@@ -59,7 +65,7 @@ defmodule PhoenixKitAutomation.Cron do
 
   # `@reboot` would match every minute here: refused.
   defp parse(cron) when is_binary(cron) and cron != "" do
-    case Oban.Cron.Expression.parse(cron) do
+    case Expression.parse(cron) do
       {:ok, %{reboot?: true}} -> :error
       other -> other
     end
@@ -80,7 +86,7 @@ defmodule PhoenixKitAutomation.Cron do
 
   # The site's wall clock as a UTC-labelled DateTime (fields only matter).
   defp wall(now) do
-    local = PhoenixKit.Utils.TimeZone.shift(now, PhoenixKit.Utils.TimeZone.for_viewer(nil))
+    local = TimeZone.shift(now, TimeZone.for_viewer(nil))
 
     local
     |> DateTime.to_naive()
@@ -100,16 +106,16 @@ defmodule PhoenixKitAutomation.Cron do
   def read(cron) when is_binary(cron) do
     case String.split(String.trim(cron)) do
       ["0", "*/" <> n, "*", "*", "*"] ->
-        case Integer.parse(n) do
-          {n, ""} when n in 1..23 -> {:hours, n}
-          _ -> {:custom, cron}
-        end
+        read_hours(n, cron)
 
       ["0", "*", "*", "*", "*"] ->
         {:hours, 1}
 
       [m, h, "*", "*", "*"] ->
-        with {:ok, t} <- time(h, m), do: {:daily, t}, else: (_ -> {:custom, cron})
+        case time(h, m) do
+          {:ok, t} -> {:daily, t}
+          _ -> {:custom, cron}
+        end
 
       [m, h, "*", "*", d] ->
         with {d, ""} when d in 0..6 <- Integer.parse(d),
@@ -124,13 +130,30 @@ defmodule PhoenixKitAutomation.Cron do
 
   def read(_), do: {:daily, "03:00"}
 
+  defp read_hours(n, cron) do
+    case Integer.parse(n) do
+      {n, ""} when n in 1..23 -> {:hours, n}
+      _ -> {:custom, cron}
+    end
+  end
+
   @doc "The cron line for a picker choice."
-  def build({:daily, t}), do: with({h, m} <- hm(t), do: "#{m} #{h} * * *", else: (_ -> nil))
+  def build({:daily, t}) do
+    case hm(t) do
+      {h, m} -> "#{m} #{h} * * *"
+      _ -> nil
+    end
+  end
+
   def build({:hours, 1}), do: "0 * * * *"
   def build({:hours, n}), do: "0 */#{n} * * *"
 
-  def build({:weekly, d, t}),
-    do: with({h, m} <- hm(t), do: "#{m} #{h} * * #{d}", else: (_ -> nil))
+  def build({:weekly, d, t}) do
+    case hm(t) do
+      {h, m} -> "#{m} #{h} * * #{d}"
+      _ -> nil
+    end
+  end
 
   def build({:custom, line}), do: String.trim(line)
 

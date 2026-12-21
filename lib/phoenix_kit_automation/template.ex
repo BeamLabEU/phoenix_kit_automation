@@ -69,17 +69,21 @@ defmodule PhoenixKitAutomation.Template do
         string
 
       _ ->
-        @placeholder
-        |> Regex.scan(string)
-        |> length()
-        |> Kernel.>(@max_placeholders)
-        |> if do
-          string
-        else
-          @placeholder
-          |> Regex.replace(string, fn _, expr -> expr |> eval(scope) |> to_text() end)
-          |> String.slice(0, @max_output)
-        end
+        render_placeholders(string, scope)
+    end
+  end
+
+  defp render_placeholders(string, scope) do
+    @placeholder
+    |> Regex.scan(string)
+    |> length()
+    |> Kernel.>(@max_placeholders)
+    |> if do
+      string
+    else
+      @placeholder
+      |> Regex.replace(string, fn _, expr -> expr |> eval(scope) |> to_text() end)
+      |> String.slice(0, @max_output)
     end
   end
 
