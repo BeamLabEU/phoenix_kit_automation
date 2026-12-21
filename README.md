@@ -61,15 +61,15 @@ An Owner always may.
 
 ## Installing in a host
 
-1. Dependencies (until both are on Hex, from git):
+1. Dependency (until it is on Hex, from git):
 
    ```elixir
-   {:phoenix_kit_automation, github: "mdon/phoenix_kit_automation"},
-   {:phoenix_live_flow, github: "mdon/phoenix_live_flow", override: true},
+   {:phoenix_kit_automation, github: "BeamLabEU/phoenix_kit_automation"},
    ```
 
-   Inside this repo `PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow` points
-   the dependency at a checkout instead.
+   `phoenix_live_flow` (the canvas) comes from Hex with it. Inside this
+   repo `PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow` points that
+   dependency at a checkout instead.
 2. `mix phoenix_kit.update`: runs this module's migrations (its own chain,
    version in a comment on `phoenix_kit_automation_workflows`) and adds the
    module's Oban queue and cron to the host's config. Where a host keeps
@@ -96,5 +96,4 @@ steps are deleted, their items stay marked as done).
 
 ## Status
 
-Not on Hex yet; neither is `phoenix_live_flow`. Install both from git
-(above).
+Not on Hex yet: install from git (above). `phoenix_live_flow` is on Hex.
