@@ -221,6 +221,53 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   defp maybe_template(wf, nil), do: {:ok, wf}
   defp maybe_template(wf, template), do: Workflows.save_graph(wf, Templates.graph(template.key))
 
+  attr(:wf, :map, required: true)
+  attr(:id_prefix, :string, required: true)
+
+  # On and Off, Projects' status menu items: a dot in the status's colour,
+  # the current one checked and not clickable. A draft that was never
+  # switched on shows "Draft" as its current state above the two.
+  defp status_items(assigns) do
+    ~H"""
+    <li :if={@wf.status == "draft"} role="none">
+      <span class={[menu_item_class(), "cursor-default hover:bg-transparent"]}>
+        <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0 bg-base-content/30"></span>
+        <span class="flex-1">Draft</span>
+        <.icon name="hero-check" class="w-4 h-4 text-primary" />
+      </span>
+    </li>
+    <li :for={{status, label, hint, event, dot} <- status_choices()} role="none">
+      <button
+        type="button"
+        id={"wf-status-#{@id_prefix}-#{@wf.uuid}-#{status}"}
+        role="menuitemradio"
+        aria-checked={to_string(@wf.status == status)}
+        disabled={@wf.status == status}
+        phx-click={event}
+        phx-value-uuid={@wf.uuid}
+        title={hint}
+        class={[menu_item_class(), "disabled:cursor-default disabled:hover:bg-transparent"]}
+      >
+        <span class={["inline-block w-2.5 h-2.5 rounded-full shrink-0", dot]}></span>
+        <span class="flex-1">{label}</span>
+        <.icon :if={@wf.status == status} name="hero-check" class="w-4 h-4 text-primary" />
+      </button>
+    </li>
+    """
+  end
+
+  defp status_choices do
+    [
+      {"active", "On", "Runs whenever its trigger fires", "activate", "bg-success"},
+      {"paused", "Off", "Stops starting new runs; runs already going carry on", "deactivate",
+       "bg-warning"}
+    ]
+  end
+
+  defp menu_item_class,
+    do:
+      "flex items-center gap-2 px-3 py-2 rounded-lg text-sm w-full text-left hover:bg-base-200 transition-colors cursor-pointer"
+
   @impl true
   def render(assigns) do
     assigns = assign(assigns, edit: edit?(assigns), operate: operate?(assigns))
@@ -269,10 +316,24 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                     <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-semibold text-base-content wrap-anywhere line-clamp-2" title={wf.name}>
                       <.link navigate={workflow_path(wf)} class="hover:text-primary transition-colors">{wf.name}</.link>
                     </h3>
-                    <.run_badge status={wf.status} />
+                    <%!-- The status is its own menu, as on Projects' tasks:
+                          the choices with a dot, the current one checked. --%>
+                    <div :if={@edit and wf.status != "archived"} class="dropdown dropdown-end shrink-0">
+                      <div tabindex="0" role="button" title="Change status" class="cursor-pointer">
+                        <.run_badge status={wf.status} />
+                      </div>
+                      <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
+                        <.status_items wf={wf} id_prefix="badge" />
+                      </ul>
+                    </div>
+                    <.run_badge :if={!@edit or wf.status == "archived"} status={wf.status} />
                   </div>
-                  <p class="text-xs text-base-content/50 truncate">
-                    {Enum.join(trigger_names(wf), ", ")}{if trigger_names(wf) != [], do: " · "}{length(Graph.nodes(wf.graph))} nodes
+                  <p class="text-xs text-base-content/60 truncate">
+                    <%= case trigger_names(wf) do %>
+                      <% [] -> %>No trigger yet
+                      <% names -> %>Starts on: {Enum.join(names, ", ")}
+                    <% end %>
+                    · {length(Graph.nodes(wf.graph))} steps
                   </p>
                   <p :if={wf.description not in [nil, ""]} class="hidden sm:block text-sm text-base-content/70 line-clamp-2" title={wf.description}>
                     {wf.description}
@@ -310,51 +371,24 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Runs</span>
                     </.button>
-                    <.button
-                      :if={@operate}
-                      type="button"
-                      phx-click="run"
-                      phx-value-uuid={wf.uuid}
-                      variant="outline"
-                      size="xs"
-                      class="shrink min-w-0"
-                      aria-label={if wf.status == "active", do: "Run now", else: "Test run"}
-                      title={if wf.status == "active", do: "Run the active version now", else: "Test-run the draft"}
-                    >
-                      <.icon name="hero-play" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">{if wf.status == "active", do: "Run now", else: "Test run"}</span>
-                    </.button>
-                    <.button
-                      :if={@edit and wf.status in ["draft", "paused"]}
-                      type="button"
-                      phx-click="activate"
-                      phx-value-uuid={wf.uuid}
-                      variant="success"
-                      size="xs"
-                      class="shrink min-w-0"
-                    >
-                      <.icon name="hero-power" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Switch on</span>
-                    </.button>
-                    <.button
-                      :if={@edit and wf.status == "active"}
-                      type="button"
-                      phx-click="deactivate"
-                      phx-value-uuid={wf.uuid}
-                      variant="outline"
-                      size="xs"
-                      class="shrink min-w-0"
-                    >
-                      <.icon name="hero-power" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Switch off</span>
-                    </.button>
                     <div :if={@edit} class="dropdown dropdown-end ml-auto shrink-0">
                       <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
                         <.icon name="hero-ellipsis-vertical" class="w-4 h-4" />
                       </div>
-                      <ul tabindex="0" class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow z-10 w-40 border border-base-300">
-                        <li><button type="button" phx-click="duplicate" phx-value-uuid={wf.uuid}>Duplicate</button></li>
-                        <li><button type="button" phx-click="archive" phx-value-uuid={wf.uuid}>Archive</button></li>
+                      <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
+                        <li role="none" class="px-3 pt-1 pb-0.5 text-xs uppercase tracking-wide text-base-content/50">Status</li>
+                        <.status_items wf={wf} id_prefix="menu" />
+                        <li role="none" class="my-1 border-t border-base-200"></li>
+                        <li role="none">
+                          <button type="button" role="menuitem" phx-click="duplicate" phx-value-uuid={wf.uuid} class={menu_item_class()}>
+                            <.icon name="hero-document-duplicate" class="w-4 h-4 opacity-70" /> Duplicate
+                          </button>
+                        </li>
+                        <li role="none">
+                          <button type="button" role="menuitem" phx-click="archive" phx-value-uuid={wf.uuid} class={menu_item_class()}>
+                            <.icon name="hero-archive-box" class="w-4 h-4 opacity-70" /> Archive
+                          </button>
+                        </li>
                       </ul>
                     </div>
                   <% else %>

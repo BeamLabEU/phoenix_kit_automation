@@ -110,6 +110,21 @@ defmodule PhoenixKitAutomation.WebTest do
     assert html =~ "&quot;d2&quot;: 12"
   end
 
+  test "a card's status menu switches the workflow off; the current status is not offered", %{
+    conn: conn
+  } do
+    {:ok, wf} = Workflows.create(%{name: "Menu"})
+
+    {:ok, wf} =
+      wf |> Ecto.Changeset.change(status: "active") |> PhoenixKit.RepoHelper.repo().update()
+
+    {:ok, view, _} = live(conn, path(""))
+    assert has_element?(view, "#wf-status-menu-#{wf.uuid}-active[disabled]")
+    refute has_element?(view, "button", "Test run")
+    view |> element("#wf-status-menu-#{wf.uuid}-paused") |> render_click()
+    assert Workflows.get(wf.uuid).status == "paused"
+  end
+
   test "switching on refuses a graph with problems and names them", %{conn: conn} do
     {:ok, wf} = Workflows.create(%{name: "Broken"})
     {:ok, wf} = Workflows.save_graph(wf, graph([{"d1", "test.double", %{}}], []))
