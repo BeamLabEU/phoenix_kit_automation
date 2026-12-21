@@ -18,8 +18,26 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :echo},
         settings: [%{key: "text", type: :template}]
       },
-      %{key: "test.slow", name: "Slow", run: {__MODULE__, :slow}, timeout: 100}
+      %{key: "test.slow", name: "Slow", run: {__MODULE__, :slow}, timeout: 100},
+      %{
+        key: "test.feed",
+        name: "Feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_feed},
+        settings: [%{key: "batch", type: :integer, default: 2}]
+      }
     ]
+  end
+
+  # A polling trigger over the list in the app env `:test_feed`: items after
+  # the cursor (an index), `batch` at a time.
+  def poll_feed(settings, cursor, _ctx) do
+    feed = Application.get_env(:phoenix_kit_automation, :test_feed, [])
+    from = cursor || 0
+    items = feed |> Enum.drop(from) |> Enum.take(settings["batch"] || 2)
+
+    {:ok, Enum.map(items, &%{key: "feed:#{&1}", title: "Item #{&1}", data: %{"n" => &1}}),
+     from + length(items)}
   end
 
   def double(input, s, _ctx), do: {:ok, (input[s["field"]] || 0) * 2}

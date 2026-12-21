@@ -35,22 +35,26 @@ defmodule PhoenixKitAutomation.Web.Display do
 
     names = Map.merge(by_key, Map.new(named, fn {n, name} -> {n["id"], name} end))
 
+    # Option lists asked once per drawing (an endpoint list is a query).
+    options = option_lists(named, reg)
+
     %{
-      nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]], names)),
+      nodes: Enum.map(Graph.nodes(graph), &display_node(&1, reg[&1["type"]], names, options)),
       edges: Enum.map(Graph.edges(graph), &display_edge/1)
     }
   end
 
-  defp display_node(n, nil, names),
+  defp display_node(n, nil, names, _options),
     do: Map.merge(base_node(n), %{name: n["name"] || n["id"], subtitle: subtitle(n, nil, names)})
 
-  defp display_node(n, spec, names) do
+  defp display_node(n, spec, names, options) do
     Map.merge(base_node(n), %{
       name: n["name"] || spec.name || n["id"],
       type_name: spec.name,
       icon: spec.icon || "hero-question-mark-circle",
       color: Map.get(@colors, spec.category, "#64748b"),
       subtitle: subtitle(n, spec, names),
+      detail: detail(n, spec, names, options),
       hint: spec.details || spec.description,
       inputs: spec.inputs || ["in"],
       outputs: spec.outputs || ["out"],
@@ -102,7 +106,16 @@ defmodule PhoenixKitAutomation.Web.Display do
         do: by_type(spec.key, s) || first_text(s) || spec.description,
         else: n["note"]
 
-    if is_binary(text), do: text |> readable(names) |> String.slice(0, 110)
+    text = if is_binary(text), do: text |> readable(names) |> String.slice(0, 110)
+
+    # A trigger collecting in batches says when, first.
+    case {spec.kind, s["when"], s["when_cron"]} do
+      {:trigger, "schedule", cron} when is_binary(cron) ->
+        PhoenixKitAutomation.Cron.describe(cron) <> if(text, do: " · " <> text, else: "")
+
+      _ ->
+        text
+    end
   end
 
   @doc false
@@ -127,6 +140,68 @@ defmodule PhoenixKitAutomation.Web.Display do
     text |> String.replace(~r/\s+/, " ") |> String.trim()
   end
 
+  # What the box shows zoomed in close: each setting that has a value, by
+  # its label, in full ("Prompt: Describe this photograph…").
+  defp detail(n, spec, names, options) do
+    s = PhoenixKitAutomation.Graph.settings(n, spec)
+
+    lines =
+      for f <- spec.settings,
+          f.key not in ["output_key"],
+          text = setting_text(s[f.key], f, options),
+          text not in [nil, ""],
+          do: "#{f.label}: " <> readable(text, names)
+
+    note = if n["note"] not in [nil, ""], do: [n["note"]], else: []
+
+    case note ++ lines do
+      [] -> nil
+      all -> all |> Enum.join("\n") |> String.slice(0, 600)
+    end
+  end
+
+  defp setting_text(v, %{type: t} = f, options) when t in [:select, :multiselect] do
+    labels = Map.get(options, {f.key, f.options}, %{})
+
+    v
+    |> List.wrap()
+    |> Enum.map(&(Map.get(labels, to_string(&1)) || scalar(&1)))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(", ")
+  end
+
+  defp setting_text(v, %{type: :boolean}, _) when is_boolean(v), do: if(v, do: "yes", else: "no")
+  defp setting_text(v, %{type: :conditions}, _), do: if(is_list(v) and v != [], do: rules_text(v))
+
+  defp setting_text(v, _, _) when is_list(v),
+    do: v |> Enum.map(&scalar/1) |> Enum.reject(&is_nil/1) |> Enum.join(", ")
+
+  defp setting_text(v, _, _), do: scalar(v)
+
+  defp option_lists(named, reg) do
+    for {n, _} <- named,
+        spec = reg[n["type"]],
+        spec,
+        f <- spec.settings,
+        f.type in [:select, :multiselect],
+        uniq: true,
+        into: %{} do
+      labels =
+        try do
+          f
+          |> PhoenixKitAutomation.Node.options()
+          |> Map.new(fn
+            {label, value} -> {to_string(value), to_string(label)}
+            value -> {to_string(value), to_string(value)}
+          end)
+        rescue
+          _ -> %{}
+        end
+
+      {{f.key, f.options}, labels}
+    end
+  end
+
   defp placeholder(path, names) do
     segments =
       path
@@ -140,7 +215,9 @@ defmodule PhoenixKitAutomation.Web.Display do
     end
   end
 
-  defp by_type("automation.schedule", s), do: s["cron"]
+  defp by_type("automation.schedule", %{"cron" => c}) when is_binary(c),
+    do: PhoenixKitAutomation.Cron.describe(c)
+
   defp by_type("automation.if", s), do: rules_text(s["rules"])
   defp by_type("automation.filter", s), do: rules_text(s["rules"])
   defp by_type("automation.for_each", %{"list" => l}) when is_binary(l), do: l

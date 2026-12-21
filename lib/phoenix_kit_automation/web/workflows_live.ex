@@ -83,9 +83,14 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def handle_event("switch_view", _, socket), do: {:noreply, socket}
 
+  # A workflow never switched on asks how its trigger should run first, in
+  # the editor; one switched off before goes back on as it was.
   def handle_event("activate", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
-      case Workflows.activate(wf, actor(socket)) do
+      case wf.active_version_uuid && Workflows.activate(wf, actor(socket)) do
+        nil ->
+          {:noreply, push_navigate(socket, to: workflow_path(wf) <> "?switch_on=1")}
+
         {:ok, _} ->
           {:noreply, socket |> put_flash(:info, "#{wf.name} is on.") |> load()}
 
@@ -207,13 +212,27 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     |> Enum.reduce(Decimal.new(0), fn {_, _, c}, acc -> Decimal.add(acc, c || 0) end)
   end
 
+  # "New Instagram media (every day at 03:00)" for a trigger on a schedule.
   defp trigger_names(wf) do
     reg = PhoenixKitAutomation.Registry.all()
 
     wf.graph
     |> Graph.nodes()
     |> Enum.filter(&match?(%{kind: :trigger}, reg[&1["type"]]))
-    |> Enum.map(&reg[&1["type"]].name)
+    |> Enum.map(fn node ->
+      name = reg[node["type"]].name
+
+      case {node["type"], PhoenixKitAutomation.Triggers.run_mode(node)} do
+        {"automation.schedule", {_, cron}} ->
+          PhoenixKitAutomation.Cron.describe(cron)
+
+        {_, {:schedule, cron}} ->
+          "#{name} (#{String.downcase(PhoenixKitAutomation.Cron.describe(cron))})"
+
+        _ ->
+          name
+      end
+    end)
     |> Enum.uniq()
   end
 

@@ -125,6 +125,50 @@ defmodule PhoenixKitAutomation.WebTest do
     assert Workflows.get(wf.uuid).status == "paused"
   end
 
+  test "switching on asks when the trigger runs and saves a nightly batch", %{conn: conn} do
+    {:ok, wf} = Workflows.create(%{name: "Nightly"})
+
+    {:ok, wf} =
+      Workflows.save_graph(
+        wf,
+        graph(
+          [{"feed", "test.feed", %{}}, {"e", "test.echo", %{"text" => "x"}}],
+          [{"feed", "out", "e"}]
+        )
+      )
+
+    {:ok, view, _} = live(conn, path("/workflows/" <> wf.uuid))
+    html = view |> element("button", "Switch on") |> render_click()
+    assert html =~ "As soon as something new arrives"
+    assert Workflows.get(wf.uuid).status == "draft"
+
+    view |> form("#when-form", w: %{mode: "schedule"}) |> render_change()
+
+    view
+    |> form("#when-form", w: %{mode: "schedule", freq: "daily", time: "02:30"})
+    |> render_submit()
+
+    wf = Workflows.get(wf.uuid)
+    assert wf.status == "active"
+    feed = Enum.find(wf.graph["nodes"], &(&1["id"] == "feed"))
+    assert feed["settings"]["when"] == "schedule"
+    assert feed["settings"]["when_cron"] == "30 2 * * *"
+    assert render(view) =~ "Every day at 02:30"
+  end
+
+  test "the workflows page's On for a never-switched-on workflow opens that question", %{
+    conn: conn
+  } do
+    {:ok, wf} = Workflows.create(%{name: "Fresh"})
+    {:ok, wf} = Workflows.save_graph(wf, line_graph())
+    {:ok, view, _} = live(conn, path(""))
+
+    assert {:error, {:live_redirect, %{to: to}}} =
+             view |> element("#wf-status-menu-#{wf.uuid}-active") |> render_click()
+
+    assert to =~ "switch_on=1"
+  end
+
   test "switching on refuses a graph with problems and names them", %{conn: conn} do
     {:ok, wf} = Workflows.create(%{name: "Broken"})
     {:ok, wf} = Workflows.save_graph(wf, graph([{"d1", "test.double", %{}}], []))

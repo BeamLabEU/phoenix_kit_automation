@@ -11,6 +11,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   use PhoenixKitWeb, :live_view
 
   alias Phoenix.LiveView.JS
+  alias PhoenixKitAutomation.{Cron, Triggers}
 
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
@@ -20,7 +21,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   alias PhoenixLiveFlow.History
 
   @impl true
-  def mount(%{"uuid" => uuid}, _session, socket) do
+  def mount(%{"uuid" => uuid} = params, _session, socket) do
     case Workflows.get(uuid) do
       nil ->
         {:ok,
@@ -48,6 +49,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            pending_wire: nil,
            samples: nil,
            samples_for: nil,
+           when_form: nil,
            sample_pick: nil,
            palette_query: "",
            test_run: nil,
@@ -57,9 +59,23 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            fetching_sample: false,
            run_after_fetch: false
          )
-         |> assign_display()}
+         |> assign_display()
+         |> open_switch_on(params)}
     end
   end
+
+  # The workflows page's "On" for a workflow never switched on comes here
+  # (`?switch_on=1`), so the trigger's timing is chosen first.
+  defp open_switch_on(socket, %{"switch_on" => "1"}) do
+    if connected?(socket) and socket.assigns.wf.status != "active" do
+      {:noreply, socket} = handle_event("when_open", %{"activate" => "true"}, socket)
+      socket
+    else
+      socket
+    end
+  end
+
+  defp open_switch_on(socket, _), do: socket
 
   defp normalize(graph), do: Map.merge(Graph.empty(), graph || %{})
 
@@ -385,6 +401,62 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       end
     else
       {:noreply, socket}
+    end
+  end
+
+  # ── when it runs ─────────────────────────────────────────────────────
+  # Switch on asks first how the trigger should run: as things arrive, in a
+  # batch on a schedule, or (the schedule trigger) its schedule. The same
+  # dialog is the trigger panel's "Change".
+
+  def handle_event("when_open", params, socket) do
+    activate? = params["activate"] == "true"
+
+    if edit?(socket) do
+      case first_trigger(socket) do
+        nil when activate? ->
+          handle_event("activate", %{}, socket)
+
+        nil ->
+          {:noreply, socket}
+
+        {node, spec} ->
+          {:noreply, assign(socket, when_form: when_form(socket, node, spec, activate?))}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("when_close", _, socket), do: {:noreply, assign(socket, when_form: nil)}
+
+  def handle_event("when_change", %{"w" => w}, socket) do
+    case socket.assigns.when_form do
+      nil -> {:noreply, socket}
+      form -> {:noreply, assign(socket, when_form: Map.merge(form, take_when(w)))}
+    end
+  end
+
+  def handle_event("when_apply", params, socket) do
+    with %{} = form <- socket.assigns.when_form,
+         true <- edit?(socket),
+         form = Map.merge(form, take_when(params["w"] || %{})),
+         {:ok, settings} <- when_settings(form) do
+      {:noreply, socket} =
+        change(socket, fn g ->
+          Editing.update_node(g, form.node_id, fn n ->
+            Map.put(n, "settings", Map.merge(n["settings"] || %{}, settings))
+          end)
+        end)
+
+      socket = assign(socket, when_form: nil)
+      if form.activate, do: handle_event("activate", %{}, socket), else: {:noreply, socket}
+    else
+      {:error, message} ->
+        {:noreply, assign(socket, when_form: Map.put(socket.assigns.when_form, :error, message))}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -986,7 +1058,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <button type="button" class={["btn btn-sm", @panel == :workflow && "btn-active"]} phx-click="panel" phx-value-panel="workflow">
           <.icon name="hero-cog-6-tooth" class="w-4 h-4" /> Settings
         </button>
-        <button :if={@edit and @wf.status != "active"} type="button" class="btn btn-sm btn-success" phx-click="activate">
+        <button :if={@edit and @wf.status != "active"} type="button" class="btn btn-sm btn-success" phx-click="when_open" phx-value-activate="true">
           <.icon name="hero-power" class="w-4 h-4" /> Switch on
         </button>
         <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-outline" phx-click="activate" title="Make the current draft the running version">
@@ -1077,6 +1149,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </aside>
       </div>
 
+      <.modal show={@when_form != nil} on_close="when_close" id="automation-when" max_width="lg">
+        <:title>{if @when_form && @when_form.activate, do: "Switch on: when should it run?", else: "When it runs"}</:title>
+        <.when_dialog :if={@when_form} form={@when_form} zone={PhoenixKit.Utils.TimeZone.label(PhoenixKit.Utils.TimeZone.for_viewer(nil))} />
+      </.modal>
+
       <.modal show={@pending_wire != nil} on_close="close_wire" id="automation-wire" max_width="lg">
         <:title>Add a node here</:title>
         <form id="palette-search" phx-change="palette_search" phx-submit="palette_search" class="mb-3">
@@ -1102,6 +1179,111 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </.modal>
     </div>
     """
+  end
+
+  defp when_form(socket, node, spec, activate?) do
+    kind =
+      cond do
+        spec.key == "automation.schedule" -> :schedule
+        spec.poll == nil -> :manual
+        true -> :poll
+      end
+
+    {mode, cron} = Triggers.run_mode(node)
+    cron = if Cron.valid?(cron), do: cron, else: "0 3 * * *"
+
+    picked =
+      case Cron.read(cron) do
+        {:daily, t} -> %{"freq" => "daily", "time" => t}
+        {:hours, n} -> %{"freq" => "hours", "hours" => to_string(n)}
+        {:weekly, d, t} -> %{"freq" => "weekly", "day" => to_string(d), "time" => t}
+        {:custom, line} -> %{"freq" => "custom", "custom" => line}
+      end
+
+    has_start? = Enum.any?(spec.settings, &(&1.key == "start"))
+    polled_before? = get_in(socket.assigns.wf.trigger_state || %{}, [node["id"], "cursor"]) != nil
+
+    Map.merge(
+      %{
+        "mode" => to_string(mode),
+        "freq" => "daily",
+        "time" => "03:00",
+        "hours" => "6",
+        "day" => "1",
+        "custom" => cron,
+        "start" => to_string(Graph.settings(node, spec)["start"] || "new")
+      },
+      picked
+    )
+    |> Map.merge(%{
+      node_id: node["id"],
+      name: node["name"] || spec.name,
+      kind: kind,
+      activate: activate?,
+      ask_start: has_start? and not polled_before?,
+      error: nil
+    })
+  end
+
+  defp take_when(w), do: Map.take(w, ~w(mode freq time hours day custom start))
+
+  defp when_cron(form) do
+    case form["freq"] do
+      "hours" ->
+        case Integer.parse(to_string(form["hours"])) do
+          {n, ""} when n in 1..23 -> Cron.build({:hours, n})
+          _ -> nil
+        end
+
+      "weekly" ->
+        case Integer.parse(to_string(form["day"])) do
+          {d, ""} when d in 0..6 -> Cron.build({:weekly, d, form["time"]})
+          _ -> nil
+        end
+
+      "custom" ->
+        Cron.build({:custom, to_string(form["custom"])})
+
+      _ ->
+        Cron.build({:daily, form["time"]})
+    end
+  end
+
+  defp when_settings(%{kind: :manual}), do: {:ok, %{}}
+
+  defp when_settings(%{kind: kind} = form) do
+    cron = when_cron(form)
+    start = if form.ask_start, do: %{"start" => form["start"]}, else: %{}
+
+    cond do
+      kind == :poll and form["mode"] != "schedule" ->
+        {:ok, Map.merge(%{"when" => "arrives"}, start)}
+
+      not Cron.valid?(cron) ->
+        {:error, "That schedule isn't valid."}
+
+      kind == :schedule ->
+        {:ok, %{"cron" => cron}}
+
+      true ->
+        {:ok, Map.merge(%{"when" => "schedule", "when_cron" => cron}, start)}
+    end
+  end
+
+  defp when_summary(node, spec) do
+    cond do
+      spec.key == "automation.schedule" ->
+        Cron.describe(get_in(node, ["settings", "cron"]))
+
+      spec.poll == nil ->
+        "Only when someone starts it"
+
+      true ->
+        case Triggers.run_mode(node) do
+          {:schedule, cron} -> "In a batch: " <> String.downcase(Cron.describe(cron))
+          _ -> "As soon as something new arrives (checked every minute)"
+        end
+    end
   end
 
   defp panel_open?(panel, _node) when panel in [:workflow, :problems, :test], do: true
@@ -1139,6 +1321,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </div>
     </div>
     <p :if={@spec && (@spec.details || @spec.description)} class="text-sm text-base-content/70 whitespace-pre-line">{@spec.details || @spec.description}</p>
+    <div :if={@spec && @spec.kind == :trigger} class="rounded-box border border-base-300 p-3 flex items-center gap-2">
+      <.icon name="hero-clock" class="w-4 h-4 shrink-0 text-base-content/60" />
+      <div class="flex-1 min-w-0">
+        <p class="text-xs uppercase tracking-wide text-base-content/50">When it runs</p>
+        <p class="text-sm">{when_summary(@node, @spec)}</p>
+      </div>
+      <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="when_open">Change</button>
+    </div>
     <div :for={msg <- @node_problems} class="alert alert-warning py-2 text-sm">{msg}</div>
 
     <%= if @spec do %>
@@ -1366,6 +1556,81 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span :if={id} class="font-mono text-xs opacity-70">{id}:</span> {msg}
       </li>
     </ul>
+    """
+  end
+
+  attr(:form, :map, required: true)
+  attr(:zone, :string, default: nil)
+
+  defp when_dialog(assigns) do
+    ~H"""
+    <form id="when-form" phx-change="when_change" phx-submit="when_apply" class="flex flex-col gap-4">
+      <p class="text-sm text-base-content/70">
+        The trigger is <span class="font-medium text-base-content">{@form.name}</span>.
+      </p>
+
+      <%= if @form.kind == :manual do %>
+        <p class="text-sm">
+          It runs only when someone starts it: Run test here, or Run on the workflows page. To run by itself, replace it with a schedule or another trigger.
+        </p>
+      <% else %>
+        <div :if={@form.kind == :poll} class="flex flex-col gap-2">
+          <label class="flex items-start gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
+            <input type="radio" name="w[mode]" value="arrives" class="radio radio-sm radio-primary mt-0.5" checked={@form["mode"] != "schedule"} />
+            <span>
+              <span class="block text-sm font-medium">As soon as something new arrives</span>
+              <span class="block text-xs text-base-content/60">Checked every minute, and right away when the source says something came in. One run per new item.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
+            <input type="radio" name="w[mode]" value="schedule" class="radio radio-sm radio-primary mt-0.5" checked={@form["mode"] == "schedule"} />
+            <span>
+              <span class="block text-sm font-medium">In a batch, on a schedule</span>
+              <span class="block text-xs text-base-content/60">At the times below it takes everything new since the last batch, one run per item. Like a nightly job.</span>
+            </span>
+          </label>
+        </div>
+
+        <div :if={@form.kind == :schedule or @form["mode"] == "schedule"} class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select name="w[freq]" class="select select-sm select-bordered">
+              <option value="daily" selected={@form["freq"] == "daily"}>Every day at</option>
+              <option value="weekly" selected={@form["freq"] == "weekly"}>Every week on</option>
+              <option value="hours" selected={@form["freq"] == "hours"}>Every few hours</option>
+              <option value="custom" selected={@form["freq"] == "custom"}>Custom (cron)</option>
+            </select>
+            <select :if={@form["freq"] == "weekly"} name="w[day]" class="select select-sm select-bordered">
+              <option :for={{d, i} <- PhoenixKitAutomation.Cron.days()} value={i} selected={to_string(i) == @form["day"]}>{d}</option>
+            </select>
+            <input :if={@form["freq"] in ["daily", "weekly"]} type="time" name="w[time]" value={@form["time"]} class="input input-sm input-bordered w-32" />
+            <span :if={@form["freq"] == "hours"} class="flex items-center gap-2 text-sm">
+              every <input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm input-bordered w-20" /> hours
+            </span>
+            <input :if={@form["freq"] == "custom"} type="text" name="w[custom]" value={@form["custom"]} placeholder="0 3 * * *" class="input input-sm input-bordered font-mono w-40" />
+          </div>
+          <p class="text-xs text-base-content/60">
+            On the site's clock{if @zone, do: " (#{@zone})", else: ""}, set in Settings.
+          </p>
+        </div>
+
+        <div :if={@form.ask_start} class="flex flex-col gap-1">
+          <span class="text-sm font-medium">What's already there</span>
+          <select name="w[start]" class="select select-sm select-bordered">
+            <option value="new" selected={@form["start"] != "all"}>Skip it: only what arrives from now on</option>
+            <option value="all" selected={@form["start"] == "all"}>Include it: also everything already there</option>
+          </select>
+        </div>
+      <% end %>
+
+      <p :if={@form.error} class="text-sm text-error">{@form.error}</p>
+
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-sm btn-ghost" phx-click="when_close">Cancel</button>
+        <button type="submit" class={["btn btn-sm", if(@form.activate, do: "btn-success", else: "btn-primary")]}>
+          {if @form.activate, do: "Switch on", else: "Save"}
+        </button>
+      </div>
+    </form>
     """
   end
 end
