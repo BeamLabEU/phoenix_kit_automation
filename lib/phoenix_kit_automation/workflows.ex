@@ -217,4 +217,67 @@ defmodule PhoenixKitAutomation.Workflows do
   end
 
   defp changed(_), do: :ok
+
+  @doc """
+  Deletes finished runs (done, failed, cancelled) older than each workflow's
+  `keep_days` setting (30 by default), with their steps and events, in
+  batches of `batch`. What the workflows saved (records) stays; trigger keys
+  stay too, so a deleted run's item does not start again. At most
+  `max_batches` batches per call (10 by default): a large backlog is worked
+  off over several calls. Returns the count.
+  """
+  def prune_runs(opts \\ []) do
+    batch = opts[:batch] || 1_000
+    budget = opts[:max_batches] || 10
+    now = opts[:now] || NaiveDateTime.utc_now()
+
+    from(w in Workflow, select: {w.uuid, w.settings})
+    |> repo().all()
+    |> Enum.reduce_while({0, budget}, fn
+      _, {total, 0} ->
+        {:halt, {total, 0}}
+
+      {uuid, settings}, {total, left} ->
+        days =
+          case settings && settings["keep_days"] do
+            n when is_integer(n) and n > 0 -> n
+            _ -> 30
+          end
+
+        {n, used} = prune_workflow(uuid, NaiveDateTime.add(now, -days * 86_400), batch, left)
+        {:cont, {total + n, left - used}}
+    end)
+    |> elem(0)
+  end
+
+  # Returns {deleted, batches used}. The delete repeats the conditions, so
+  # a run reopened (retried) after it was picked is not deleted.
+  defp prune_workflow(_uuid, _before, _batch, 0), do: {0, 0}
+
+  defp prune_workflow(uuid, before, batch, left) do
+    old = fn q ->
+      from(r in q,
+        where:
+          r.workflow_uuid == ^uuid and r.status in ["succeeded", "failed", "cancelled"] and
+            r.finished_at < ^before
+      )
+    end
+
+    ids = Run |> old.() |> select([r], r.uuid) |> limit(^batch) |> repo().all()
+
+    case ids do
+      [] ->
+        {0, 0}
+
+      _ ->
+        {n, _} = Run |> old.() |> where([r], r.uuid in ^ids) |> repo().delete_all()
+
+        if length(ids) == batch do
+          {more, used} = prune_workflow(uuid, before, batch, left - 1)
+          {n + more, used + 1}
+        else
+          {n, 1}
+        end
+    end
+  end
 end

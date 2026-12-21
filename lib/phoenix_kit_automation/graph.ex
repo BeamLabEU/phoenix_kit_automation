@@ -29,10 +29,18 @@ defmodule PhoenixKitAutomation.Graph do
   @doc "An empty graph."
   def empty, do: %{"nodes" => [], "edges" => []}
 
-  def nodes(%{"nodes" => nodes}) when is_list(nodes), do: nodes
+  # A node is a map with a map of settings, however it was stored.
+  def nodes(%{"nodes" => nodes}) when is_list(nodes),
+    do: for(%{} = n <- nodes, do: normalize_node(n))
+
   def nodes(_), do: []
   def edges(%{"edges" => edges}) when is_list(edges), do: edges
   def edges(_), do: []
+
+  defp normalize_node(%{"settings" => %{}} = n), do: n
+  defp normalize_node(%{"settings" => nil} = n), do: n
+  defp normalize_node(%{"settings" => _} = n), do: Map.put(n, "settings", %{})
+  defp normalize_node(n), do: n
 
   def node(graph, id), do: Enum.find(nodes(graph), &(&1["id"] == id))
 
@@ -158,7 +166,34 @@ defmodule PhoenixKitAutomation.Graph do
           incoming(graph, t["id"]) != [],
           do: {t["id"], "A trigger cannot have an incoming connection"}
 
-    none ++ fed
+    none ++ fed ++ shared_joins(graph, triggers)
+  end
+
+  # A run starts from one trigger; a node waiting for every input that two
+  # triggers both reach would wait for the trigger that did not fire.
+  defp shared_joins(_graph, triggers) when length(triggers) < 2, do: []
+
+  defp shared_joins(graph, triggers) do
+    reach =
+      Map.new(triggers, fn t -> {t["id"], reachable(graph, [t["id"]], MapSet.new())} end)
+
+    for n <- nodes(graph),
+        ins = incoming(graph, n["id"]),
+        length(ins) > 1,
+        Enum.count(reach, fn {_t, set} -> Enum.any?(ins, &MapSet.member?(set, &1["from"])) end) >
+          1,
+        do:
+          {n["id"],
+           "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"}
+  end
+
+  defp reachable(_graph, [], seen), do: seen
+
+  defp reachable(graph, [id | rest], seen) do
+    if MapSet.member?(seen, id),
+      do: reachable(graph, rest, seen),
+      else:
+        reachable(graph, Enum.map(outgoing(graph, id), & &1["to"]) ++ rest, MapSet.put(seen, id))
   end
 
   defp cycle_problems(graph) do
@@ -263,8 +298,12 @@ defmodule PhoenixKitAutomation.Graph do
   @doc "The node's settings: stored values over the spec's defaults."
   def settings(node, %Node{settings: fields}) do
     defaults = for f <- fields, f.default != nil, into: %{}, do: {f.key, f.default}
-    Map.merge(defaults, node["settings"] || %{})
+    Map.merge(defaults, node_settings(node))
   end
+
+  @doc "A node's stored settings as a map (anything else reads as none)."
+  def node_settings(%{"settings" => %{} = s}), do: s
+  def node_settings(_), do: %{}
 
   @doc "Settings with every placeholder filled from the item."
   def resolve(settings, scope), do: Template.render(settings, scope)

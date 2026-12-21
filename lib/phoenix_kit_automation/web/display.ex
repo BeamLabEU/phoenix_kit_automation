@@ -124,7 +124,8 @@ defmodule PhoenixKitAutomation.Web.Display do
   # (json, data, output) left out.
   def readable(text, names \\ %{}) do
     text =
-      Regex.replace(~r/\{\{\s*([^{}]*?)\s*\}\}/, text, fn _, expr ->
+      Regex.replace(~r/\{\{([^{}]*)\}\}/, text, fn _, expr ->
+        expr = String.trim(expr)
         # `a | or: b` reads "‹A› or ‹B›"; other filters are left out.
         [path | filters] = String.split(expr, "|")
 

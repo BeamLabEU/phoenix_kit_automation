@@ -362,8 +362,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       settings =
         %{
           "max_concurrency" => int(params["max_concurrency"], 4),
-          "budget" => blank_nil(params["budget"]),
-          "deadline_minutes" => int(params["deadline_minutes"], nil)
+          "budget" => budget(params["budget"]),
+          "deadline_minutes" => int(params["deadline_minutes"], nil),
+          "retry_failed_items" => params["retry_failed_items"] == "true",
+          "keep_days" => int(params["keep_days"], nil)
         }
 
       with {:ok, wf} <-
@@ -413,7 +415,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     activate? = params["activate"] == "true"
 
     if edit?(socket) do
-      case first_trigger(socket) do
+      case trigger_for_dialog(socket, params["node"]) do
         nil when activate? ->
           handle_event("activate", %{}, socket)
 
@@ -432,15 +434,24 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   def handle_event("when_change", %{"w" => w}, socket) do
     case socket.assigns.when_form do
-      nil -> {:noreply, socket}
-      form -> {:noreply, assign(socket, when_form: Map.merge(form, take_when(w)))}
+      nil ->
+        {:noreply, socket}
+
+      form ->
+        {:noreply,
+         assign(socket, when_form: form |> Map.merge(take_when(w)) |> Map.put(:error, nil))}
     end
   end
 
   def handle_event("when_apply", params, socket) do
-    with %{} = form <- socket.assigns.when_form,
+    form =
+      case socket.assigns.when_form do
+        %{} = form -> Map.merge(form, take_when(params["w"] || %{}))
+        other -> other
+      end
+
+    with %{} <- form,
          true <- edit?(socket),
-         form = Map.merge(form, take_when(params["w"] || %{})),
          {:ok, settings} <- when_settings(form) do
       {:noreply, socket} =
         change(socket, fn g ->
@@ -453,7 +464,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       if form.activate, do: handle_event("activate", %{}, socket), else: {:noreply, socket}
     else
       {:error, message} ->
-        {:noreply, assign(socket, when_form: Map.put(socket.assigns.when_form, :error, message))}
+        {:noreply, assign(socket, when_form: Map.put(form, :error, message))}
 
       _ ->
         {:noreply, socket}
@@ -557,6 +568,33 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     {:noreply, socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()}
   end
+
+  # A budget is a positive dollar amount ("5", "0.50", "$5"); anything
+  # else is no budget, never a string a run would read as none.
+  defp budget(v) when is_binary(v) do
+    case v
+         |> String.trim()
+         |> String.trim_leading("$")
+         |> String.replace(",", ".")
+         |> Decimal.parse() do
+      {d, ""} -> if Decimal.gt?(d, 0), do: Decimal.to_string(d), else: nil
+      _ -> nil
+    end
+  end
+
+  defp budget(_), do: nil
+
+  # The trigger the "When it runs" dialog edits: the one asked for, else the first.
+  defp trigger_for_dialog(socket, id) when is_binary(id) do
+    reg = socket.assigns.registry
+
+    case Enum.find(Graph.triggers(socket.assigns.graph, reg), &(&1["id"] == id)) do
+      nil -> first_trigger(socket)
+      node -> {node, reg[node["type"]]}
+    end
+  end
+
+  defp trigger_for_dialog(socket, _), do: first_trigger(socket)
 
   defp first_trigger(%Phoenix.LiveView.Socket{assigns: a}), do: first_trigger(a)
 
@@ -696,7 +734,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
             {:ok, Map.put(item, "scheduled_at", DateTime.utc_now() |> DateTime.to_iso8601())}
 
           {node, _} ->
-            {:ok, get_in(node, ["settings", "sample"]) || %{}}
+            case get_in(node, ["settings", "sample"]) do
+              %{} = sample -> {:ok, sample}
+              nil -> {:ok, %{}}
+              _ -> {:error, :bad_json}
+            end
 
           nil ->
             {:ok, %{}}
@@ -710,9 +752,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         socket
 
       run ->
-        run = Workflows.get_run(run.uuid)
-        steps = run |> Workflows.steps() |> Enum.group_by(& &1.node_id)
-        socket |> assign(test_run: run, test_steps: steps) |> assign_overlay()
+        case Workflows.get_run(run.uuid) do
+          nil ->
+            socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()
+
+          run ->
+            steps = run |> Workflows.steps() |> Enum.group_by(& &1.node_id)
+            socket |> assign(test_run: run, test_steps: steps) |> assign_overlay()
+        end
     end
   end
 
@@ -748,11 +795,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     do: {:noreply, socket |> assign(reload_timer: nil) |> load_test_steps()}
 
   # A fetch for a trigger the graph no longer starts with is dropped.
-  def handle_info({:sample, for_key, _}, %{assigns: %{samples_for: current}} = socket)
-      when for_key != current,
-      do: {:noreply, socket}
+  # A fetch for a trigger the graph no longer starts with (changed, undone,
+  # changed in another tab) is dropped.
+  def handle_info({:sample, for_key, _} = msg, socket) do
+    if for_key == socket.assigns[:samples_for] and
+         for_key == trigger_key(first_trigger(socket)),
+       do: sample_arrived(msg, socket),
+       else: {:noreply, assign(socket, fetching_sample: false, run_after_fetch: false)}
+  end
 
-  def handle_info({:sample, _, {:ok, [_ | _] = items, _}}, socket) do
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  defp sample_arrived({:sample, _, {:ok, [_ | _] = items, _}}, socket) do
     samples =
       Enum.map(items, fn item ->
         %{
@@ -776,7 +830,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if run?, do: start_test_run(socket), else: {:noreply, socket}
   end
 
-  def handle_info({:sample, _, {:ok, [], _}}, socket),
+  defp sample_arrived({:sample, _, {:ok, [], _}}, socket),
     do:
       {:noreply,
        assign(socket,
@@ -786,7 +840,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          sample_pick: nil
        )}
 
-  def handle_info({:sample, _, other}, socket),
+  defp sample_arrived({:sample, _, other}, socket),
     do:
       {:noreply,
        assign(socket,
@@ -796,8 +850,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          sample_pick: nil,
          test_error: "The trigger failed: #{inspect(other, limit: 4)}"
        )}
-
-  def handle_info(_, socket), do: {:noreply, socket}
 
   defp schedule(socket) do
     if socket.assigns[:reload_timer],
@@ -898,9 +950,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  defp blank_nil(nil), do: nil
-  defp blank_nil(s), do: if(String.trim(s) == "", do: nil, else: String.trim(s))
-
   defp filter_palette(palette, q) do
     q = String.downcase(String.trim(q || ""))
 
@@ -934,7 +983,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     |> ancestors(id, MapSet.new())
     |> Enum.map(&Graph.node(graph, &1))
     |> Enum.reject(&is_nil/1)
-    |> Enum.map(&(get_in(&1, ["settings", "output_key"]) || &1["id"]))
+    |> Enum.map(&out_key(&1, Graph.node_settings(&1)))
   end
 
   defp ancestors(edges, id, seen) do
@@ -956,9 +1005,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp put_output_key(n, value) when is_binary(value) do
     settings = n["settings"] || %{}
 
+    # The node's own id is the default name: kept as no setting, so a
+    # copy of the node gets its own id as its name.
+    id = n["id"]
+
     settings =
       case String.trim(value) do
-        "" -> Map.delete(settings, "output_key")
+        v when v in ["", id] -> Map.delete(settings, "output_key")
         v -> Map.put(settings, "output_key", v)
       end
 
@@ -1354,7 +1407,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <p class="text-xs uppercase tracking-wide text-base-content/50">When it runs</p>
         <p class="text-sm">{when_summary(@node, @spec)}</p>
       </div>
-      <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="when_open">Change</button>
+      <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="when_open" phx-value-node={@node["id"]}>Change</button>
     </div>
     <div :for={msg <- @node_problems} class="alert alert-warning py-2 text-sm">{msg}</div>
 
@@ -1366,7 +1419,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <input type="text" name="name" value={@node["name"]} class="input input-sm input-bordered w-full" disabled={!@edit} phx-debounce="400" />
         </div>
         <.field_input
-          :for={f <- @spec.settings}
+          :for={f <- panel_fields(@spec)}
           field={f}
           settings={@settings}
           value={Map.get(@settings, f.key)}
@@ -1432,6 +1485,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     </div>
     """
   end
+
+  # The result's name is the Output section's; a node that still declares
+  # it as a setting does not show it twice.
+  defp panel_fields(%{output: :put, settings: fields}),
+    do: Enum.reject(fields, &(&1.key == "output_key"))
+
+  defp panel_fields(%{settings: fields}), do: fields
 
   defp out_key(node, settings) do
     case settings["output_key"] do
@@ -1587,6 +1647,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label class="flex flex-col gap-1">
         <span class="text-sm">Deadline per run (minutes)</span>
         <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+      </label>
+      <label class="flex items-start gap-2 cursor-pointer">
+        <input type="hidden" name="retry_failed_items" value="false" />
+        <input type="checkbox" name="retry_failed_items" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["retry_failed_items"] == true} disabled={!@edit} />
+        <span>
+          <span class="block text-sm">Try failed items again</span>
+          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not).</span>
+        </span>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Keep finished runs for (days)</span>
+        <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm input-bordered" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, nightly. What the workflow saved stays.</span>
       </label>
     </form>
     <div class="divider my-1 text-xs">Versions</div>

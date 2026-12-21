@@ -76,35 +76,113 @@ defmodule PhoenixKitAutomation.Triggers do
         0
 
       {:schedule, cron} ->
-        state = get_in(wf.trigger_state, [node["id"]]) || %{}
-        slot = Cron.slot()
-        starts? = state["slot"] != slot and Cron.due?(cron)
+        case claim_slot(wf.uuid, node["id"], cron) do
+          {:drain, gen} ->
+            drain(wf, node, spec, gen)
 
-        cond do
-          starts? ->
-            put_state(wf.uuid, node["id"], %{"slot" => slot, "draining" => true})
-            drain(wf, node, spec)
+          :baseline ->
+            # "Only what arrives from now on": the trigger's starting point
+            # is taken when it is switched on, not at its first batch, so
+            # what arrives before the first scheduled minute is in it.
+            poll_node(wf, node, spec)
 
-          state["draining"] == true ->
-            drain(wf, node, spec)
-
-          true ->
+          :idle ->
             0
         end
     end
   end
 
-  defp drain(wf, node, spec) do
+  # Under the workflow's row lock: decides whether this tick drains, and
+  # claims a new batch when a minute of the schedule passed since the last
+  # look (a late tick still catches a missed minute). Each batch has a
+  # generation; only its own drain may close it.
+  defp claim_slot(uuid, node_id, cron) do
+    {:ok, answer} =
+      Engine.repo().transaction(fn ->
+        wf = Engine.repo().one(from(w in Workflow, where: w.uuid == ^uuid, lock: "FOR UPDATE"))
+        state = get_in(wf.trigger_state || %{}, [node_id]) || %{}
+        now = Cron.slot()
+        due = Cron.due_slots(cron, state["checked"] || state["slot"])
+
+        node = graph_node(wf, node_id)
+        start = node && get_in(node, ["settings", "start"])
+
+        {changes, answer} =
+          cond do
+            due != [] ->
+              gen = (state["gen"] || 0) + 1
+
+              {%{"slot" => now, "checked" => now, "draining" => true, "gen" => gen, "fails" => 0},
+               {:drain, gen}}
+
+            state["draining"] == true ->
+              {%{"checked" => now}, {:drain, state["gen"] || 0}}
+
+            not Map.has_key?(state, "cursor") and start == "new" ->
+              {%{"checked" => now}, :baseline}
+
+            true ->
+              {%{"checked" => now}, :idle}
+          end
+
+        node_state = Map.merge(state, changes)
+        new = Map.put(wf.trigger_state || %{}, node_id, node_state)
+        wf |> Ecto.Changeset.change(trigger_state: new) |> Engine.repo().update!()
+        answer
+      end)
+
+    answer
+  end
+
+  defp graph_node(%Workflow{active_version_uuid: v}, node_id) when is_binary(v) do
+    case Engine.repo().get(Version, v) do
+      %Version{graph: graph} -> Enum.find(Graph.nodes(graph), &(&1["id"] == node_id))
+      _ -> nil
+    end
+  end
+
+  defp graph_node(_, _), do: nil
+
+  @max_failed_polls 10
+
+  defp drain(wf, node, spec, gen) do
     wf = Engine.repo().get(Workflow, wf.uuid)
 
     case poll_node(wf, node, spec, true) do
-      {0, :empty} ->
-        put_state(wf.uuid, node["id"], %{"draining" => false})
+      {0, why} when why in [:empty, :stuck] ->
+        close_batch(wf.uuid, node["id"], gen, %{})
+        0
+
+      {0, :failed} ->
+        fails = (get_in(wf.trigger_state, [node["id"], "fails"]) || 0) + 1
+
+        if fails >= @max_failed_polls,
+          do: close_batch(wf.uuid, node["id"], gen, %{"fails" => fails}),
+          else: put_state(wf.uuid, node["id"], %{"fails" => fails})
+
         0
 
       {n, _} ->
         n
     end
+  end
+
+  defp close_batch(uuid, node_id, gen, extra) do
+    Engine.repo().transaction(fn ->
+      wf = Engine.repo().one(from(w in Workflow, where: w.uuid == ^uuid, lock: "FOR UPDATE"))
+      state = get_in(wf.trigger_state || %{}, [node_id]) || %{}
+
+      if (state["gen"] || 0) == gen do
+        new =
+          Map.put(
+            wf.trigger_state || %{},
+            node_id,
+            Map.merge(state, Map.put(extra, "draining", false))
+          )
+
+        wf |> Ecto.Changeset.change(trigger_state: new) |> Engine.repo().update!()
+      end
+    end)
   end
 
   defp poll_node(wf, node, spec, detail? \\ false)
@@ -117,8 +195,16 @@ defmodule PhoenixKitAutomation.Triggers do
     case Node.poll(spec, settings, cursor, ctx) do
       {:ok, items, new_cursor} ->
         started = Enum.count(items, &start(wf, node, &1))
-        if new_cursor != cursor, do: put_state(wf.uuid, node["id"], %{"cursor" => new_cursor})
-        result(detail?, started, if(items == [], do: :empty, else: :more))
+        put_cursor(wf, node["id"], cursor, new_cursor)
+
+        why =
+          cond do
+            items == [] -> :empty
+            started == 0 and new_cursor == cursor -> :stuck
+            true -> :more
+          end
+
+        result(detail?, started, why)
 
       {:error, reason} ->
         Logger.warning(
@@ -136,30 +222,69 @@ defmodule PhoenixKitAutomation.Triggers do
   defp result(true, n, why), do: {n, why}
   defp result(false, n, _), do: n
 
-  defp start(wf, node, item) do
-    key = to_string(item[:key] || item["key"]) |> String.slice(0, 300)
+  defp start(wf, node, item) when is_map(item) do
+    case item[:key] || item["key"] do
+      key when key in [nil, ""] ->
+        Logger.warning(
+          "[Automation] trigger #{node["id"]} of #{wf.uuid} offered an item without a key; skipped"
+        )
+
+        false
+
+      key ->
+        start_keyed(wf, node, item, key |> to_string() |> String.slice(0, 300))
+    end
+  end
+
+  defp start(_wf, _node, _item), do: false
+
+  # The inbox key and the run are one transaction: a crash between them
+  # leaves neither, so the item is offered again.
+  defp start_keyed(wf, node, item, key) do
     data = item[:data] || item["data"] || %{}
 
-    {count, _} =
-      Engine.repo().insert_all(
-        "phoenix_kit_automation_trigger_inbox",
-        [%{workflow_uuid: Ecto.UUID.dump!(wf.uuid), source_key: key}],
-        on_conflict: :nothing,
-        prefix: prefix()
-      )
+    Engine.repo().transaction(fn ->
+      {count, _} =
+        Engine.repo().insert_all(
+          "phoenix_kit_automation_trigger_inbox",
+          [%{workflow_uuid: Ecto.UUID.dump!(wf.uuid), source_key: key}],
+          on_conflict: :nothing,
+          prefix: prefix()
+        )
 
-    if count == 1 do
-      case Engine.start_run(wf, data,
-             trigger: node["id"],
-             title: item[:title] || item["title"],
-             dedupe_key: key
-           ) do
-        {:ok, _run} -> true
-        _ -> false
+      with 1 <- count,
+           {:ok, _run} <-
+             Engine.start_run(wf, data,
+               trigger: node["id"],
+               title: item[:title] || item["title"],
+               dedupe_key: key
+             ) do
+        true
+      else
+        0 -> false
+        _ -> Engine.repo().rollback(:not_started)
       end
-    else
-      false
+    end)
+    |> case do
+      {:ok, started?} -> started?
+      _ -> false
     end
+  end
+
+  # The cursor moves only forward from what this poll read: a slower poll
+  # that read an older cursor does not overwrite a newer one.
+  defp put_cursor(_wf, _node_id, same, same), do: :ok
+
+  defp put_cursor(wf, node_id, read, new) do
+    Engine.repo().transaction(fn ->
+      wf = Engine.repo().one(from(w in Workflow, where: w.uuid == ^wf.uuid, lock: "FOR UPDATE"))
+      state = get_in(wf.trigger_state || %{}, [node_id]) || %{}
+
+      if Map.get(state, "cursor") == read do
+        new_state = Map.put(wf.trigger_state || %{}, node_id, Map.put(state, "cursor", new))
+        wf |> Ecto.Changeset.change(trigger_state: new_state) |> Engine.repo().update!()
+      end
+    end)
   end
 
   # Merged into the node's state (cursor, slot, draining), under a row lock.

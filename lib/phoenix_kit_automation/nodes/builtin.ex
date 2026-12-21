@@ -343,22 +343,29 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   @doc false
   def poll_schedule(settings, cursor, _ctx) do
-    with {:ok, expr} <- Oban.Cron.Expression.parse(settings["cron"] || "") do
-      now = DateTime.utc_now() |> DateTime.truncate(:second) |> Map.put(:second, 0)
-      slot = DateTime.to_iso8601(now)
-      # The expression is read on the site's clock: "0 9 * * *" is 9:00 there.
-      local = PhoenixKit.Utils.TimeZone.shift(now, PhoenixKit.Utils.TimeZone.for_viewer(nil))
+    alias PhoenixKitAutomation.Cron
 
-      if Oban.Cron.Expression.now?(expr, local) and cursor != slot do
-        item = Map.merge(as_map(settings["item"]), %{"scheduled_at" => slot})
-        {:ok, [%{key: "schedule:" <> slot, title: "Scheduled #{slot}", data: item}], slot}
-      else
-        {:ok, [], cursor}
-      end
+    if Cron.valid?(settings["cron"]) do
+      # The expression is read on the site's clock: "0 9 * * *" is 9:00
+      # there. The cursor is the last minute looked at, so a late tick still
+      # starts a minute it missed (up to a quarter of an hour back).
+      now = Cron.slot()
+
+      items =
+        for slot <- Cron.due_slots(settings["cron"], cursor_slot(cursor)) do
+          item = Map.merge(as_map(settings["item"]), %{"scheduled_at" => slot})
+          %{key: "schedule:" <> slot, title: "Scheduled #{slot}", data: item}
+        end
+
+      {:ok, items, now}
     else
-      _ -> {:error, :bad_cron}
+      {:error, :bad_cron}
     end
   end
+
+  # Cursors written before slots were wall minutes were UTC ISO times.
+  defp cursor_slot(c) when is_binary(c) and byte_size(c) == 16, do: c
+  defp cursor_slot(_), do: nil
 
   # ── logic ──
 
@@ -447,7 +454,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       Application.get_env(:phoenix_kit_automation, :req_options, [])
       |> Keyword.merge(
         [
-          method: s["method"] |> to_string() |> String.downcase() |> String.to_existing_atom(),
+          method: http_method(s["method"]),
           headers: headers,
           receive_timeout: 50_000,
           retry: false,
@@ -466,13 +473,29 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       {:error, {:fatal, _}} = refused ->
         refused
 
-      {:error, e} ->
+      {:error, e} when is_exception(e) ->
         {:error, {:http_error, Exception.message(e) |> String.slice(0, 200)}}
+
+      {:error, other} ->
+        {:error, {:http_error, inspect(other, limit: 5) |> String.slice(0, 200)}}
     end
   end
 
+  @methods %{
+    "get" => :get,
+    "post" => :post,
+    "put" => :put,
+    "patch" => :patch,
+    "delete" => :delete,
+    "head" => :head
+  }
+
+  defp http_method(m), do: Map.get(@methods, m |> to_string() |> String.downcase(), :get)
+
   @redirects [301, 302, 303, 307, 308]
-  @credential_headers ~w(authorization proxy-authorization cookie)
+  # Headers that may follow a redirect to another origin; any other (an
+  # API key under any name) stays with the origin it was written for.
+  @portable_headers ~w(accept accept-language user-agent content-type)
   @body_headers ~w(content-type content-length content-encoding)
 
   defp http_request(url, opts, hops_left) do
@@ -482,7 +505,11 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
           case Req.Response.get_header(resp, "location") do
             [location | _] when hops_left > 0 ->
               next = URI.merge(url, String.trim(location)) |> to_string()
-              http_request(next, redirect_opts(opts, status, url, next), hops_left - 1)
+
+              case redirect_opts(opts, status, url, next) do
+                {:error, _} = refused -> refused
+                next_opts -> http_request(next, next_opts, hops_left - 1)
+              end
 
             [_ | _] ->
               {:error, {:fatal, :too_many_redirects}}
@@ -514,7 +541,26 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
           |> drop_headers(@body_headers),
         else: opts
 
-    if origin(from) == origin(to), do: opts, else: drop_headers(opts, @credential_headers)
+    cond do
+      origin(from) == origin(to) ->
+        opts
+
+      # Nothing is sent from https down to plain http.
+      URI.parse(from).scheme == "https" and URI.parse(to).scheme != "https" ->
+        {:error, {:fatal, :redirect_downgrade}}
+
+      true ->
+        opts
+        |> Keyword.delete(:auth)
+        |> Keyword.drop([:json, :body])
+        |> keep_headers(@portable_headers)
+    end
+  end
+
+  defp keep_headers(opts, names) do
+    Keyword.update(opts, :headers, [], fn headers ->
+      Enum.filter(headers, fn {k, _} -> String.downcase(to_string(k)) in names end)
+    end)
   end
 
   defp drop_headers(opts, names) do
@@ -542,10 +588,26 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   defp body_opt(other), do: [body: Template.to_text(other)]
 
+  # An answer is kept up to a megabyte: text cut at a character boundary,
+  # a decoded JSON answer larger than that kept as the start of its text.
   defp limit_body(body) when is_binary(body) and byte_size(body) > 1_000_000,
-    do: binary_part(body, 0, 1_000_000)
+    do: utf8_prefix(binary_part(body, 0, 1_000_000))
+
+  defp limit_body(body) when is_map(body) or is_list(body) do
+    case Jason.encode(body) do
+      {:ok, text} when byte_size(text) > 1_000_000 -> utf8_prefix(binary_part(text, 0, 1_000_000))
+      _ -> body
+    end
+  end
 
   defp limit_body(body), do: body
+
+  defp utf8_prefix(bin) do
+    case String.chunk(bin, :valid) do
+      [valid | _] -> valid
+      [] -> ""
+    end
+  end
 
   def run_save_record(input, s, ctx) do
     data =

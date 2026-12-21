@@ -19,7 +19,7 @@ defmodule PhoenixKitAutomation.Migrations do
 
   alias PhoenixKit.Migrations.Postgres.Helpers
 
-  @current_version 1
+  @current_version 2
   @default_prefix "public"
   @version_table "phoenix_kit_automation_workflows"
 
@@ -76,6 +76,27 @@ defmodule PhoenixKitAutomation.Migrations do
     for t <- ~w(records trigger_inbox events arrivals steps runs versions workflows) do
       execute("DROP TABLE IF EXISTS #{q("phoenix_kit_automation_#{t}", prefix)} CASCADE")
     end
+  end
+
+  # V2: a step's duration in bigint (a wait of weeks passed int4), a
+  # run's key wide enough for a failed item's marked key, and the index
+  # the pruning of old runs reads.
+  defp step(2, :up, prefix) do
+    steps = q("phoenix_kit_automation_steps", prefix)
+    runs = q("phoenix_kit_automation_runs", prefix)
+
+    Enum.each(
+      [
+        "ALTER TABLE #{steps} ALTER COLUMN duration_ms TYPE bigint",
+        "ALTER TABLE #{runs} ALTER COLUMN dedupe_key TYPE varchar(400)",
+        "CREATE INDEX IF NOT EXISTS phoenix_kit_automation_runs_finished_index ON #{runs} (workflow_uuid, finished_at) WHERE status IN ('succeeded', 'failed', 'cancelled')"
+      ],
+      &execute/1
+    )
+  end
+
+  defp step(2, :down, prefix) do
+    execute("DROP INDEX IF EXISTS #{q("phoenix_kit_automation_runs_finished_index", prefix)}")
   end
 
   defp v1(prefix) do

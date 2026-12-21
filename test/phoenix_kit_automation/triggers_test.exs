@@ -53,6 +53,58 @@ defmodule PhoenixKitAutomation.TriggersTest do
     assert runs(wf) == 0
   end
 
+  test "a failed item starts again only with Try failed items again", %{} do
+    Application.put_env(:phoenix_kit_automation, :test_feed, [1])
+
+    plain =
+      workflow(
+        graph([{"feed", "test.feed", %{}}, {"b", "test.boom", %{}}], [{"feed", "out", "b"}])
+      )
+
+    assert Triggers.poll(plain.uuid, :tick) == 1
+    drain()
+    PhoenixKitAutomation.Workflows.update_settings(plain, %{})
+    # the cursor moved on: offered again only by resetting it
+    put_cursor(plain, nil)
+    assert Triggers.poll(plain.uuid, :tick) == 0
+
+    retry =
+      workflow(
+        graph([{"feed", "test.feed", %{}}, {"b", "test.boom", %{}}], [{"feed", "out", "b"}]),
+        %{"retry_failed_items" => true}
+      )
+
+    assert Triggers.poll(retry.uuid, :tick) == 1
+    drain()
+    put_cursor(retry, nil)
+    assert Triggers.poll(retry.uuid, :tick) == 1
+  end
+
+  test "finished runs older than keep_days are pruned; newer and live ones stay" do
+    wf = feed_workflow(%{})
+    assert Triggers.poll(wf.uuid, :tick) == 2
+    drain()
+    assert runs(wf) == 2
+
+    assert PhoenixKitAutomation.Workflows.prune_runs(now: NaiveDateTime.utc_now()) == 0
+
+    later = NaiveDateTime.add(NaiveDateTime.utc_now(), 31 * 86_400)
+    assert PhoenixKitAutomation.Workflows.prune_runs(now: later) == 2
+    assert runs(wf) == 0
+    # the keys stay: the same items do not start again
+    put_cursor(wf, nil)
+    assert Triggers.poll(wf.uuid, :tick) == 0
+  end
+
+  defp put_cursor(wf, cursor) do
+    wf = PhoenixKitAutomation.Workflows.get(wf.uuid)
+    state = put_in(wf.trigger_state || %{}, ["feed"], %{"cursor" => cursor})
+
+    wf
+    |> Ecto.Changeset.change(trigger_state: state)
+    |> PhoenixKitAutomation.Engine.repo().update!()
+  end
+
   test "cron lines in words and back" do
     assert Cron.describe("0 3 * * *") == "Every day at 03:00"
     assert Cron.describe("30 9 * * 1") == "Every Monday at 09:30"

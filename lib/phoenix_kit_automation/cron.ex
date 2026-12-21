@@ -7,26 +7,91 @@ defmodule PhoenixKitAutomation.Cron do
 
   @days ~w(Sunday Monday Tuesday Wednesday Thursday Friday Saturday)
 
+  @catch_up 15
+
   @doc "Whether `cron` names the current minute on the site's clock."
   @spec due?(String.t() | nil, DateTime.t()) :: boolean()
   def due?(cron, now \\ DateTime.utc_now()) do
     case parse(cron) do
-      {:ok, expr} -> Oban.Cron.Expression.now?(expr, local(now))
+      {:ok, expr} -> matches?(expr, wall(now))
       _ -> false
     end
   end
 
-  @doc "The minute's slot, as kept to start a batch once per minute."
-  def slot(now \\ DateTime.utc_now()),
-    do: now |> DateTime.truncate(:second) |> Map.put(:second, 0) |> DateTime.to_iso8601()
+  @doc """
+  The minutes `cron` named on the site's clock after the slot `since` and up
+  to `now` (both included in the sense "after since, up to now"), as slots,
+  oldest first; at most #{@catch_up} minutes back, so a tick that came late
+  still starts a minute it missed. `since` nil means only the current minute.
+  """
+  def due_slots(cron, since, now \\ DateTime.utc_now()) do
+    with {:ok, expr} <- parse(cron) do
+      current = now |> wall() |> minute()
+
+      first =
+        case since && NaiveDateTime.from_iso8601(since <> ":00") do
+          {:ok, s} -> NaiveDateTime.add(s, 60)
+          _ -> current
+        end
+
+      first = Enum.max([first, NaiveDateTime.add(current, -(@catch_up - 1) * 60)], NaiveDateTime)
+
+      if NaiveDateTime.compare(first, current) == :gt,
+        do: [],
+        else:
+          Stream.iterate(first, &NaiveDateTime.add(&1, 60))
+          |> Enum.take_while(&(NaiveDateTime.compare(&1, current) != :gt))
+          |> Enum.filter(&matches?(expr, DateTime.from_naive!(&1, "Etc/UTC")))
+          |> Enum.map(&naive_slot/1)
+    else
+      _ -> []
+    end
+  end
+
+  @doc """
+  The minute's slot on the site's clock (`"2026-12-21T03:00"`), as kept to
+  start a batch once per minute: a wall minute that happens twice when the
+  clocks go back is still one slot.
+  """
+  def slot(now \\ DateTime.utc_now()), do: now |> wall() |> minute() |> naive_slot()
 
   def valid?(cron), do: match?({:ok, _}, parse(cron))
 
-  defp parse(cron) when is_binary(cron) and cron != "", do: Oban.Cron.Expression.parse(cron)
+  # `@reboot` would match every minute here: refused.
+  defp parse(cron) when is_binary(cron) and cron != "" do
+    case Oban.Cron.Expression.parse(cron) do
+      {:ok, %{reboot?: true}} -> :error
+      other -> other
+    end
+  end
+
   defp parse(_), do: :error
 
-  defp local(now),
-    do: PhoenixKit.Utils.TimeZone.shift(now, PhoenixKit.Utils.TimeZone.for_viewer(nil))
+  # Matching on the wall clock's fields, never through a named zone: the
+  # host's time zone database may be UTC-only (Oban's own matcher builds a
+  # DateTime in the zone and would raise there).
+  defp matches?(expr, %DateTime{} = wall) do
+    dow = wall |> DateTime.to_date() |> Date.day_of_week(:sunday) |> Kernel.-(1)
+
+    MapSet.member?(expr.months, wall.month) and MapSet.member?(expr.weekdays, dow) and
+      MapSet.member?(expr.days, wall.day) and MapSet.member?(expr.hours, wall.hour) and
+      MapSet.member?(expr.minutes, wall.minute)
+  end
+
+  # The site's wall clock as a UTC-labelled DateTime (fields only matter).
+  defp wall(now) do
+    local = PhoenixKit.Utils.TimeZone.shift(now, PhoenixKit.Utils.TimeZone.for_viewer(nil))
+
+    local
+    |> DateTime.to_naive()
+    |> DateTime.from_naive!("Etc/UTC")
+  end
+
+  defp minute(%DateTime{} = dt),
+    do: dt |> DateTime.to_naive() |> NaiveDateTime.truncate(:second) |> Map.put(:second, 0)
+
+  defp naive_slot(%NaiveDateTime{} = n),
+    do: n |> NaiveDateTime.to_iso8601() |> String.slice(0, 16)
 
   @doc """
   The picker's choice for a cron line: `{:daily, "03:00"}`, `{:hours, 6}`,
@@ -60,10 +125,13 @@ defmodule PhoenixKitAutomation.Cron do
   def read(_), do: {:daily, "03:00"}
 
   @doc "The cron line for a picker choice."
-  def build({:daily, t}), do: with({h, m} <- hm(t), do: "#{m} #{h} * * *")
+  def build({:daily, t}), do: with({h, m} <- hm(t), do: "#{m} #{h} * * *", else: (_ -> nil))
   def build({:hours, 1}), do: "0 * * * *"
   def build({:hours, n}), do: "0 */#{n} * * *"
-  def build({:weekly, d, t}), do: with({h, m} <- hm(t), do: "#{m} #{h} * * #{d}")
+
+  def build({:weekly, d, t}),
+    do: with({h, m} <- hm(t), do: "#{m} #{h} * * #{d}", else: (_ -> nil))
+
   def build({:custom, line}), do: String.trim(line)
 
   @doc "A cron line in words."
@@ -86,19 +154,20 @@ defmodule PhoenixKitAutomation.Cron do
   end
 
   defp hm(t) when is_binary(t) do
-    case String.split(t, ":") do
-      [h, m] ->
+    # "HH:MM", or "HH:MM:SS" as some browsers send a time field.
+    case String.split(String.trim(t), ":") do
+      [h, m | rest] when length(rest) <= 1 ->
         with {h, ""} when h in 0..23 <- Integer.parse(h),
              {m, ""} when m in 0..59 <- Integer.parse(m),
              do: {h, m},
-             else: (_ -> {3, 0})
+             else: (_ -> :error)
 
       _ ->
-        {3, 0}
+        :error
     end
   end
 
-  defp hm(_), do: {3, 0}
+  defp hm(_), do: :error
 
   defp pad(n), do: n |> Integer.to_string() |> String.pad_leading(2, "0")
 end

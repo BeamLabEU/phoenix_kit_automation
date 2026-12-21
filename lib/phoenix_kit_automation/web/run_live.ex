@@ -134,11 +134,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   def handle_event("pass", %{"uuid" => uuid}, socket),
     do: act_on_step(socket, uuid, &Engine.skip_step(uuid, &1, pass: true))
 
-  def handle_event("decide", %{"uuid" => uuid, "answer" => answer} = p, socket),
-    do: act_on_step(socket, uuid, &Engine.decide(uuid, answer, &1, blank(p["note"])))
+  def handle_event("decide", %{"uuid" => uuid, "answer" => answer} = p, socket)
+      when answer in ["approved", "rejected"] do
+    note = if is_binary(p["note"]), do: blank(p["note"])
+    act_on_step(socket, uuid, &Engine.decide(uuid, answer, &1, note))
+  end
+
+  def handle_event("decide", _, socket), do: {:noreply, socket}
 
   def handle_event("edit", %{"uuid" => uuid}, socket) do
-    case own_step(socket, uuid) do
+    case operate?(socket) && own_step(socket, uuid) do
+      false -> {:noreply, socket}
       nil -> {:noreply, socket |> put_flash(:error, "That step no longer exists.") |> load()}
       step -> {:noreply, start_edit(socket, uuid, step)}
     end
@@ -159,6 +165,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
            do: {:navigate, run}
     end)
   end
+
+  def handle_event("rerun", _, %{assigns: %{wf: nil}} = socket),
+    do: {:noreply, put_flash(socket, :error, "The workflow no longer exists.")}
 
   def handle_event("rerun", _, socket) do
     act(socket, fn actor ->
@@ -234,6 +243,44 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   defp error_text(:no_such_node), do: "That node isn't in this run's version."
   defp error_text(other), do: "That didn't work: #{inspect(other, limit: 4)}"
+
+  # What a step ran with, shown without secrets: values of headers named
+  # like credentials, and the password of an address, are masked.
+  @secret ~r/auth|token|key|secret|password|cookie|session/i
+
+  defp redact(%{} = map) do
+    Map.new(map, fn
+      {"headers", headers} when is_list(headers) ->
+        {"headers", Enum.map(headers, &redact_header/1)}
+
+      {k, v} when is_binary(v) ->
+        {k, if(is_binary(k) and Regex.match?(@secret, k), do: "••••", else: redact_url(v))}
+
+      {k, v} ->
+        {k, redact(v)}
+    end)
+  end
+
+  defp redact(list) when is_list(list), do: Enum.map(list, &redact/1)
+  defp redact(v), do: v
+
+  defp redact_header(%{"key" => k} = h) when is_binary(k) do
+    if Regex.match?(@secret, k), do: Map.put(h, "value", "••••"), else: h
+  end
+
+  defp redact_header(h), do: h
+
+  defp redact_url(v) do
+    case URI.parse(v) do
+      %URI{scheme: s, userinfo: u} when s in ["http", "https"] and is_binary(u) ->
+        URI.to_string(%{URI.parse(v) | userinfo: "••••"})
+
+      _ ->
+        v
+    end
+  rescue
+    _ -> v
+  end
 
   defp blank(nil), do: nil
   defp blank(s), do: if(String.trim(s) == "", do: nil, else: s)
@@ -536,8 +583,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         </form>
 
         <.json_block label={if @step.status in ["ready", "waiting"], do: "Input (what it will get)", else: "Input"} value={@step.input} open={@step.output == nil} />
-        <.json_block :if={@step.settings} label="Settings it ran with" value={@step.settings} open={false} />
-        <.json_block :if={@step.override} label="Changed settings" value={@step.override} open={false} />
+        <.json_block :if={@step.settings} label="Settings it ran with" value={redact(@step.settings)} open={false} />
+        <.json_block :if={@step.override} label="Changed settings" value={redact(@step.override)} open={false} />
         <.json_block :if={@step.output} label={"Output → next nodes" <> if(@step.ports != [], do: " (" <> Enum.join(@step.ports, ", ") <> ")", else: "")} value={@step.output} />
       </div>
     </div>

@@ -52,7 +52,7 @@ defmodule PhoenixKitAutomation.Registry do
         mod
         |> safe_nodes()
         |> Enum.flat_map(fn map ->
-          case Node.from_map(map, mod) do
+          case safe_from_map(map, mod) do
             {:ok, node} ->
               [node]
 
@@ -105,4 +105,13 @@ defmodule PhoenixKitAutomation.Registry do
     |> Enum.uniq()
     |> Enum.filter(&(Code.ensure_loaded?(&1) and function_exported?(&1, :automation_nodes, 0)))
   end
+
+  # One malformed node map is that node's problem, never the registry's.
+  defp safe_from_map(%{} = map, mod) do
+    Node.from_map(map, mod)
+  rescue
+    e -> {:error, {:malformed, Exception.message(e) |> String.slice(0, 200)}}
+  end
+
+  defp safe_from_map(other, _mod), do: {:error, {:not_a_map, inspect(other, limit: 3)}}
 end

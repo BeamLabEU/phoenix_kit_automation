@@ -77,16 +77,16 @@ defmodule PhoenixKitAutomation.UrlGuard do
   # (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and
   # 6to4 (2002:aabb:ccdd::). Teredo (2001:0::/32) scrambles its address, so
   # it is refused outright.
+  # Everything else outside global unicast (2000::/3) is refused, and in it
+  # the special blocks of 2001::/23 (Teredo, benchmarking, ORCHID…) and the
+  # documentation block.
   def public?({0, 0, 0, 0, 0, 0xFFFF, hi, lo}), do: public?(v4(hi, lo))
-  def public?({0, 0, 0, 0, 0, 0, hi, lo}) when hi != 0, do: public?(v4(hi, lo))
   def public?({0x64, 0xFF9B, 0, 0, 0, 0, hi, lo}), do: public?(v4(hi, lo))
   def public?({0x2002, hi, lo, _, _, _, _, _}), do: public?(v4(hi, lo))
-  def public?({0x2001, 0, _, _, _, _, _, _}), do: false
 
-  def public?({a, _, _, _, _, _, _, _} = ip) do
-    not (ip == {0, 0, 0, 0, 0, 0, 0, 0} or ip == {0, 0, 0, 0, 0, 0, 0, 1} or
-           (a &&& 0xFE00) == 0xFC00 or (a &&& 0xFFC0) == 0xFE80 or (a &&& 0xFFC0) == 0xFEC0 or
-           (a &&& 0xFF00) == 0xFF00 or (a == 0x2001 and elem(ip, 1) == 0x0DB8))
+  def public?({a, b, _, _, _, _, _, _}) do
+    (a &&& 0xE000) == 0x2000 and not (a == 0x2001 and b < 0x0200) and
+      not (a == 0x2001 and b == 0x0DB8) and a != 0x2002
   end
 
   def public?(_), do: false

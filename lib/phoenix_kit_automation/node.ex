@@ -138,8 +138,8 @@ defmodule PhoenixKitAutomation.Node do
            run: get(map, :run),
            poll: get(map, :poll),
            wake: get(map, :wake),
-           timeout: get(map, :timeout) || 120_000,
-           max_attempts: get(map, :max_attempts) || 1,
+           timeout: positive(get(map, :timeout), 120_000),
+           max_attempts: positive(get(map, :max_attempts), 1),
            output: if(get(map, :output) in [:replace, "replace"], do: :replace, else: :put),
            sample: get(map, :sample),
            result_fields: get(map, :result_fields),
@@ -207,7 +207,16 @@ defmodule PhoenixKitAutomation.Node do
   defp show_if(_), do: nil
 
   @doc "Whether a field is shown with these settings (`show_if`)."
-  def shown?(%{show_if: {key, values}}, settings), do: to_string(settings[key]) in values
+  def shown?(%{show_if: {key, values}}, settings) when is_list(values) do
+    values = Enum.map(values, &to_string/1)
+
+    case settings[key] do
+      v when is_binary(v) or is_atom(v) or is_number(v) -> to_string(v) in values
+      l when is_list(l) -> Enum.any?(l, &(is_binary(&1) and &1 in values))
+      _ -> false
+    end
+  end
+
   def shown?(_field, _settings), do: true
 
   @doc """
@@ -225,9 +234,10 @@ defmodule PhoenixKitAutomation.Node do
 
   def result_fields(%__MODULE__{result_fields: list}, _settings) when is_list(list),
     do:
-      Enum.map(list, fn
-        {k, d} -> {to_string(k), d}
-        k -> {to_string(k), nil}
+      Enum.flat_map(list, fn
+        {k, d} when is_binary(k) or is_atom(k) -> [{to_string(k), d}]
+        k when is_binary(k) or is_atom(k) -> [{to_string(k), nil}]
+        _ -> []
       end)
 
   def result_fields(%__MODULE__{sample: %{} = sample}, _settings),
@@ -249,6 +259,10 @@ defmodule PhoenixKitAutomation.Node do
 
   defp ports(nil, default), do: default
   defp ports(list, _default) when is_list(list), do: Enum.map(list, &port_key/1)
+  defp ports(_other, default), do: default
+
+  defp positive(n, _default) when is_integer(n) and n > 0, do: n
+  defp positive(_n, default), do: default
 
   defp port_key(%{} = p), do: to_string(get(p, :key))
   defp port_key(p), do: to_string(p)

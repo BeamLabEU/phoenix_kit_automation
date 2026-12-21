@@ -310,6 +310,12 @@ defmodule PhoenixKitAutomation.Engine do
       unless step.status in ["failed", "ready", "waiting"],
         do: repo().rollback({:not_allowed, step.status})
 
+      # A failure already sent on along its error output has moved the run
+      # on; running it again in place would leave both branches. Run again
+      # from it (a new run) instead.
+      if step.status == "failed" and "error" in (step.ports || []),
+        do: repo().rollback({:not_allowed, :error_routed})
+
       step =
         update_step!(step, %{
           status: "ready",
@@ -467,6 +473,7 @@ defmodule PhoenixKitAutomation.Engine do
     cond do
       Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
       Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
+      Graph.node(graph, node_id)["type"] == "automation.collect" -> {:error, :inside_loop}
       true -> :ok
     end
   end
@@ -895,8 +902,75 @@ defmodule PhoenixKitAutomation.Engine do
   defp fail_run(run, error) do
     cancel_open_steps(run)
     event(run, nil, "run_failed", nil, error)
-    update_run!(run, %{status: "failed", error: error, finished_at: now(), current_nodes: []})
+    rearm = rearm(run)
+
+    update_run!(
+      run,
+      Map.merge(%{status: "failed", error: error, finished_at: now(), current_nodes: []}, rearm)
+    )
   end
+
+  # "Try failed items again": the item's trigger key is freed (its inbox
+  # row deleted, the run's dedupe key cleared), so the trigger can start it
+  # again when it offers the item next.
+  defp rearm(%Run{dedupe_key: key, workflow_uuid: wf_uuid} = run) when is_binary(key) do
+    settings =
+      repo().one(
+        from(w in PhoenixKitAutomation.Schemas.Workflow,
+          where: w.uuid == ^wf_uuid,
+          select: w.settings
+        )
+      )
+
+    if is_map(settings) and settings["retry_failed_items"] == true do
+      repo().delete_all(
+        from(i in "phoenix_kit_automation_trigger_inbox",
+          where: i.workflow_uuid == type(^wf_uuid, Ecto.UUID) and i.source_key == ^key
+        ),
+        prefix: Application.get_env(:phoenix_kit, :prefix)
+      )
+
+      # The key is kept, marked, so a person's retry of this run can take
+      # it back (and is refused if the item started again meanwhile).
+      %{dedupe_key: String.slice("failed:" <> run_uuid_prefix(run) <> ":" <> key, 0, 300)}
+    else
+      %{}
+    end
+  end
+
+  defp rearm(_run), do: %{}
+
+  defp run_uuid_prefix(%Run{uuid: uuid}), do: String.slice(uuid, 0, 8)
+
+  # A run whose item was freed for the trigger ("Try failed items again")
+  # takes its key back before it goes on; if the trigger already started
+  # the item again, the retry is refused (the newer run is the item's).
+  defp reclaim_key(%Run{dedupe_key: "failed:" <> rest} = run) do
+    [_, key] = String.split(rest, ":", parts: 2)
+
+    inbox =
+      repo().insert_all(
+        "phoenix_kit_automation_trigger_inbox",
+        [%{workflow_uuid: Ecto.UUID.dump!(run.workflow_uuid), source_key: key}],
+        on_conflict: :nothing,
+        prefix: Application.get_env(:phoenix_kit, :prefix)
+      )
+
+    taken? =
+      repo().exists?(
+        from(r in Run,
+          where:
+            r.workflow_uuid == ^run.workflow_uuid and r.dedupe_key == ^key and r.uuid != ^run.uuid
+        )
+      )
+
+    case inbox do
+      {1, _} when not taken? -> update_run!(run, %{dedupe_key: key})
+      _ -> repo().rollback({:not_allowed, :item_started_again})
+    end
+  end
+
+  defp reclaim_key(run), do: run
 
   # A failed run that a person carries on (retry, skip): back to running, and
   # the steps its failure cancelled are ready again, so no branch is lost.
@@ -904,6 +978,8 @@ defmodule PhoenixKitAutomation.Engine do
   # cancelled run can't be carried on.) A person's retry is admitted at once,
   # even over the workflow's max_concurrency.
   defp reopen(%Run{status: "failed"} = run) do
+    run = reclaim_key(run)
+
     {_, revived} =
       from(s in Step, where: s.run_uuid == ^run.uuid and s.status == "cancelled", select: s)
       |> repo().update_all(set: [status: "ready", updated_at: now_usec()])
@@ -958,6 +1034,10 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
   defp error_message(:too_many_redirects), do: "The address redirected more than three times"
+
+  defp error_message(:redirect_downgrade),
+    do: "The address redirected from https to plain http, which is not followed"
+
   defp error_message({:http_error, text}) when is_binary(text), do: "The call failed: " <> text
 
   defp error_message(reason) do
@@ -1024,6 +1104,15 @@ defmodule PhoenixKitAutomation.Engine do
               else: []
           end)
         end)
+        |> Kernel.++(
+          # Its other outputs (error) did not fire: told so once, so a step
+          # waiting on them is not left waiting.
+          Enum.flat_map(edges, fn edge ->
+            if (edge["from_port"] || "out") == "item",
+              do: [],
+              else: arrive(ctx, edge, step.occurrence, step.occurrence, false, nil)
+          end)
+        )
       end
 
     targets |> Enum.uniq() |> Enum.each(fn {node_id, occ} -> check_ready(ctx, node_id, occ) end)
@@ -1359,12 +1448,24 @@ defmodule PhoenixKitAutomation.Engine do
   defp expire_lease(step_uuid) do
     {:ok, workflow} =
       repo().transaction(fn ->
+        now = now()
+
+        # Checked again under the locks: another tick may have expired it
+        # already and a worker started a new attempt with a fresh lease.
         with %Step{} = s <- repo().get(Step, step_uuid),
              %Run{} = run <- lock_run(s.run_uuid),
-             %Step{status: "running"} = step <- lock_step(step_uuid) do
-          ctx = context(run)
-          spec = spec_of(ctx, step.node_id)
-          fail(ctx, step, spec, :lease_expired, %{})
+             %Step{status: "running", lease_until: %NaiveDateTime{} = until} = step <-
+               lock_step(step_uuid),
+             true <- NaiveDateTime.compare(until, now) == :lt do
+          if run.status in ["running", "paused"] do
+            ctx = context(run)
+            spec = spec_of(ctx, step.node_id)
+            fail(ctx, step, spec, :lease_expired, %{})
+          else
+            # The run ended meanwhile (cancelled): the orphan is cancelled too.
+            update_step!(step, %{status: "cancelled", lease_until: nil, finished_at: now_usec()})
+          end
+
           run.workflow_uuid
         else
           _ -> nil
