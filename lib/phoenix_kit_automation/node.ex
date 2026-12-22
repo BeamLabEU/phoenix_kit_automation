@@ -41,8 +41,11 @@ defmodule PhoenixKitAutomation.Node do
   `run` gets the item that reached the node (a map), the node's settings with
   every template already filled in from that item, and a context map:
   `run_uuid`, `step_uuid`, `workflow_uuid`, `node_id`, `attempt`, `cost_tag`
-  (a string to pass as `run:` to cost-tracking verbs), `budget_left` (a
-  `Decimal` or nil), `resumed` (a waiting step woke up).
+  (a string to pass as `run:` to cost-tracking verbs), `budget` (the run's
+  whole budget, a `Decimal` or nil: the ceiling to compare everything the run
+  has spent with), `budget_left` (what is left of it, a `Decimal` or nil),
+  `run_started_at` (a `DateTime`, for counting only the run's own spend),
+  `resumed` (a waiting step woke up).
 
   It returns one of:
 

@@ -669,6 +669,7 @@ defmodule PhoenixKitAutomation.Engine do
           attempt: step.attempt,
           occurrence: step.occurrence,
           cost_tag: "automation:" <> ctx.run.uuid,
+          budget: budget(ctx.settings),
           budget_left: budget_left(ctx.run, ctx.settings),
           resumed: false,
           scope: scope,
