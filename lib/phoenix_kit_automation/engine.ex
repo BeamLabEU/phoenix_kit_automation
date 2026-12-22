@@ -951,11 +951,18 @@ defmodule PhoenixKitAutomation.Engine do
 
   # "Try failed items again": the item's trigger key is freed (its inbox
   # row deleted, the run's dedupe key cleared), so the trigger can start it
-  # again when it offers the item next.
+  # again when it offers the item next — up to `@max_item_failures` failed
+  # runs of one item. An item that fails the same way every time (an input
+  # no model takes, more than the run's budget) would otherwise start, pay
+  # for its first steps and fail again on every poll of a trigger that
+  # offers it again.
+  @max_item_failures 3
+
   defp rearm(%Run{dedupe_key: key, workflow_uuid: wf_uuid} = run) when is_binary(key) do
     settings = workflow_settings(run)
 
-    if is_map(settings) and settings["retry_failed_items"] == true do
+    if is_map(settings) and settings["retry_failed_items"] == true and
+         earlier_failures(run, key) < @max_item_failures - 1 do
       repo().delete_all(
         from(i in "phoenix_kit_automation_trigger_inbox",
           where: i.workflow_uuid == type(^wf_uuid, Ecto.UUID) and i.source_key == ^key
@@ -972,6 +979,23 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp rearm(_run), do: %{}
+
+  # Failed runs of the item before this one: their keys were marked
+  # `failed:<12 characters of the run>:<key>` when they were freed.
+  defp earlier_failures(%Run{workflow_uuid: wf_uuid, uuid: uuid}, key) do
+    pattern = "failed:" <> String.duplicate("_", 12) <> ":" <> like_escape(key)
+
+    repo().aggregate(
+      from(r in Run,
+        where:
+          r.workflow_uuid == ^wf_uuid and r.uuid != ^uuid and
+            fragment("? LIKE ? ESCAPE '\\'", r.dedupe_key, ^pattern)
+      ),
+      :count
+    )
+  end
+
+  defp like_escape(text), do: String.replace(text, ~r/[\\%_]/, "\\\\\\0")
 
   # The random end of the UUIDv7. Its start is the time, the same for every
   # run made within about a minute, and the marked key must be unique.

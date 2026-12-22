@@ -1659,7 +1659,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <input type="checkbox" name="retry_failed_items" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["retry_failed_items"] == true} disabled={!@edit} />
         <span>
           <span class="block text-sm">Try failed items again</span>
-          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not).</span>
+          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not), up to three runs per item.</span>
         </span>
       </label>
       <label class="flex flex-col gap-1">

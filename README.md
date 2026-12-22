@@ -90,7 +90,8 @@ An Owner always may.
    true` lets the HTTP node call internal addresses (off by default).
 
 Each workflow's settings also have "Try failed items again" (a trigger
-starts an item whose run failed once more on its next look) and "Keep
+starts an item whose run failed once more on its next look, up to three
+runs per item) and "Keep
 finished runs for N days" (30 by default; older finished runs and their
 steps are deleted, their items stay marked as done).
 
