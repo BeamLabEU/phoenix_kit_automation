@@ -26,7 +26,15 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         poll: {__MODULE__, :poll_feed},
         settings: [%{key: "batch", type: :integer, default: 2}]
       },
-      %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}}
+      %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}},
+      %{key: "test.ctx_budget", name: "Budget", run: {__MODULE__, :ctx_budget}},
+      %{
+        key: "test.breaking_feed",
+        name: "Breaking feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_breaking},
+        settings: [%{key: "batch", type: :integer, default: 2}]
+      }
     ]
   end
 
@@ -43,6 +51,26 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
   # An item whose key can't be text.
   def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}
+
+  # Like `poll_feed`, but while the app env `:break_start` holds a
+  # function, calls it first (a test removes the workflow's version there,
+  # so the runs cannot start).
+  def poll_breaking(settings, cursor, ctx) do
+    case Application.get_env(:phoenix_kit_automation, :break_start) do
+      fun when is_function(fun, 1) -> fun.(ctx)
+      _ -> :ok
+    end
+
+    poll_feed(settings, cursor, ctx)
+  end
+
+  def ctx_budget(_input, _s, ctx),
+    do:
+      {:ok,
+       %{
+         "budget" => ctx.budget && to_string(ctx.budget),
+         "left" => ctx.budget_left && to_string(ctx.budget_left)
+       }}
 
   def double(input, s, _ctx), do: {:ok, (input[s["field"]] || 0) * 2}
 
