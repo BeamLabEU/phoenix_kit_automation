@@ -206,12 +206,20 @@ defmodule PhoenixKitAutomation.Triggers do
 
     case Node.poll(spec, settings, cursor, ctx) do
       {:ok, items, new_cursor} ->
-        started = Enum.count(items, &start(wf, node, &1))
-        put_cursor(wf, node["id"], cursor, new_cursor)
+        outcomes = Enum.map(items, &start(wf, node, &1))
+        started = Enum.count(outcomes, &(&1 == :started))
+        failed? = :failed in outcomes
+
+        # An item whose run could not be started is offered again: the
+        # cursor stays where this poll read it, and the items that did
+        # start are skipped next time by their inbox keys.
+        unless failed?, do: put_cursor(wf, node["id"], cursor, new_cursor)
 
         why =
           cond do
             items == [] -> :empty
+            failed? and started == 0 -> :failed
+            failed? -> :more
             started == 0 and new_cursor == cursor -> :stuck
             true -> :more
           end
@@ -241,17 +249,19 @@ defmodule PhoenixKitAutomation.Triggers do
           "[Automation] trigger #{node["id"]} of #{wf.uuid} offered an item without a key; skipped"
         )
 
-        false
+        :skipped
 
       key ->
         start_keyed(wf, node, item, key |> to_string() |> String.slice(0, 300))
     end
   end
 
-  defp start(_wf, _node, _item), do: false
+  defp start(_wf, _node, _item), do: :skipped
 
   # The inbox key and the run are one transaction: a crash between them
-  # leaves neither, so the item is offered again.
+  # leaves neither, so the item is offered again. `:started`, `:seen` (the
+  # key started a run before), or `:failed` (no run could be made: the
+  # poll keeps its cursor so the item comes back).
   defp start_keyed(wf, node, item, key) do
     data = item[:data] || item["data"] || %{}
 
@@ -271,15 +281,27 @@ defmodule PhoenixKitAutomation.Triggers do
                title: item[:title] || item["title"],
                dedupe_key: key
              ) do
-        true
+        :started
       else
-        0 -> false
-        _ -> Engine.repo().rollback(:not_started)
+        0 -> :seen
+        # A run already holds the key: the item has its run.
+        {:error, :duplicate} -> Engine.repo().rollback(:seen)
+        {:error, reason} -> Engine.repo().rollback({:not_started, reason})
       end
     end)
     |> case do
-      {:ok, started?} -> started?
-      _ -> false
+      {:ok, outcome} ->
+        outcome
+
+      {:error, :seen} ->
+        :seen
+
+      {:error, {:not_started, reason}} ->
+        Logger.warning(
+          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{inspect(reason, limit: 5)}"
+        )
+
+        :failed
     end
   end
 
