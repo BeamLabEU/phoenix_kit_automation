@@ -1,0 +1,231 @@
+defmodule PhoenixKitAutomation.Web.Helpers do
+  @moduledoc false
+  use Phoenix.Component
+
+  alias PhoenixKit.Modules.Storage.URLSigner
+  alias PhoenixKit.Users.Auth.Scope
+  alias PhoenixKit.Utils.Routes
+  alias PhoenixKit.Utils.TimeZone
+
+  def can?(socket_or_assigns, sub) do
+    scope =
+      case socket_or_assigns do
+        %Phoenix.LiveView.Socket{assigns: a} -> a[:phoenix_kit_current_scope]
+        a -> a[:phoenix_kit_current_scope]
+      end
+
+    Scope.owner?(scope) or Scope.can?(scope, "automation." <> sub)
+  rescue
+    _ -> false
+  end
+
+  def edit?(s), do: can?(s, "edit")
+  def operate?(s), do: can?(s, "operate")
+
+  def actor(socket) do
+    PhoenixKitWeb.Actor.uuid(socket)
+  rescue
+    _ -> nil
+  end
+
+  def workflows_path, do: Routes.path("/admin/automation")
+  def workflow_path(%{uuid: uuid}), do: Routes.path("/admin/automation/workflows/#{uuid}")
+  def workflow_path(uuid), do: Routes.path("/admin/automation/workflows/#{uuid}")
+  def live_path, do: Routes.path("/admin/automation/live")
+
+  def runs_path(params \\ %{}) do
+    q = URI.encode_query(params)
+    Routes.path(if(q == "", do: "/admin/automation/runs", else: "/admin/automation/runs?" <> q))
+  end
+
+  def run_path(%{uuid: uuid}), do: Routes.path("/admin/automation/runs/#{uuid}")
+  def run_path(uuid), do: Routes.path("/admin/automation/runs/#{uuid}")
+
+  def records_path(collection \\ nil),
+    do:
+      Routes.path(
+        "/admin/automation/records" <>
+          if(collection, do: "?c=" <> URI.encode_www_form(collection), else: "")
+      )
+
+  attr(:status, :string, required: true)
+  attr(:class, :string, default: "")
+
+  def run_badge(assigns) do
+    ~H"""
+    <span class={["badge badge-sm gap-1 whitespace-nowrap", badge_class(@status), @class]}>
+      <span :if={@status == "running"} class="loading loading-spinner loading-xs"></span>
+      {status_label(@status)}
+    </span>
+    """
+  end
+
+  @badge_classes %{
+    "running" => "badge-info",
+    "queued" => "badge-ghost",
+    "paused" => "badge-warning",
+    "ready" => "badge-warning",
+    "waiting" => "badge-secondary",
+    "succeeded" => "badge-success",
+    "failed" => "badge-error",
+    "cancelled" => "badge-neutral",
+    "skipped" => "badge-ghost",
+    "active" => "badge-success",
+    "draft" => "badge-ghost",
+    "archived" => "badge-neutral"
+  }
+
+  @status_labels %{
+    "running" => "Running",
+    "queued" => "Queued",
+    "paused" => "Paused",
+    "ready" => "Ready",
+    "waiting" => "Waiting",
+    "succeeded" => "Done",
+    "failed" => "Failed",
+    "cancelled" => "Cancelled",
+    "skipped" => "Skipped",
+    "active" => "On",
+    "draft" => "Draft",
+    "archived" => "Archived"
+  }
+
+  def badge_class(s), do: Map.get(@badge_classes, s, "badge-ghost")
+
+  def status_label(s), do: Map.get(@status_labels, s, s)
+
+  @doc """
+  A moment as the viewer reads it (core's settings: their own time zone,
+  else the site's; the site's date and time formats). `viewer`: a scope.
+  """
+  def at_text(nil, _viewer), do: "—"
+
+  def at_text(at, viewer) do
+    local = local(at, viewer)
+    date_text(local) <> " " <> clock_text(local)
+  end
+
+  @doc "The time of day alone, as the viewer reads it."
+  def clock(nil, _viewer), do: "—"
+  def clock(at, viewer), do: clock_text(local(at, viewer))
+
+  defp local(%NaiveDateTime{} = at, viewer),
+    do: local(DateTime.from_naive!(at, "Etc/UTC"), viewer)
+
+  defp local(%DateTime{} = at, viewer),
+    do: TimeZone.shift(at, TimeZone.for_viewer(viewer))
+
+  defp date_text(local) do
+    PhoenixKit.Utils.Date.format_date(
+      local,
+      PhoenixKit.Utils.Date.viewer_date_format(
+        PhoenixKit.Settings.get_setting_cached("date_format", "Y-m-d")
+      )
+    )
+  end
+
+  defp clock_text(local) do
+    format = PhoenixKit.Settings.get_setting_cached("time_format", "H:i")
+    # Seconds matter in a run's event list.
+    format =
+      if String.contains?(format, "s"), do: format, else: String.replace(format, "i", "i:s")
+
+    PhoenixKit.Utils.Date.format_time(local, format)
+  end
+
+  @doc "\"3 min ago\"; nil as a dash."
+  def ago(nil), do: "—"
+
+  def ago(%NaiveDateTime{} = t), do: ago(DateTime.from_naive!(t, "Etc/UTC"))
+
+  def ago(%DateTime{} = t) do
+    s = DateTime.diff(DateTime.utc_now(), t)
+
+    cond do
+      s < 5 -> "just now"
+      s < 60 -> "#{s} s ago"
+      s < 3600 -> "#{div(s, 60)} min ago"
+      s < 172_800 -> "#{div(s, 3600)} h ago"
+      true -> "#{div(s, 86_400)} d ago"
+    end
+  end
+
+  def duration(nil, _), do: "—"
+  def duration(start, nil), do: duration(start, NaiveDateTime.utc_now())
+
+  def duration(%NaiveDateTime{} = a, %NaiveDateTime{} = b) do
+    ms = NaiveDateTime.diff(b, a, :millisecond)
+
+    cond do
+      ms < 1000 -> "#{ms} ms"
+      ms < 60_000 -> "#{Float.round(ms / 1000, 1)} s"
+      ms < 3_600_000 -> "#{div(ms, 60_000)} min #{rem(div(ms, 1000), 60)} s"
+      true -> "#{div(ms, 3_600_000)} h #{rem(div(ms, 60_000), 60)} min"
+    end
+  end
+
+  def money(nil), do: "$0"
+
+  def money(%Decimal{} = d) do
+    if Decimal.equal?(d, 0),
+      do: "$0",
+      else: "$" <> (d |> Decimal.round(4) |> Decimal.normalize() |> Decimal.to_string(:normal))
+  end
+
+  def money(n) when is_number(n), do: money(Decimal.from_float(n * 1.0))
+
+  def pretty(nil), do: "null"
+  def pretty(value), do: Jason.encode!(value, pretty: true)
+
+  @doc "Image previews for the uuids under `*file_uuid` keys of an item."
+  def file_uuids(%{} = item) do
+    item
+    |> Enum.filter(fn {k, v} -> is_binary(v) and String.ends_with?(to_string(k), "file_uuid") end)
+    |> Enum.map(&elem(&1, 1))
+    |> Enum.take(4)
+  end
+
+  def file_uuids(_), do: []
+
+  def thumb_url(uuid) do
+    URLSigner.signed_url(uuid, "small")
+  rescue
+    _ -> nil
+  end
+
+  attr(:value, :any, required: true)
+  attr(:label, :string, default: nil)
+  attr(:open, :boolean, default: true)
+  attr(:max, :integer, default: 8_000)
+
+  @doc "A JSON value, pretty, cut at `max` characters, with image previews for file uuids."
+  def json_block(assigns) do
+    text = pretty(assigns.value)
+
+    assigns =
+      assign(assigns,
+        text: String.slice(text, 0, assigns.max),
+        cut: String.length(text) > assigns.max
+      )
+
+    ~H"""
+    <details class="collapse collapse-arrow bg-base-200/60 rounded-box" open={@open}>
+      <summary class="collapse-title text-xs font-semibold uppercase tracking-wide py-2 min-h-0">{@label}</summary>
+      <div class="collapse-content">
+        <div :if={file_uuids(@value) != []} class="flex flex-wrap gap-2 mb-2">
+          <img
+            :for={u <- file_uuids(@value)}
+            :if={thumb_url(u)}
+            src={thumb_url(u)}
+            class="h-20 rounded-box object-cover border border-base-300"
+            alt=""
+            loading="lazy"
+          />
+        </div>
+        <pre class="text-xs whitespace-pre-wrap break-all max-h-96 overflow-auto font-mono">{@text}</pre>
+        <p :if={@cut} class="text-xs opacity-60 mt-1">Cut short for display.</p>
+      </div>
+    </details>
+    """
+  end
+end

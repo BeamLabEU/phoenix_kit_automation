@@ -1,0 +1,678 @@
+defmodule PhoenixKitAutomation.Nodes.Builtin do
+  @moduledoc """
+  Automation's own nodes: the generic triggers, logic (If, Switch, Filter,
+  For each, Collect, Merge, Set fields, Wait, Approval, Fail), HTTP request,
+  Save record and Run workflow. Every other node comes from a module's
+  `automation_nodes/0` (`PhoenixKitAutomation.Node`).
+  """
+
+  import Ecto.Query
+
+  alias PhoenixKitAutomation.{Condition, Engine, Template}
+  alias PhoenixKitAutomation.Schemas.{Record, Workflow}
+
+  def automation_nodes do
+    [
+      # ── triggers ──
+      %{
+        key: "automation.manual",
+        name: "Start by hand",
+        description: "Run it from the editor or the Runs page, with an item you type or pick.",
+        details:
+          "Starts a run only when someone presses Run test in the editor or Run on the workflows page. The run starts with the item typed or picked there (JSON). Use it for workflows you start by hand, or while building one.",
+        category: "Triggers",
+        icon: "hero-play",
+        kind: :trigger,
+        settings: [
+          %{
+            key: "sample",
+            label: "Test item (JSON)",
+            type: :json,
+            default: %{},
+            help: "What a test run starts with."
+          }
+        ]
+      },
+      %{
+        key: "automation.schedule",
+        name: "On a schedule",
+        description:
+          "Starts a run at the times a cron expression names, in the site's time zone (Settings).",
+        details:
+          "Starts a run by itself at the times the cron line names, on the site's clock (Settings \u2192 time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on.",
+        category: "Triggers",
+        icon: "hero-clock",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_schedule},
+        settings: [
+          %{
+            key: "cron",
+            label: "When",
+            type: :cron,
+            required: true,
+            default: "0 3 * * *",
+            help: "Minute hour day month weekday, e.g. 0 3 * * * for 03:00 every night."
+          },
+          %{key: "item", label: "Item (JSON)", type: :json, default: %{}}
+        ]
+      },
+      # ── logic ──
+      %{
+        key: "automation.if",
+        name: "If",
+        description: "Sends the item to true or false by rules.",
+        details:
+          "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open.",
+        category: "Logic",
+        icon: "hero-arrows-right-left",
+        kind: :logic,
+        outputs: ["true", "false"],
+        output: :replace,
+        run: {__MODULE__, :run_if},
+        settings: [
+          %{key: "rules", label: "Rules", type: :conditions, default: []},
+          %{
+            key: "mode",
+            label: "Match",
+            type: :select,
+            default: "all",
+            options: [{"All rules", "all"}, {"Any rule", "any"}]
+          }
+        ]
+      },
+      %{
+        key: "automation.filter",
+        name: "Filter",
+        description:
+          "Lets the item through only when the rules hold; others leave by \"dropped\".",
+        details:
+          "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it.",
+        category: "Logic",
+        icon: "hero-funnel",
+        kind: :logic,
+        outputs: ["out", "dropped"],
+        output: :replace,
+        run: {__MODULE__, :run_filter},
+        settings: [
+          %{key: "rules", label: "Rules", type: :conditions, default: []},
+          %{
+            key: "mode",
+            label: "Match",
+            type: :select,
+            default: "all",
+            options: [{"All rules", "all"}, {"Any rule", "any"}]
+          }
+        ]
+      },
+      %{
+        key: "automation.switch",
+        name: "Switch",
+        description: "Picks a branch by a value: the first case equal to it, else \"other\".",
+        details:
+          "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false.",
+        category: "Logic",
+        icon: "hero-queue-list",
+        kind: :logic,
+        outputs: ["case1", "case2", "case3", "case4", "other"],
+        output: :replace,
+        run: {__MODULE__, :run_switch},
+        settings: [
+          %{
+            key: "value",
+            label: "Value",
+            type: :template,
+            required: true,
+            placeholder: "{{ kind }}"
+          },
+          %{key: "case1", label: "Case 1", type: :string},
+          %{key: "case2", label: "Case 2", type: :string},
+          %{key: "case3", label: "Case 3", type: :string},
+          %{key: "case4", label: "Case 4", type: :string}
+        ]
+      },
+      %{
+        key: "automation.for_each",
+        name: "For each",
+        description: "Runs what follows once per element of a list (until a Collect).",
+        details:
+          "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list.",
+        category: "Logic",
+        icon: "hero-arrow-path-rounded-square",
+        kind: :logic,
+        outputs: ["item"],
+        output: :replace,
+        run: {__MODULE__, :run_for_each},
+        settings: [
+          %{
+            key: "list",
+            label: "List",
+            type: :template,
+            required: true,
+            placeholder: "{{ media }}"
+          },
+          %{key: "as", label: "Each element as", type: :string, default: "element"},
+          %{key: "limit", label: "At most", type: :integer, default: 1000}
+        ]
+      },
+      %{
+        key: "automation.collect",
+        name: "Collect",
+        description: "Waits for every element of the For each and puts the results in a list.",
+        details:
+          "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on.",
+        category: "Logic",
+        icon: "hero-inbox-stack",
+        kind: :logic,
+        output: :replace,
+        run: {__MODULE__, :run_passthrough},
+        settings: [
+          %{key: "field", label: "Put the list in", type: :string, default: "items"},
+          %{
+            key: "pick",
+            label: "Keep from each",
+            type: :path,
+            help: "A field of each element's item (empty: everything it added)."
+          }
+        ]
+      },
+      %{
+        key: "automation.merge",
+        name: "Merge",
+        description: "Waits for every incoming branch and combines what arrived.",
+        details:
+          "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side.",
+        category: "Logic",
+        icon: "hero-arrows-pointing-in",
+        kind: :logic,
+        output: :replace,
+        run: {__MODULE__, :run_merge},
+        settings: [
+          %{
+            key: "mode",
+            label: "Combine",
+            type: :select,
+            default: "merge",
+            options: [{"Fields into one item", "merge"}, {"A list of the items", "list"}]
+          }
+        ]
+      },
+      %{
+        key: "automation.set",
+        name: "Set fields",
+        description: "Adds, changes or removes fields of the item.",
+        details:
+          "Changes the item itself: adds fields (values can use {{ fields }} of the item), renames or removes them. Nothing outside is touched.",
+        category: "Data",
+        icon: "hero-pencil-square",
+        kind: :logic,
+        output: :replace,
+        run: {__MODULE__, :run_set},
+        settings: [
+          %{key: "fields", label: "Fields", type: :keyvalue, default: []},
+          %{key: "remove", label: "Remove", type: :list, default: []}
+        ]
+      },
+      %{
+        key: "automation.wait",
+        name: "Wait",
+        description: "Holds the item for a while.",
+        details:
+          "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent.",
+        category: "Logic",
+        icon: "hero-pause-circle",
+        kind: :logic,
+        output: :replace,
+        run: {__MODULE__, :run_wait},
+        settings: [%{key: "minutes", label: "Minutes", type: :number, default: 5}]
+      },
+      %{
+        key: "automation.approval",
+        name: "Ask a person",
+        description: "Waits until someone approves or rejects the item on the run's page.",
+        details:
+          "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads.",
+        category: "Logic",
+        icon: "hero-hand-raised",
+        kind: :logic,
+        outputs: ["approved", "rejected"],
+        output: :replace,
+        run: {__MODULE__, :run_approval},
+        settings: [
+          %{key: "question", label: "Question", type: :text, default: "Approve this item?"}
+        ]
+      },
+      %{
+        key: "automation.fail",
+        name: "Fail the run",
+        description: "Stops the run as failed, with a message.",
+        details:
+          "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further.",
+        category: "Logic",
+        icon: "hero-x-circle",
+        kind: :logic,
+        outputs: [],
+        run: {__MODULE__, :run_fail},
+        settings: [%{key: "message", label: "Message", type: :template, default: "Stopped"}]
+      },
+      # ── actions ──
+      %{
+        key: "automation.http",
+        name: "HTTP request",
+        description: "Calls a URL; the answer's status and body go on the item.",
+        details:
+          "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them.",
+        category: "Data",
+        icon: "hero-globe-alt",
+        kind: :action,
+        run: {__MODULE__, :run_http},
+        max_attempts: 3,
+        timeout: 60_000,
+        settings: [
+          %{
+            key: "method",
+            label: "Method",
+            type: :select,
+            default: "GET",
+            options: ~w(GET POST PUT PATCH DELETE)
+          },
+          %{key: "url", label: "URL", type: :template, required: true},
+          %{key: "headers", label: "Headers", type: :keyvalue, default: []},
+          %{key: "body", label: "Body (JSON or text)", type: :template},
+          %{key: "output_key", label: "Put the answer in", type: :string, advanced: true}
+        ]
+      },
+      %{
+        key: "automation.save_record",
+        name: "Save record",
+        description: "Keeps a result under a collection and key (replacing the previous one).",
+        details:
+          "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation \u2192 Records.",
+        category: "Data",
+        icon: "hero-archive-box-arrow-down",
+        kind: :action,
+        run: {__MODULE__, :run_save_record},
+        settings: [
+          %{
+            key: "collection",
+            label: "Collection",
+            type: :string,
+            required: true,
+            default: "results"
+          },
+          %{
+            key: "key",
+            label: "Key",
+            type: :template,
+            required: true,
+            placeholder: "{{ media_uuid }}"
+          },
+          %{
+            key: "data",
+            label: "Data",
+            type: :template,
+            default: "{{ item }}",
+            help: "{{ item }} keeps the whole item."
+          },
+          %{key: "output_key", label: "Put the record id in", type: :string, advanced: true}
+        ]
+      },
+      %{
+        key: "automation.run_workflow",
+        name: "Run a workflow",
+        description: "Starts another workflow with this item (and does not wait for it).",
+        details:
+          "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish.",
+        category: "Data",
+        icon: "hero-arrow-top-right-on-square",
+        kind: :action,
+        run: {__MODULE__, :run_workflow},
+        settings: [
+          %{
+            key: "workflow",
+            label: "Workflow",
+            type: :select,
+            required: true,
+            options: {__MODULE__, :workflow_options, []}
+          }
+        ]
+      }
+    ]
+  end
+
+  # ── triggers ──
+
+  @doc false
+  def poll_schedule(settings, cursor, _ctx) do
+    alias PhoenixKitAutomation.Cron
+
+    if Cron.valid?(settings["cron"]) do
+      # The expression is read on the site's clock: "0 9 * * *" is 9:00
+      # there. The cursor is the last minute looked at, so a late tick still
+      # starts a minute it missed (up to a quarter of an hour back).
+      now = Cron.slot()
+
+      items =
+        for slot <- Cron.due_slots(settings["cron"], cursor_slot(cursor)) do
+          item = Map.merge(as_map(settings["item"]), %{"scheduled_at" => slot})
+          %{key: "schedule:" <> slot, title: "Scheduled #{slot}", data: item}
+        end
+
+      {:ok, items, now}
+    else
+      {:error, :bad_cron}
+    end
+  end
+
+  # Cursors written before slots were wall minutes were UTC ISO times.
+  defp cursor_slot(c) when is_binary(c) and byte_size(c) == 16, do: c
+  defp cursor_slot(_), do: nil
+
+  # ── logic ──
+
+  def run_if(input, s, ctx) do
+    port =
+      if Condition.match?(s["rules"] || [], s["mode"] || "all", ctx.scope),
+        do: "true",
+        else: "false"
+
+    {:ok, port, input}
+  end
+
+  def run_filter(input, s, ctx) do
+    if Condition.match?(s["rules"] || [], s["mode"] || "all", ctx.scope),
+      do: {:ok, "out", input},
+      else: {:ok, "dropped", input}
+  end
+
+  def run_switch(input, s, _ctx) do
+    value = Template.to_text(s["value"])
+
+    port =
+      Enum.find(~w(case1 case2 case3 case4), "other", fn c ->
+        s[c] not in [nil, ""] and to_string(s[c]) == value
+      end)
+
+    {:ok, port, input}
+  end
+
+  def run_for_each(_input, s, _ctx) do
+    limit = s["limit"] || 1000
+
+    case s["list"] do
+      list when is_list(list) -> {:split, Enum.take(list, limit)}
+      nil -> {:split, []}
+      "" -> {:split, []}
+      other -> {:error, {:fatal, {:not_a_list, Template.to_text(other) |> String.slice(0, 80)}}}
+    end
+  end
+
+  def run_passthrough(input, _s, _ctx), do: {:ok, input}
+
+  def run_merge(%{"inputs" => inputs}, s, _ctx) do
+    present = Enum.reject(inputs, &is_nil/1)
+
+    if s["mode"] == "list",
+      do: {:ok, %{"items" => present}},
+      else: {:ok, Enum.reduce(present, %{}, &Map.merge(&2, as_map(&1)))}
+  end
+
+  def run_merge(input, _s, _ctx), do: {:ok, input}
+
+  def run_set(input, s, _ctx) do
+    item =
+      Enum.reduce(s["fields"] || [], input, fn
+        %{"key" => k, "value" => v}, acc when is_binary(k) and k != "" -> put_path(acc, k, v)
+        _, acc -> acc
+      end)
+
+    {:ok, Map.drop(item, List.wrap(s["remove"]))}
+  end
+
+  def run_wait(_input, s, _ctx) do
+    minutes = s["minutes"] || 5
+    seconds = round(minutes * 60)
+    {:wait, NaiveDateTime.add(NaiveDateTime.utc_now(), max(seconds, 1))}
+  end
+
+  def run_approval(_input, _s, _ctx), do: {:wait, :decision}
+
+  def run_fail(_input, s, _ctx), do: {:error, {:fatal, {:stopped, s["message"] || "Stopped"}}}
+
+  # ── actions ──
+
+  def run_http(_input, s, _ctx) do
+    headers =
+      for %{"key" => k, "value" => v} <- s["headers"] || [],
+          is_binary(k) and k != "",
+          do: {k, Template.to_text(v)}
+
+    body = s["body"]
+
+    # Redirects are followed here, each target checked like the first, so
+    # a host's `req_options` cannot switch Req's own following back on.
+    req_opts =
+      Application.get_env(:phoenix_kit_automation, :req_options, [])
+      |> Keyword.merge(
+        [
+          method: http_method(s["method"]),
+          headers: headers,
+          receive_timeout: 50_000,
+          retry: false,
+          redirect: false
+        ] ++ body_opt(body)
+      )
+
+    s["url"] |> http_request(req_opts, 3) |> http_result()
+  end
+
+  defp http_result(response) do
+    case response do
+      {:ok, %Req.Response{status: status, body: resp}} when status < 500 ->
+        result = %{"status" => status, "body" => limit_body(resp)}
+        if status >= 400, do: {:error, {:fatal, {:http_status, status}}}, else: {:ok, result}
+
+      {:ok, %Req.Response{status: status}} ->
+        {:error, {:http_status, status}}
+
+      {:error, {:fatal, _}} = refused ->
+        refused
+
+      {:error, e} when is_exception(e) ->
+        {:error, {:http_error, Exception.message(e) |> String.slice(0, 200)}}
+
+      {:error, other} ->
+        {:error, {:http_error, inspect(other, limit: 5) |> String.slice(0, 200)}}
+    end
+  end
+
+  @methods %{
+    "get" => :get,
+    "post" => :post,
+    "put" => :put,
+    "patch" => :patch,
+    "delete" => :delete,
+    "head" => :head
+  }
+
+  defp http_method(m), do: Map.get(@methods, m |> to_string() |> String.downcase(), :get)
+
+  @redirects [301, 302, 303, 307, 308]
+  # Headers that may follow a redirect to another origin; any other (an
+  # API key under any name) stays with the origin it was written for.
+  @portable_headers ~w(accept accept-language user-agent content-type)
+  @body_headers ~w(content-type content-length content-encoding)
+
+  defp http_request(url, opts, hops_left) do
+    case PhoenixKitAutomation.UrlGuard.check(url) do
+      :ok ->
+        case Req.request(Keyword.put(opts, :url, url)) do
+          {:ok, %Req.Response{status: status} = resp} when status in @redirects ->
+            follow_redirect(resp, url, opts, hops_left)
+
+          other ->
+            other
+        end
+
+      {:error, reason} ->
+        {:error, {:fatal, {:url_refused, reason}}}
+    end
+  end
+
+  defp follow_redirect(%Req.Response{status: status} = resp, url, opts, hops_left) do
+    case Req.Response.get_header(resp, "location") do
+      [location | _] when hops_left > 0 ->
+        next = URI.merge(url, String.trim(location)) |> to_string()
+
+        case redirect_opts(opts, status, url, next) do
+          {:error, _} = refused -> refused
+          next_opts -> http_request(next, next_opts, hops_left - 1)
+        end
+
+      [_ | _] ->
+        {:error, {:fatal, :too_many_redirects}}
+
+      [] ->
+        {:ok, resp}
+    end
+  end
+
+  # 303 becomes GET (HEAD stays HEAD), and so does a POST answered by 301 or
+  # 302; the body goes with the method, and with it the headers about the
+  # body. Credentials are not sent to another origin.
+  defp redirect_opts(opts, status, from, to) do
+    method = opts[:method]
+
+    opts =
+      if (status == 303 and method != :head) or (status in [301, 302] and method == :post),
+        do:
+          opts
+          |> Keyword.put(:method, :get)
+          |> Keyword.drop([:json, :body])
+          |> drop_headers(@body_headers),
+        else: opts
+
+    cond do
+      origin(from) == origin(to) ->
+        opts
+
+      # Nothing is sent from https down to plain http.
+      URI.parse(from).scheme == "https" and URI.parse(to).scheme != "https" ->
+        {:error, {:fatal, :redirect_downgrade}}
+
+      true ->
+        opts
+        |> Keyword.delete(:auth)
+        |> Keyword.drop([:json, :body])
+        |> keep_headers(@portable_headers)
+    end
+  end
+
+  defp keep_headers(opts, names) do
+    Keyword.update(opts, :headers, [], fn headers ->
+      Enum.filter(headers, fn {k, _} -> String.downcase(to_string(k)) in names end)
+    end)
+  end
+
+  defp drop_headers(opts, names) do
+    Keyword.update(opts, :headers, [], fn headers ->
+      Enum.reject(headers, fn {k, _} -> String.downcase(to_string(k)) in names end)
+    end)
+  end
+
+  defp origin(url) do
+    u = URI.parse(url)
+    {u.scheme && String.downcase(u.scheme), u.host && String.downcase(u.host), u.port}
+  end
+
+  defp body_opt(nil), do: []
+  defp body_opt(""), do: []
+  defp body_opt(%{} = map), do: [json: map]
+  defp body_opt(list) when is_list(list), do: [json: list]
+
+  defp body_opt(text) when is_binary(text) do
+    case Jason.decode(text) do
+      {:ok, json} when is_map(json) or is_list(json) -> [json: json]
+      _ -> [body: text]
+    end
+  end
+
+  defp body_opt(other), do: [body: Template.to_text(other)]
+
+  # An answer is kept up to a megabyte: text cut at a character boundary,
+  # a decoded JSON answer larger than that kept as the start of its text.
+  defp limit_body(body) when is_binary(body) and byte_size(body) > 1_000_000,
+    do: utf8_prefix(binary_part(body, 0, 1_000_000))
+
+  defp limit_body(body) when is_map(body) or is_list(body) do
+    case Jason.encode(body) do
+      {:ok, text} when byte_size(text) > 1_000_000 -> utf8_prefix(binary_part(text, 0, 1_000_000))
+      _ -> body
+    end
+  end
+
+  defp limit_body(body), do: body
+
+  defp utf8_prefix(bin) do
+    case String.chunk(bin, :valid) do
+      [valid | _] -> valid
+      [] -> ""
+    end
+  end
+
+  def run_save_record(input, s, ctx) do
+    data =
+      case s["data"] do
+        %{} = map -> map
+        nil -> input
+        other -> %{"value" => other}
+      end
+
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    {:ok, record} =
+      Engine.repo().insert(
+        %Record{
+          collection: to_string(s["collection"]),
+          key: Template.to_text(s["key"]) |> String.slice(0, 300),
+          data: Engine.json_safe(data),
+          workflow_uuid: ctx.workflow_uuid,
+          run_uuid: ctx.run_uuid,
+          inserted_at: now,
+          updated_at: now
+        },
+        on_conflict: {:replace, [:data, :workflow_uuid, :run_uuid, :updated_at]},
+        conflict_target: [:collection, :key],
+        returning: true
+      )
+
+    {:ok, %{"record_uuid" => record.uuid, "collection" => record.collection, "key" => record.key}}
+  end
+
+  def run_workflow(input, s, ctx) do
+    case Engine.start_run(s["workflow"], input, parent: ctx.run_uuid, trigger: nil) do
+      {:ok, run} -> {:ok, %{"run_uuid" => run.uuid}}
+      {:error, reason} -> {:error, {:fatal, reason}}
+    end
+  end
+
+  @doc false
+  def workflow_options do
+    Engine.repo().all(
+      from(w in Workflow,
+        where: w.status != "archived",
+        order_by: w.name,
+        select: {w.name, w.uuid}
+      )
+    )
+  end
+
+  defp as_map(%{} = m), do: m
+  defp as_map(_), do: %{}
+
+  defp put_path(map, path, value) do
+    keys = String.split(path, ".", trim: true)
+    put_in(map, Enum.map(keys, &Access.key(&1, %{})), value)
+  rescue
+    _ -> Map.put(map, path, value)
+  end
+end
