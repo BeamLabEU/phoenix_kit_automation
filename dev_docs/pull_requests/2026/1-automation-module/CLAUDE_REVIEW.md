@@ -4,7 +4,7 @@
 **Reviewer:** Claude (claude-opus-5-6)
 **Author:** Max Don (mdon)
 **Head SHA:** 4fe49cd38c7ef9a169a193cda4b897780773d770
-**Status:** Open
+**Status:** Merged into `main` together with the fixes below
 
 ---
 
@@ -15,8 +15,8 @@ PostgreSQL and Oban, polling triggers, built-in nodes, a migration chain and
 six admin pages. All of `lib/` was read, and the claims in the PR description
 were traced to the code.
 
-**Verdict: a sound design; merge with the fixes below.** The fixes are on the
-branch `review/pr-1`, on top of the PR's head. Each behaviour fix has a test in
+**Verdict: a sound design; merge with the fixes below.** The fixes are one
+commit on top of the PR's head. Each behaviour fix has a test in
 `test/phoenix_kit_automation/pr1_review_test.exs`; all 15 fail on the PR's own
 code and pass with the fixes.
 
