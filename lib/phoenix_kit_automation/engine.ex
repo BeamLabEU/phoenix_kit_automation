@@ -1108,6 +1108,24 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
+  # The engine's and the built-in nodes' own reasons, in words (they would
+  # otherwise reach the AI module's catalogue, or `inspect/1`).
+  defp error_message({:stopped, text}) when is_binary(text) and text != "", do: text
+  defp error_message({:stopped, _}), do: "Stopped by a Fail node"
+  defp error_message(:lease_expired), do: "The step stopped answering (its worker was lost)"
+  defp error_message(:workflow_not_found), do: "The workflow to run does not exist"
+  defp error_message(:duplicate), do: "This item already has a run"
+  defp error_message(:no_trigger), do: "The workflow has no trigger"
+  defp error_message(:version_not_found), do: "The workflow's version is gone"
+  defp error_message(:unknown_node_type), do: "This kind of node is not installed"
+
+  defp error_message({:unknown_port, port}),
+    do: "The node answered on an output it does not have: #{port}"
+
+  defp error_message({:not_a_list, value}), do: "Not a list: #{value}"
+  defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
+  defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
+
   defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
   defp error_message(:too_many_redirects), do: "The address redirected more than three times"
 
