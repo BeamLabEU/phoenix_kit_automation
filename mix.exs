@@ -61,12 +61,12 @@ defmodule PhoenixKitAutomation.MixProject do
 
   defp deps do
     [
-      pk_dep(:phoenix_kit, ">= 3.12.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.13.0 and < 4.0.0"),
       pk_dep(:phoenix_live_flow, "~> 0.1"),
       {:phoenix_live_view, "~> 1.1"},
       {:oban, "~> 2.20"},
       {:req, "~> 0.5"},
-      {:jason, "~> 1.4"},
+      {:jason, "~> 1.4", optional: true},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},

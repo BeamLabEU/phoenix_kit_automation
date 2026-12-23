@@ -9,6 +9,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   import Ecto.Query
 
   alias PhoenixKitAutomation.{Condition, Engine, Template}
+  alias PhoenixKitAutomation.Json
   alias PhoenixKitAutomation.Schemas.{Record, Workflow}
 
   def automation_nodes do
@@ -590,7 +591,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   defp body_opt(list) when is_list(list), do: [json: list]
 
   defp body_opt(text) when is_binary(text) do
-    case Jason.decode(text) do
+    case Json.decode(text) do
       {:ok, json} when is_map(json) or is_list(json) -> [json: json]
       _ -> [body: text]
     end
@@ -604,7 +605,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     do: utf8_prefix(binary_part(body, 0, 1_000_000))
 
   defp limit_body(body) when is_map(body) or is_list(body) do
-    case Jason.encode(body) do
+    case Json.encode(body) do
       {:ok, text} when byte_size(text) > 1_000_000 -> utf8_prefix(binary_part(text, 0, 1_000_000))
       _ -> body
     end

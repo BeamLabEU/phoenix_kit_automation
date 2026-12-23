@@ -274,7 +274,7 @@ defmodule PhoenixKitAutomation.PR1ReviewTest do
     render_click(view, "edit", %{"uuid" => done.uuid})
     assert has_element?(view, "textarea[name=override]", "got {{ n }}")
 
-    override = Jason.encode!(%{"text" => "got {{ n }}"})
+    override = JSON.encode!(%{"text" => "got {{ n }}"})
 
     render_submit(view, "save_edit", %{
       "input" => ~s({"n": 2}),

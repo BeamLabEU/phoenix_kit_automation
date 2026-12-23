@@ -12,6 +12,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.Json
   alias PhoenixKitAutomation.Web.{Display, EditorLive}
 
   @impl true
@@ -341,8 +342,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     assign(socket,
       editing: %{
         uuid: uuid,
-        input: Jason.encode!(step.input || %{}, pretty: true),
-        override: Jason.encode!(configured(socket, step), pretty: true),
+        input: Json.encode_pretty!(step.input || %{}),
+        override: Json.encode_pretty!(configured(socket, step)),
         status: step.status
       },
       edit_error: nil
@@ -365,8 +366,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     # What was typed stays in the form whatever happens next.
     socket = update(socket, :editing, &%{&1 | input: raw_input, override: raw_override})
 
-    with {:ok, %{} = input} <- Jason.decode(raw_input),
-         {:ok, %{} = override} <- Jason.decode(raw_override),
+    with {:ok, %{} = input} <- Json.decode(raw_input),
+         {:ok, %{} = override} <- Json.decode(raw_override),
          true <- operate?(socket) || {:error, :not_operator} do
       case save_edit(socket.assigns.run, uuid, then, opened_on, input, override, actor(socket)) do
         {:navigate, run} ->

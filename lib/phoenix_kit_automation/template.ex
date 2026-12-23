@@ -142,7 +142,7 @@ defmodule PhoenixKitAutomation.Template do
     end)
   end
 
-  defp filter("json", v), do: Jason.encode!(v)
+  defp filter("json", v), do: JSON.encode!(v)
   defp filter("upcase", v), do: v |> to_text() |> String.upcase()
   defp filter("downcase", v), do: v |> to_text() |> String.downcase()
   defp filter("trim", v), do: v |> to_text() |> String.trim()
@@ -183,7 +183,7 @@ defmodule PhoenixKitAutomation.Template do
   @doc "A value as text: nil is empty, maps and lists are JSON."
   def to_text(nil), do: ""
   def to_text(v) when is_binary(v), do: v
-  def to_text(v) when is_map(v) or is_list(v), do: Jason.encode!(v)
+  def to_text(v) when is_map(v) or is_list(v), do: JSON.encode!(v)
   def to_text(v) when is_float(v), do: :erlang.float_to_binary(v, [:compact, decimals: 10])
   def to_text(v), do: to_string(v)
 end
