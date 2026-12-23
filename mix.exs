@@ -66,7 +66,7 @@ defmodule PhoenixKitAutomation.MixProject do
       {:phoenix_live_view, "~> 1.1"},
       {:oban, "~> 2.20"},
       {:req, "~> 0.5"},
-      {:jason, "~> 1.4"},
+      {:jason, "~> 1.4", optional: true},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},

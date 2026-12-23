@@ -12,6 +12,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   alias Phoenix.LiveView.JS
   alias PhoenixKitAutomation.{Cron, Triggers}
+  alias PhoenixKitAutomation.Json
 
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
@@ -675,7 +676,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       %{data: data} ->
         assign(socket,
           sample_pick: n,
-          test_input: Jason.encode!(data, pretty: true),
+          test_input: Json.encode_pretty!(data),
           test_error: nil
         )
 
@@ -720,7 +721,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp decode_test_input(text) do
-    case Jason.decode(text) do
+    case Json.decode(text) do
       {:ok, %{} = map} -> {:ok, map}
       _ -> {:error, :bad_json}
     end
@@ -1509,7 +1510,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp short_value(nil), do: "—"
   defp short_value(v) when is_binary(v), do: String.slice(v, 0, 120)
   defp short_value(v) when is_list(v) and length(v) > 12, do: "[#{length(v)} items]"
-  defp short_value(v), do: v |> Jason.encode!() |> String.slice(0, 120)
+  defp short_value(v), do: v |> JSON.encode!() |> String.slice(0, 120)
 
   # The nodes in the order they first ran, not by id.
   defp in_run_order(steps_by_node) do

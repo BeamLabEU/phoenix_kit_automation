@@ -29,5 +29,5 @@ config :phoenix_kit_automation, PhoenixKitAutomation.Test.Endpoint,
   server: false,
   url: [host: "localhost"]
 
-config :phoenix, :json_library, Jason
+config :phoenix, :json_library, JSON
 config :logger, level: :warning

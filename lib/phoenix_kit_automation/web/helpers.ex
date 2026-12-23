@@ -6,6 +6,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.Routes
   alias PhoenixKit.Utils.TimeZone
+  alias PhoenixKitAutomation.Json
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -175,7 +176,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   def money(n) when is_number(n), do: money(Decimal.from_float(n * 1.0))
 
   def pretty(nil), do: "null"
-  def pretty(value), do: Jason.encode!(value, pretty: true)
+  def pretty(value), do: Json.encode_pretty!(value)
 
   @doc "Image previews for the uuids under `*file_uuid` keys of an item."
   def file_uuids(%{} = item) do

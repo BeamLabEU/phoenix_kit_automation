@@ -248,7 +248,7 @@ defmodule PhoenixKitAutomation.Web.Display do
   defp rules_text(_), do: "No rules yet"
 
   defp text(v) when is_binary(v) or is_number(v) or is_boolean(v) or is_nil(v), do: to_string(v)
-  defp text(v), do: Jason.encode!(v)
+  defp text(v), do: JSON.encode!(v)
 
   defp op("eq"), do: "="
   defp op("ne"), do: "≠"

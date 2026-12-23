@@ -4,6 +4,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
   use Phoenix.Component
 
   alias PhoenixKitAutomation.{Condition, Node}
+  alias PhoenixKitAutomation.Json
 
   attr(:field, :map, required: true)
   attr(:value, :any, default: nil)
@@ -231,11 +232,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
   defp to_text(nil), do: ""
   defp to_text(v) when is_binary(v), do: v
-  defp to_text(v) when is_map(v) or is_list(v), do: Jason.encode!(v)
+  defp to_text(v) when is_map(v) or is_list(v), do: JSON.encode!(v)
   defp to_text(v), do: to_string(v)
 
   defp json_text(nil), do: ""
-  defp json_text(v), do: Jason.encode!(v, pretty: true)
+  defp json_text(v), do: Json.encode_pretty!(v)
 
   defp keyvalue_text(list) when is_list(list),
     do:
@@ -310,9 +311,9 @@ defmodule PhoenixKitAutomation.Web.Fields do
         {:ok, nil}
 
       text ->
-        case Jason.decode(text) do
+        case Json.decode(text) do
           {:ok, v} -> {:ok, v}
-          {:error, e} -> {:error, "Not valid JSON: " <> Exception.message(e)}
+          {:error, e} -> {:error, "Not valid JSON: " <> Json.error_text(e)}
         end
     end
   end
