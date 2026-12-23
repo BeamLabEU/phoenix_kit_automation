@@ -215,16 +215,7 @@ defmodule PhoenixKitAutomation.Triggers do
         # start are skipped next time by their inbox keys.
         unless failed?, do: put_cursor(wf, node["id"], cursor, new_cursor)
 
-        why =
-          cond do
-            items == [] -> :empty
-            failed? and started == 0 -> :failed
-            failed? -> :more
-            started == 0 and new_cursor == cursor -> :stuck
-            true -> :more
-          end
-
-        result(detail?, started, why)
+        result(detail?, started, why(items, started, failed?, cursor == new_cursor))
 
       {:error, reason} ->
         Logger.warning(
@@ -238,6 +229,12 @@ defmodule PhoenixKitAutomation.Triggers do
         result(detail?, 0, :failed)
     end
   end
+
+  defp why([], _started, _failed?, _same_cursor?), do: :empty
+  defp why(_items, 0, true, _same_cursor?), do: :failed
+  defp why(_items, _started, true, _same_cursor?), do: :more
+  defp why(_items, 0, false, true), do: :stuck
+  defp why(_items, _started, _failed?, _same_cursor?), do: :more
 
   defp result(true, n, why), do: {n, why}
   defp result(false, n, _), do: n
@@ -296,14 +293,18 @@ defmodule PhoenixKitAutomation.Triggers do
       {:error, :seen} ->
         :seen
 
-      {:error, {:not_started, reason}} ->
+      {:error, reason} ->
+        # `{:not_started, reason}`, or a rollback from inside the start.
         Logger.warning(
-          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{inspect(reason, limit: 5)}"
+          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{inspect(not_started(reason), limit: 5)}"
         )
 
         :failed
     end
   end
+
+  defp not_started({:not_started, reason}), do: reason
+  defp not_started(reason), do: reason
 
   # The cursor moves only forward from what this poll read: a slower poll
   # that read an older cursor does not overwrite a newer one.
