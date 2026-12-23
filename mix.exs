@@ -61,7 +61,7 @@ defmodule PhoenixKitAutomation.MixProject do
 
   defp deps do
     [
-      pk_dep(:phoenix_kit, ">= 3.12.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.13.0 and < 4.0.0"),
       pk_dep(:phoenix_live_flow, "~> 0.1"),
       {:phoenix_live_view, "~> 1.1"},
       {:oban, "~> 2.20"},
