@@ -20,3 +20,12 @@ failure kimi found.**
 - The one item-specific failure found (kimi): a bitstring that is not whole bytes
   (`<<1::1>>`) passed `Engine.json_safe/1` unchanged and failed the run's insert on
   every poll. It is now written as `"<N bits>"`.
+
+### From the diff review (kimi)
+
+- A successful poll cleared the hold it had read even when a concurrent poll had just
+  recorded a newer one; it now clears only the hold it read, under the row lock.
+- Two more item-specific failures that held a trigger for ever: an item key with a NUL
+  or bytes that are not UTF-8 (now cleaned, non-UTF-8 written in hex so keys stay
+  distinct; a key that is no text, such as a map, is written with `inspect/1` instead of
+  raising), and a map key of that kind in the item's data (cleaned like a value).
