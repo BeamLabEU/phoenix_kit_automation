@@ -138,5 +138,9 @@ defmodule PhoenixKitAutomation.FitFixesTest do
     end
 
     assert Engine.describe_error({:fatal, {:stopped, "No picture"}})["message"] == "No picture"
+
+    # A node's own `{:not_a_list, value}` with a value that is no text still reads.
+    assert Engine.describe_error({:fatal, {:not_a_list, %{"x" => 1}}})["message"] ==
+             ~s(Not a list: %{"x" => 1})
   end
 end

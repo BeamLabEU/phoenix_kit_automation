@@ -1122,7 +1122,8 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message({:unknown_port, port}),
     do: "The node answered on an output it does not have: #{port}"
 
-  defp error_message({:not_a_list, value}), do: "Not a list: #{value}"
+  defp error_message({:not_a_list, value}) when is_binary(value), do: "Not a list: " <> value
+  defp error_message({:not_a_list, value}), do: "Not a list: " <> inspect(value, limit: 10)
   defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
   defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
 
