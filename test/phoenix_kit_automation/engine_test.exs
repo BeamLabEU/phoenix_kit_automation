@@ -376,6 +376,20 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert is_binary(JSON.encode!(Engine.json_safe(%{"payload" => <<1::1>>})))
   end
 
+  test "json_safe turns a key that is no text, or not UTF-8, into text" do
+    safe = Engine.json_safe(%{<<255>> => 1, {:a, 1} => 2, "a\u0000b" => 3, 7 => 4})
+    assert safe == %{"<1 bytes>" => 1, "{:a, 1}" => 2, "ab" => 3, "7" => 4}
+    assert is_binary(JSON.encode!(safe))
+  end
+
+  test "a trigger item's key becomes text its run can store" do
+    assert PhoenixKitAutomation.Triggers.key_text("feed:1") == "feed:1"
+    assert PhoenixKitAutomation.Triggers.key_text("a\u0000b") == "ab"
+    assert PhoenixKitAutomation.Triggers.key_text(<<255, 1>>) == "0xff01"
+    assert PhoenixKitAutomation.Triggers.key_text(42) == "42"
+    assert PhoenixKitAutomation.Triggers.key_text(%{id: 1}) == "%{id: 1}"
+  end
+
   test "json_safe keeps what JSON can hold" do
     assert Engine.json_safe(%{a: {:ok, 1}, b: <<255, 0>>, c: Decimal.new("1.5"), d: :x}) ==
              %{"a" => ["ok", 1], "b" => "<2 bytes>", "c" => "1.5", "d" => "x"}

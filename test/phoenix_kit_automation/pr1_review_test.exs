@@ -195,7 +195,7 @@ defmodule PhoenixKitAutomation.PR1ReviewTest do
   end
 
   test "one trigger offering nonsense doesn't stop the others" do
-    # A key that can't be text raises in the first poll.
+    # A trigger whose poll raises (and before, one offering a key that can't be text).
     feed([1])
     good = workflow(feed_graph())
 
@@ -204,7 +204,7 @@ defmodule PhoenixKitAutomation.PR1ReviewTest do
         graph([{"bad", "test.bad_feed", %{}}, {"n", "test.echo", %{}}], [{"bad", "out", "n"}])
       )
 
-    assert_raise Protocol.UndefinedError, fn -> Triggers.poll(bad.uuid, :tick) end
+    assert Triggers.poll(bad.uuid, :tick) == 0
     assert Triggers.poll_all() == :ok
     assert length(Workflows.runs(workflow: good.uuid)) == 1
   end

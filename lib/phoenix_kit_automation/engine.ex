@@ -1804,8 +1804,10 @@ defmodule PhoenixKitAutomation.Engine do
   def json_safe(%Date{} = d), do: Date.to_iso8601(d)
   def json_safe(%_{} = struct), do: struct |> Map.from_struct() |> json_safe()
 
+  # A key that is no text (a tuple, a map) or not UTF-8 would raise or fail the
+  # insert; it is written the way a value would be.
   def json_safe(%{} = map),
-    do: Map.new(map, fn {k, v} -> {to_string(k), json_safe(v)} end)
+    do: Map.new(map, fn {k, v} -> {json_key(k), json_safe(v)} end)
 
   def json_safe(list) when is_list(list), do: Enum.map(list, &json_safe/1)
   def json_safe(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> json_safe()
@@ -1827,6 +1829,10 @@ defmodule PhoenixKitAutomation.Engine do
   def json_safe(pid) when is_pid(pid), do: "<process>"
   def json_safe(ref) when is_reference(ref), do: "<reference>"
   def json_safe(other), do: other
+
+  defp json_key(k) when is_binary(k), do: json_safe(k)
+  defp json_key(k) when is_atom(k) or is_number(k), do: to_string(k)
+  defp json_key(k), do: k |> inspect() |> json_safe()
 
   # ── PubSub ──────────────────────────────────────────────────────────
 

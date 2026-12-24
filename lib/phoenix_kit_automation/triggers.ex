@@ -254,11 +254,24 @@ defmodule PhoenixKitAutomation.Triggers do
         :skipped
 
       key ->
-        start_keyed(wf, node, item, key |> to_string() |> String.slice(0, 300))
+        start_keyed(wf, node, item, key |> key_text() |> String.slice(0, 300))
     end
   end
 
   defp start(_wf, _node, _item), do: :skipped
+
+  # An item's key as text the run's `source_key` column takes: a NUL or bytes that
+  # are not UTF-8 would fail the insert on every poll and hold the trigger for ever.
+  # Bytes that are not text keep their identity, written out in hex.
+  @doc false
+  def key_text(key) when is_binary(key) do
+    if String.valid?(key),
+      do: String.replace(key, "\u0000", ""),
+      else: "0x" <> Base.encode16(key, case: :lower)
+  end
+
+  def key_text(key) when is_atom(key) or is_number(key), do: key |> to_string() |> key_text()
+  def key_text(key), do: key |> inspect() |> key_text()
 
   # The inbox key and the run are one transaction: a crash between them
   # leaves neither, so the item is offered again. `:started`, `:seen` (the

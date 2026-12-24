@@ -50,7 +50,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   end
 
   # An item whose key can't be text.
-  def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}
+  def poll_bad(_settings, _cursor, _ctx), do: raise("a feed that breaks")
 
   # Like `poll_feed`, but while the app env `:break_start` holds a
   # function, calls it first (a test removes the workflow's version there,
