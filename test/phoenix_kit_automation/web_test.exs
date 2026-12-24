@@ -98,7 +98,11 @@ defmodule PhoenixKitAutomation.WebTest do
   test "the editor shows a trigger held back by an item that cannot start", %{conn: conn} do
     wf = workflow(line_graph())
 
-    held = %{"key" => "feed:1", "reason" => "version_not_found", "since" => "2026-12-24T03:00:00Z"}
+    held = %{
+      "key" => "feed:1",
+      "reason" => "version_not_found",
+      "since" => "2026-12-24T03:00:00Z"
+    }
 
     wf
     |> Ecto.Changeset.change(trigger_state: %{"start" => %{"cursor" => 0, "stuck" => held}})
