@@ -352,9 +352,7 @@ defmodule PhoenixKitAutomation.Triggers do
 
       # Only the hold this poll read: a concurrent poll may have recorded a newer one.
       {nil, _} ->
-        update_node_state(wf.uuid, node_id, fn state ->
-          if state["stuck"] == held, do: Map.delete(state, "stuck"), else: state
-        end)
+        update_node_state(wf.uuid, node_id, &clear_hold(&1, held))
 
       {{:failed, key, tag}, %{"key" => key, "reason" => tag}} ->
         :ok
@@ -370,6 +368,9 @@ defmodule PhoenixKitAutomation.Triggers do
         update_node_state(wf.uuid, node_id, &Map.put(&1, "stuck", stuck))
     end
   end
+
+  defp clear_hold(%{"stuck" => held} = state, held), do: Map.delete(state, "stuck")
+  defp clear_hold(state, _held), do: state
 
   defp update_node_state(uuid, node_id, fun) do
     Engine.repo().transaction(fn ->
