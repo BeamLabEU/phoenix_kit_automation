@@ -6,7 +6,8 @@ defmodule PhoenixKitAutomation.Triggers do
   anything is broadcast there (`Triggers.Listener` → `Workers.Poll`).
 
   Each new item's key goes into the trigger inbox (unique per workflow), so
-  a key starts at most one run however often it is seen; the cursor a poll
+  a key starts at most one run however often it is seen (unless the workflow tries
+  failed items again: then up to three failed runs); the cursor a poll
   returns is kept in the workflow's `trigger_state` under the node id.
 
   When a polling trigger runs is its node's `"when"` setting (the editor's

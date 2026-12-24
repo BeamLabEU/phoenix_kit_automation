@@ -68,7 +68,8 @@ defmodule PhoenixKitAutomation.Node do
   A trigger node has `kind: :trigger` and a `poll: {Mod, :fun}` called by the
   minute tick with `(settings, cursor, ctx)`, returning
   `{:ok, [%{key: dedupe_key, title: text, data: item}], new_cursor}`. Each
-  key starts at most one run per workflow, ever. `wake: topic` (a PubSub
+  key starts at most one run per workflow (a workflow set to try failed items
+  again frees a failed item's key, up to three failed runs). `wake: topic` (a PubSub
   topic) makes the poll run as soon as anything is broadcast there, so the
   tick only catches what a message missed.
   """
