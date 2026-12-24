@@ -350,8 +350,11 @@ defmodule PhoenixKitAutomation.Triggers do
       {nil, nil} ->
         :ok
 
+      # Only the hold this poll read: a concurrent poll may have recorded a newer one.
       {nil, _} ->
-        update_node_state(wf.uuid, node_id, &Map.delete(&1, "stuck"))
+        update_node_state(wf.uuid, node_id, fn state ->
+          if state["stuck"] == held, do: Map.delete(state, "stuck"), else: state
+        end)
 
       {{:failed, key, tag}, %{"key" => key, "reason" => tag}} ->
         :ok
