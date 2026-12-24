@@ -95,6 +95,20 @@ defmodule PhoenixKitAutomation.WebTest do
     assert length(Graph.nodes(Workflows.get(wf.uuid).graph)) == 1
   end
 
+  test "the editor shows a trigger held back by an item that cannot start", %{conn: conn} do
+    wf = workflow(line_graph())
+
+    held = %{"key" => "feed:1", "reason" => "version_not_found", "since" => "2026-12-24T03:00:00Z"}
+
+    wf
+    |> Ecto.Changeset.change(trigger_state: %{"start" => %{"cursor" => 0, "stuck" => held}})
+    |> Engine.repo().update!()
+
+    {:ok, view, _} = live(conn, path("/workflows/" <> wf.uuid))
+    assert has_element?(view, "#trigger-stuck-start", "Trigger held back")
+    assert render(view) =~ "feed:1"
+  end
+
   test "a test run from the editor shows each node's output", %{conn: conn} do
     {:ok, wf} = Workflows.create(%{name: "T"})
     {:ok, wf} = Workflows.save_graph(wf, line_graph())

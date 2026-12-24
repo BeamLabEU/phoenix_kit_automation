@@ -85,6 +85,29 @@ defmodule PhoenixKitAutomation.FitFixesTest do
       assert Workflows.get(wf.uuid).trigger_state["feed"]["cursor"] == 3
     end
 
+    test "the hold is recorded for the editor, and cleared once the items start", %{wf: wf} do
+      Application.put_env(:phoenix_kit_automation, :break_start, fn ctx ->
+        Engine.repo().delete_all(from(v in Version, where: v.workflow_uuid == ^ctx.workflow_uuid))
+      end)
+
+      assert Triggers.poll(wf.uuid, :tick) == 0
+
+      assert %{"feed" => %{"key" => "feed:1", "reason" => reason, "since" => since}} =
+               Triggers.stuck(Workflows.get(wf.uuid))
+
+      assert is_binary(reason) and is_binary(since)
+
+      # Held again by the same item: the time it started is kept.
+      {:ok, _} = Workflows.activate(Workflows.get(wf.uuid))
+      assert Triggers.poll(wf.uuid, :tick) == 0
+      assert %{"feed" => %{"since" => ^since}} = Triggers.stuck(Workflows.get(wf.uuid))
+
+      Application.delete_env(:phoenix_kit_automation, :break_start)
+      {:ok, wf} = Workflows.activate(Workflows.get(wf.uuid))
+      assert Triggers.poll(wf.uuid, :tick) == 2
+      assert Triggers.stuck(Workflows.get(wf.uuid)) == %{}
+    end
+
     test "an item seen before does not hold the cursor back", %{wf: wf} do
       assert Triggers.poll(wf.uuid, :tick) == 2
       # Back to the start: items 1 and 2 already have runs.

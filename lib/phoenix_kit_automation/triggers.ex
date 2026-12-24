@@ -209,12 +209,16 @@ defmodule PhoenixKitAutomation.Triggers do
       {:ok, items, new_cursor} ->
         outcomes = Enum.map(items, &start(wf, node, &1))
         started = Enum.count(outcomes, &(&1 == :started))
-        failed? = :failed in outcomes
+        failure = Enum.find(outcomes, &match?({:failed, _, _}, &1))
+        failed? = failure != nil
 
         # An item whose run could not be started is offered again: the
         # cursor stays where this poll read it, and the items that did
-        # start are skipped next time by their inbox keys.
+        # start are skipped next time by their inbox keys. Strict on
+        # purpose (skipping it would drop every item during an outage), so
+        # the hold is recorded where the editor shows it (`stuck/1`).
         unless failed?, do: put_cursor(wf, node["id"], cursor, new_cursor)
+        note_stuck(wf, node["id"], failure)
 
         result(detail?, started, why(items, started, failed?, cursor == new_cursor))
 
@@ -258,7 +262,7 @@ defmodule PhoenixKitAutomation.Triggers do
 
   # The inbox key and the run are one transaction: a crash between them
   # leaves neither, so the item is offered again. `:started`, `:seen` (the
-  # key started a run before), or `:failed` (no run could be made: the
+  # key started a run before), or `{:failed, key, tag}` (no run could be made: the
   # poll keeps its cursor so the item comes back).
   defp start_keyed(wf, node, item, key) do
     data = item[:data] || item["data"] || %{}
@@ -300,12 +304,65 @@ defmodule PhoenixKitAutomation.Triggers do
           "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{inspect(not_started(reason), limit: 5)}"
         )
 
-        :failed
+        {:failed, key, reason_tag(not_started(reason))}
     end
   end
 
   defp not_started({:not_started, reason}), do: reason
   defp not_started(reason), do: reason
+
+  # A tag for the editor, never the reason itself (it can carry item values).
+  defp reason_tag(reason) when is_atom(reason), do: to_string(reason)
+  defp reason_tag({tag, _}) when is_atom(tag), do: to_string(tag)
+  defp reason_tag(%{__struct__: module}), do: inspect(module)
+  defp reason_tag(_), do: "failed"
+
+  @doc """
+  Where a polling trigger is held back, per trigger node id: `%{node_id =>
+  %{"key" => key, "reason" => tag, "since" => iso8601}}`. A run that could
+  not be started keeps the trigger's cursor where it was (the item is offered
+  again, so nothing is lost during an outage), and every later item waits
+  behind it; the editor shows this so someone can look. Empty when nothing is
+  held. Cleared by the first poll whose items all start.
+  """
+  @spec stuck(Workflow.t()) :: %{String.t() => map()}
+  def stuck(%Workflow{trigger_state: state}) do
+    for {node_id, %{"stuck" => %{} = stuck}} <- state || %{}, into: %{}, do: {node_id, stuck}
+  end
+
+  defp note_stuck(wf, node_id, failure) do
+    held = get_in(wf.trigger_state || %{}, [node_id, "stuck"])
+
+    case {failure, held} do
+      {nil, nil} ->
+        :ok
+
+      {nil, _} ->
+        update_node_state(wf.uuid, node_id, &Map.delete(&1, "stuck"))
+
+      {{:failed, key, tag}, %{"key" => key, "reason" => tag}} ->
+        :ok
+
+      {{:failed, key, tag}, _} ->
+        since =
+          case held do
+            %{"key" => ^key, "since" => since} -> since
+            _ -> DateTime.utc_now() |> DateTime.to_iso8601()
+          end
+
+        stuck = %{"key" => key, "reason" => tag, "since" => since}
+        update_node_state(wf.uuid, node_id, &Map.put(&1, "stuck", stuck))
+    end
+  end
+
+  defp update_node_state(uuid, node_id, fun) do
+    Engine.repo().transaction(fn ->
+      wf = Engine.repo().one(from(w in Workflow, where: w.uuid == ^uuid, lock: "FOR UPDATE"))
+      node_state = fun.(get_in(wf.trigger_state || %{}, [node_id]) || %{})
+      state = Map.put(wf.trigger_state || %{}, node_id, node_state)
+      wf |> Ecto.Changeset.change(trigger_state: state) |> Engine.repo().update!()
+    end)
+  end
 
   # The cursor moves only forward from what this poll read: a slower poll
   # that read an older cursor does not overwrite a newer one.

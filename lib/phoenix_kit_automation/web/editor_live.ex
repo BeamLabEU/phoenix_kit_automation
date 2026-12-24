@@ -1079,6 +1079,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
           {length(@problems)} to fix
         </span>
+        <span
+          :for={{node_id, held} <- Triggers.stuck(@wf)}
+          id={"trigger-stuck-" <> node_id}
+          class="badge badge-sm badge-error"
+          title={"An item (#{held["key"]}) could not start a run since #{held["since"]} (#{held["reason"]}). It is offered again on every poll, and the items after it wait until it starts."}
+        >
+          Trigger held back
+        </span>
         <div class="flex-1"></div>
         <button
           :if={@edit}
