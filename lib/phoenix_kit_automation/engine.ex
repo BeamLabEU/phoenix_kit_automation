@@ -1819,6 +1819,10 @@ defmodule PhoenixKitAutomation.Engine do
       else: "<#{byte_size(bin)} bytes>"
   end
 
+  # A bitstring that is not whole bytes (`<<1::1>>`) is no binary and JSON
+  # cannot carry it: it would fail the run's insert, every poll, holding the
+  # trigger's cursor.
+  def json_safe(bits) when is_bitstring(bits), do: "<#{bit_size(bits)} bits>"
   def json_safe(f) when is_function(f), do: "<function>"
   def json_safe(pid) when is_pid(pid), do: "<process>"
   def json_safe(ref) when is_reference(ref), do: "<reference>"

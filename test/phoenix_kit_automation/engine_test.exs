@@ -369,6 +369,13 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert {:error, {:not_allowed, "cancelled"}} = Engine.pause(run)
   end
 
+  test "json_safe turns a bitstring that is not whole bytes into text" do
+    assert Engine.json_safe(%{"payload" => <<1::1>>, "b" => <<255, 1::3>>}) ==
+             %{"payload" => "<1 bits>", "b" => "<11 bits>"}
+
+    assert is_binary(JSON.encode!(Engine.json_safe(%{"payload" => <<1::1>>})))
+  end
+
   test "json_safe keeps what JSON can hold" do
     assert Engine.json_safe(%{a: {:ok, 1}, b: <<255, 0>>, c: Decimal.new("1.5"), d: :x}) ==
              %{"a" => ["ok", 1], "b" => "<2 bytes>", "c" => "1.5", "d" => "x"}
