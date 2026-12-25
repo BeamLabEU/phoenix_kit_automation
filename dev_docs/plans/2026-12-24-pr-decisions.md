@@ -29,3 +29,19 @@ failure kimi found.**
   or bytes that are not UTF-8 (now cleaned, non-UTF-8 written in hex so keys stay
   distinct; a key that is no text, such as a map, is written with `inspect/1` instead of
   raising), and a map key of that kind in the item's data (cleaned like a value).
+
+### From the review round (2026-12-25)
+
+- A start that **raises** (the run's insert refused, the database away) left no hold:
+  only a returned `{:error, _}` was recorded, and the raise ended the workflow's whole
+  poll. It is now a failed start like any other, recorded by the kind of what was
+  raised (never its message), and the workflow's other triggers are still polled.
+- More item shapes that failed the insert on every poll: a title with a NUL, bytes that
+  are not text, no text form, or more than 300 code points (it was cut by graphemes);
+  and data that is no map (kept under `"value"`).
+- A key that is no text but has a `to_string/1` form (a date, a decimal) keeps that
+  form, as before this PR, so an upgrade does not start its items a second time; the
+  same for such a key in an item's data. Map keys of bytes are written in hex.
+- A hold of a trigger that is no longer polled (switched off or removed, then a new
+  version activated) is dropped by the workflow's next poll, and `Triggers.stuck/1`
+  is empty while the workflow is not active.
