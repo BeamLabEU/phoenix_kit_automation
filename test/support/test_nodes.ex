@@ -29,6 +29,13 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}},
       %{key: "test.ctx_budget", name: "Budget", run: {__MODULE__, :ctx_budget}},
       %{
+        key: "test.raising_feed",
+        name: "Raising feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_raising}
+      },
+      %{key: "test.raw_feed", name: "Raw feed", kind: :trigger, poll: {__MODULE__, :poll_raw}},
+      %{
         key: "test.breaking_feed",
         name: "Breaking feed",
         kind: :trigger,
@@ -49,8 +56,18 @@ defmodule PhoenixKitAutomation.Test.Nodes do
      from + length(items)}
   end
 
-  # An item whose key can't be text.
-  def poll_bad(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+  # An item whose key is no text.
+  def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}
+
+  # A feed whose poll raises.
+  def poll_raising(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+
+  # The items in the app env `:raw_items`, as they are, on every poll until
+  # they all start (the cursor then moves to their count).
+  def poll_raw(_settings, cursor, _ctx) do
+    items = Application.get_env(:phoenix_kit_automation, :raw_items, [])
+    if cursor, do: {:ok, [], cursor}, else: {:ok, items, length(items)}
+  end
 
   # Like `poll_feed`, but while the app env `:break_start` holds a
   # function, calls it first (a test removes the workflow's version there,

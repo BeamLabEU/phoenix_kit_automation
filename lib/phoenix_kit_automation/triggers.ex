@@ -51,14 +51,30 @@ defmodule PhoenixKitAutomation.Triggers do
          %Version{graph: graph} <- Engine.repo().get(Version, v) do
       reg = Registry.all()
 
-      graph
-      |> Graph.triggers(reg)
-      |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+      polled =
+        graph
+        |> Graph.triggers(reg)
+        |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+
+      drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
+
+      polled
       |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
       |> Enum.sum()
     else
       _ -> 0
     end
+  end
+
+  # A hold is cleared by a later poll of its trigger. A trigger that was switched
+  # off or removed since is never polled again, so its hold goes here.
+  defp drop_orphan_holds(%Workflow{trigger_state: state} = wf, polled_ids) do
+    orphans =
+      for {node_id, %{"stuck" => _}} <- state || %{}, node_id not in polled_ids, do: node_id
+
+    Enum.each(orphans, fn node_id ->
+      update_node_state(wf.uuid, node_id, &Map.delete(&1, "stuck"))
+    end)
   end
 
   @doc "How a trigger node runs: `{:arrives, nil}` or `{:schedule, cron}`."
@@ -254,7 +270,7 @@ defmodule PhoenixKitAutomation.Triggers do
         :skipped
 
       key ->
-        start_keyed(wf, node, item, key |> key_text() |> String.slice(0, 300))
+        start_keyed(wf, node, item, key |> key_text() |> Engine.clip(300))
     end
   end
 
@@ -262,7 +278,9 @@ defmodule PhoenixKitAutomation.Triggers do
 
   # An item's key as text the run's `source_key` column takes: a NUL or bytes that
   # are not UTF-8 would fail the insert on every poll and hold the trigger for ever.
-  # Bytes that are not text keep their identity, written out in hex.
+  # Bytes that are not text keep their identity, written out in hex. A key that is
+  # no text but has a text form (a date, a decimal, a number) keeps that form, so
+  # it is the key it always was; anything else is written as `inspect/1` shows it.
   @doc false
   def key_text(key) when is_binary(key) do
     if String.valid?(key),
@@ -270,14 +288,35 @@ defmodule PhoenixKitAutomation.Triggers do
       else: "0x" <> Base.encode16(key, case: :lower)
   end
 
-  def key_text(key) when is_atom(key) or is_number(key), do: key |> to_string() |> key_text()
-  def key_text(key), do: key |> inspect() |> key_text()
+  def key_text(key), do: key |> Engine.loose_text() |> key_text()
 
   # The inbox key and the run are one transaction: a crash between them
   # leaves neither, so the item is offered again. `:started`, `:seen` (the
   # key started a run before), or `{:failed, key, tag}` (no run could be made: the
   # poll keeps its cursor so the item comes back).
   defp start_keyed(wf, node, item, key) do
+    case start_transaction(wf, node, item, key) do
+      {:ok, outcome} ->
+        outcome
+
+      {:error, :seen} ->
+        :seen
+
+      {:error, reason} ->
+        # `{:not_started, reason}`, a rollback from inside the start, or what it raised
+        # (logged by its kind alone: its message can carry the item's values).
+        Logger.warning(
+          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{loggable(not_started(reason))}"
+        )
+
+        {:failed, key, reason_tag(not_started(reason))}
+    end
+  end
+
+  # A start that raises (an insert the database refuses, the database away) is a
+  # start that failed: it is recorded as a hold like any other, and the workflow's
+  # other triggers are still polled.
+  defp start_transaction(wf, node, item, key) do
     data = item[:data] || item["data"] || %{}
 
     Engine.repo().transaction(fn ->
@@ -304,22 +343,12 @@ defmodule PhoenixKitAutomation.Triggers do
         {:error, reason} -> Engine.repo().rollback({:not_started, reason})
       end
     end)
-    |> case do
-      {:ok, outcome} ->
-        outcome
-
-      {:error, :seen} ->
-        :seen
-
-      {:error, reason} ->
-        # `{:not_started, reason}`, or a rollback from inside the start.
-        Logger.warning(
-          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{inspect(not_started(reason), limit: 5)}"
-        )
-
-        {:failed, key, reason_tag(not_started(reason))}
-    end
+  rescue
+    e -> {:error, e}
   end
+
+  defp loggable(%{__exception__: true, __struct__: module}), do: inspect(module)
+  defp loggable(reason), do: inspect(reason, limit: 5)
 
   defp not_started({:not_started, reason}), do: reason
   defp not_started(reason), do: reason
@@ -336,12 +365,15 @@ defmodule PhoenixKitAutomation.Triggers do
   not be started keeps the trigger's cursor where it was (the item is offered
   again, so nothing is lost during an outage), and every later item waits
   behind it; the editor shows this so someone can look. Empty when nothing is
-  held. Cleared by the first poll whose items all start.
+  held. Cleared by the first poll whose items all start, and empty while the
+  workflow is not active (nothing is polled then, so nothing is held).
   """
   @spec stuck(Workflow.t()) :: %{String.t() => map()}
-  def stuck(%Workflow{trigger_state: state}) do
+  def stuck(%Workflow{status: "active", trigger_state: state}) do
     for {node_id, %{"stuck" => %{} = stuck}} <- state || %{}, into: %{}, do: {node_id, stuck}
   end
+
+  def stuck(%Workflow{}), do: %{}
 
   defp note_stuck(wf, node_id, failure) do
     held = get_in(wf.trigger_state || %{}, [node_id, "stuck"])

@@ -79,7 +79,7 @@ defmodule PhoenixKitAutomation.Engine do
         status: "queued",
         trigger: trigger,
         title: opts[:title] |> to_title(),
-        input: json_safe(input || %{}),
+        input: run_input(input),
         dedupe_key: opts[:dedupe_key],
         parent_run_uuid: opts[:parent],
         started_by_uuid: opts[:actor],
@@ -114,8 +114,37 @@ defmodule PhoenixKitAutomation.Engine do
     end)
   end
 
+  # A title of any shape as text its column takes: one with a NUL, bytes that are
+  # not text, or no text form at all would otherwise fail the run's insert on
+  # every poll of the trigger that offers it.
   defp to_title(nil), do: nil
-  defp to_title(t), do: t |> to_string() |> String.slice(0, 300)
+  defp to_title(t), do: t |> loose_text() |> json_safe() |> clip(300)
+
+  # A run's input is a map: anything else a trigger offers as its item's data is
+  # kept under "value" (the way a node's bare answer is), not refused by the column.
+  defp run_input(input) do
+    case json_safe(input) do
+      %{} = map -> map
+      nil -> %{}
+      other -> %{"value" => other}
+    end
+  end
+
+  @doc false
+  # Text for a value of any shape: its `to_string/1` form where it has one (a
+  # date, a decimal, a number, an atom), else `inspect/1`.
+  def loose_text(value) when is_binary(value), do: value
+
+  def loose_text(value) do
+    if String.Chars.impl_for(value), do: to_string(value), else: inspect(value)
+  rescue
+    _ -> inspect(value)
+  end
+
+  @doc false
+  # At most `max` characters as a `varchar(max)` column counts them: code points,
+  # not graphemes (one grapheme can be several).
+  def clip(text, max), do: text |> String.codepoints() |> Enum.take(max) |> Enum.join()
 
   defp deadline(settings) do
     case settings["deadline_minutes"] do
@@ -1830,9 +1859,13 @@ defmodule PhoenixKitAutomation.Engine do
   def json_safe(ref) when is_reference(ref), do: "<reference>"
   def json_safe(other), do: other
 
-  defp json_key(k) when is_binary(k), do: json_safe(k)
-  defp json_key(k) when is_atom(k) or is_number(k), do: to_string(k)
-  defp json_key(k), do: k |> inspect() |> json_safe()
+  # A key keeps the text form it has (a date, a decimal: `to_string/1`), and bytes
+  # that are not text are written in hex, so two such keys stay two keys.
+  defp json_key(k) when is_binary(k) do
+    if String.valid?(k), do: json_safe(k), else: "0x" <> Base.encode16(k, case: :lower)
+  end
+
+  defp json_key(k), do: k |> loose_text() |> json_key()
 
   # ── PubSub ──────────────────────────────────────────────────────────
 

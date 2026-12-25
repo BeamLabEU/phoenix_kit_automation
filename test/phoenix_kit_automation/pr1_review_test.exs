@@ -195,18 +195,31 @@ defmodule PhoenixKitAutomation.PR1ReviewTest do
   end
 
   test "one trigger offering nonsense doesn't stop the others" do
-    # A trigger whose poll raises (and before, one offering a key that can't be text).
     feed([1])
     good = workflow(feed_graph())
 
+    # A trigger whose poll raises starts nothing, and the tick goes on.
+    raising =
+      workflow(
+        graph([{"bad", "test.raising_feed", %{}}, {"n", "test.echo", %{}}], [{"bad", "out", "n"}])
+      )
+
+    assert Triggers.poll(raising.uuid, :tick) == 0
+    assert Triggers.poll_all() == :ok
+    assert length(Workflows.runs(workflow: good.uuid)) == 1
+  end
+
+  test "an item whose key is no text starts its run, under the key written out" do
     bad =
       workflow(
         graph([{"bad", "test.bad_feed", %{}}, {"n", "test.echo", %{}}], [{"bad", "out", "n"}])
       )
 
+    assert Triggers.poll(bad.uuid, :tick) == 1
+    assert [%{dedupe_key: "%{}"}] = Workflows.runs(workflow: bad.uuid)
+    assert Triggers.stuck(Workflows.get(bad.uuid)) == %{}
+    # Offered again (this feed keeps its cursor): the same key, no second run.
     assert Triggers.poll(bad.uuid, :tick) == 0
-    assert Triggers.poll_all() == :ok
-    assert length(Workflows.runs(workflow: good.uuid)) == 1
   end
 
   test "with the module switched off no trigger starts anything" do

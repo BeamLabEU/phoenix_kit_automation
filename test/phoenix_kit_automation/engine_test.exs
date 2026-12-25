@@ -378,8 +378,14 @@ defmodule PhoenixKitAutomation.EngineTest do
 
   test "json_safe turns a key that is no text, or not UTF-8, into text" do
     safe = Engine.json_safe(%{<<255>> => 1, {:a, 1} => 2, "a\u0000b" => 3, 7 => 4})
-    assert safe == %{"<1 bytes>" => 1, "{:a, 1}" => 2, "ab" => 3, "7" => 4}
+    assert safe == %{"0xff" => 1, "{:a, 1}" => 2, "ab" => 3, "7" => 4}
     assert is_binary(JSON.encode!(safe))
+
+    # Two keys of bytes stay two keys, and a key with a text form keeps it.
+    assert Engine.json_safe(%{<<255>> => 1, <<254>> => 2}) == %{"0xff" => 1, "0xfe" => 2}
+
+    assert Engine.json_safe(%{~D[2026-12-24] => 1, Decimal.new("1.5") => 2, a: 3}) ==
+             %{"2026-12-24" => 1, "1.5" => 2, "a" => 3}
   end
 
   test "a trigger item's key becomes text its run can store" do
@@ -388,6 +394,13 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert PhoenixKitAutomation.Triggers.key_text(<<255, 1>>) == "0xff01"
     assert PhoenixKitAutomation.Triggers.key_text(42) == "42"
     assert PhoenixKitAutomation.Triggers.key_text(%{id: 1}) == "%{id: 1}"
+    # A key with a text form keeps it: it is the key it was under `to_string/1`.
+    assert PhoenixKitAutomation.Triggers.key_text(~D[2026-12-24]) == "2026-12-24"
+    assert PhoenixKitAutomation.Triggers.key_text(Decimal.new("1.5")) == "1.5"
+    assert PhoenixKitAutomation.Triggers.key_text(:a) == "a"
+    assert PhoenixKitAutomation.Triggers.key_text(~c"abc") == "abc"
+    assert PhoenixKitAutomation.Triggers.key_text({:a, 1}) == "{:a, 1}"
+    assert PhoenixKitAutomation.Triggers.key_text(<<1::1>>) == "<<1::size(1)>>"
   end
 
   test "json_safe keeps what JSON can hold" do
