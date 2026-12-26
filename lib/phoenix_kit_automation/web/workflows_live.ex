@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Templates, Workflows}
+  alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
   def mount(_params, _session, socket) do
@@ -35,7 +36,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       archived_count: length(Workflows.list(statuses: ["archived"])),
       stats: Workflows.run_stats(24),
       live: Workflows.live_counts(),
-      held_up: Workflows.queued_behind_waiting()
+      breakdown: Workflows.live_breakdown()
     )
   end
 
@@ -216,14 +217,27 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text(%Ecto.Changeset{} = cs), do: first_error(cs)
   def reason_text(r), do: inspect(r, limit: 4)
 
-  # A run waiting for an approval or a timer keeps its place among the runs
-  # at once, so the queue can stand still behind it.
-  defp queued_text({queued, waiting}) do
-    runs = if queued == 1, do: "1 run is queued", else: "#{queued} runs are queued"
-    behind = if waiting == 1, do: "1 run", else: "#{waiting} runs"
-
-    "#{runs} behind #{behind} waiting for an approval or a timer: a waiting run keeps its place among the runs at once (Settings in the editor)."
+  # The runs going, in the three parts the engine tells apart: working
+  # (holding a slot), waiting for a person (no slot) and queued.
+  defp breakdown_text(%{working: w, waiting: a, queued: q}) do
+    [{w, "running"}, {a, "waiting for a person"}, {q, "queued"}]
+    |> Enum.filter(fn {n, _} -> n > 0 end)
+    |> Enum.map_join(" · ", fn {n, label} -> "#{n} #{label}" end)
   end
+
+  # The opt-in cap ("Runs waiting for a person, at most") is reached and
+  # runs are queued behind it.
+  defp capped_text(%Workflow{} = wf, %{waiting: a, queued: q}) when q > 0 do
+    case Engine.max_waiting(wf.settings) do
+      cap when is_integer(cap) and a >= cap ->
+        "No new run starts while #{a} wait for a person: the limit is #{cap} (Settings in the editor)."
+
+      _ ->
+        nil
+    end
+  end
+
+  defp capped_text(_wf, _counts), do: nil
 
   defp first_error(cs) do
     Enum.map_join(cs.errors, ", ", fn {f, {msg, _}} -> "#{f} #{msg}" end)
@@ -409,8 +423,11 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                   </div>
                 </div>
 
-                <p :if={@held_up[wf.uuid]} id={"wf-held-up-" <> wf.uuid} class="text-xs text-warning">
-                  {queued_text(@held_up[wf.uuid])}
+                <p :if={@breakdown[wf.uuid]} id={"wf-live-" <> wf.uuid} class="text-xs text-base-content/70">
+                  {breakdown_text(@breakdown[wf.uuid])}
+                </p>
+                <p :if={@breakdown[wf.uuid] && capped_text(wf, @breakdown[wf.uuid])} id={"wf-held-up-" <> wf.uuid} class="text-xs text-warning">
+                  {capped_text(wf, @breakdown[wf.uuid])}
                 </p>
 
                 <%!-- One row: Edit filled, the rest outlined, the menu at the

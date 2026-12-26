@@ -12,6 +12,17 @@ defmodule PhoenixKitAutomation.EngineTest do
     Workflows.get_run(run.uuid)
   end
 
+  defp line, do: graph([{"s", @manual, %{}}, {"d", "test.double", %{}}], [{"s", "out", "d"}])
+
+  defp asking,
+    do: graph([{"s", @manual, %{}}, {"ask", "automation.approval", %{}}], [{"s", "out", "ask"}])
+
+  defp waiting,
+    do:
+      graph([{"s", @manual, %{}}, {"w", "automation.wait", %{"minutes" => 60}}], [
+        {"s", "out", "w"}
+      ])
+
   defp step(run, node, occ \\ ""),
     do: run |> Workflows.steps() |> Enum.find(&(&1.node_id == node and &1.occurrence == occ))
 
@@ -247,23 +258,121 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert step(run, "slow").error["kind"] == "timeout"
   end
 
-  test "max_concurrency queues runs until a slot frees" do
-    wf =
-      workflow(
-        graph([{"s", @manual, %{}}, {"ask", "automation.approval", %{}}], [{"s", "out", "ask"}]),
-        %{"max_concurrency" => 1}
-      )
+  describe "max_concurrency" do
+    test "queues runs that would work while the slots are taken" do
+      wf = workflow(line(), %{"max_concurrency" => 1})
 
-    {:ok, first} = Engine.start_run(wf, %{})
-    {:ok, second} = Engine.start_run(wf, %{})
-    drain()
-    assert Workflows.get_run(first.uuid).status == "running"
-    assert Workflows.get_run(second.uuid).status == "queued"
+      # Not drained: the first run's step is ready, so it is working.
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
+      assert Workflows.get_run(first.uuid).status == "running"
+      assert Workflows.get_run(second.uuid).status == "queued"
 
-    {:ok, _} = Engine.decide(step(first, "ask"), "approved")
-    drain()
-    assert Workflows.get_run(first.uuid).status == "succeeded"
-    assert Workflows.get_run(second.uuid).status == "running"
+      drain()
+      assert Workflows.get_run(first.uuid).status == "succeeded"
+      assert Workflows.get_run(second.uuid).status == "succeeded"
+    end
+
+    test "a run at a Wait keeps its slot" do
+      wf = workflow(waiting(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      drain()
+      assert step(first, "w").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "queued"
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(second.uuid).status == "queued"
+    end
+
+    test "a run waiting for a person frees its slot, and the queued run starts" do
+      wf = workflow(asking(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      assert Workflows.get_run(second.uuid).status == "queued"
+
+      # The first reaches "Ask a person": the second starts then, not at
+      # the next tick.
+      drain()
+      assert step(first, "ask").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "running"
+      assert step(second, "ask").status == "waiting"
+      assert Engine.waiting_for_person?(Workflows.get_run(first.uuid))
+    end
+
+    test "an answered run carries on to the end, over the limit" do
+      wf = workflow(asking(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      drain()
+
+      {:ok, _} = Engine.decide(step(first, "ask"), "approved")
+      {:ok, _} = Engine.decide(step(second, "ask"), "rejected")
+      drain()
+      assert Workflows.get_run(first.uuid).status == "succeeded"
+      assert Workflows.get_run(second.uuid).status == "succeeded"
+    end
+
+    test "a branch still working holds the slot while another waits for a person" do
+      g =
+        graph(
+          [
+            {"s", @manual, %{}},
+            {"ask", "automation.approval", %{}},
+            {"w", "automation.wait", %{"minutes" => 60}}
+          ],
+          [{"s", "out", "ask"}, {"s", "out", "w"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      drain()
+      assert step(first, "ask").status == "waiting"
+      refute Engine.waiting_for_person?(Workflows.get_run(first.uuid))
+      assert Workflows.get_run(second.uuid).status == "queued"
+    end
+
+    test "max_waiting stops admission while that many wait for a person" do
+      wf = workflow(asking(), %{"max_concurrency" => 1, "max_waiting" => 2})
+      runs = for _ <- 1..4, do: elem(Engine.start_run(wf, %{}), 1)
+      drain()
+
+      assert Enum.map(runs, &Workflows.get_run(&1.uuid).status) ==
+               ["running", "running", "queued", "queued"]
+
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(Enum.at(runs, 2).uuid).status == "queued"
+
+      {:ok, _} = Engine.decide(step(hd(runs), "ask"), "approved")
+      drain()
+      assert Workflows.get_run(hd(runs).uuid).status == "succeeded"
+      assert Workflows.get_run(Enum.at(runs, 2).uuid).status == "running"
+      assert Workflows.get_run(Enum.at(runs, 3).uuid).status == "queued"
+    end
+
+    test "the tick starts runs queued behind ones that wait for a person (a stuck install)" do
+      wf = workflow(asking(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      drain()
+
+      # As older code left it: queued behind a run waiting for a person,
+      # with nothing calling admit/1 since.
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      stuck =
+        Repo.insert!(%Run{
+          workflow_uuid: wf.uuid,
+          version_uuid: first.version_uuid,
+          status: "queued",
+          trigger: first.trigger,
+          input: %{},
+          inserted_at: now,
+          updated_at: now
+        })
+
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(stuck.uuid).status == "running"
+    end
   end
 
   test "a dedupe key starts one run" do

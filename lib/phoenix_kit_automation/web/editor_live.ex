@@ -364,6 +364,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       settings =
         %{
           "max_concurrency" => int(params["max_concurrency"], 4),
+          "max_waiting" => int(params["max_waiting"], nil),
           "budget" => budget(params["budget"]),
           "deadline_minutes" => int(params["deadline_minutes"], nil),
           "retry_failed_items" => params["retry_failed_items"] == "true",
@@ -1666,7 +1667,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
         <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">More runs wait in the queue. A run waiting for an approval or a Wait keeps its place.</span>
+        <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Runs waiting for a person, at most</span>
+        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="no limit" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">While this many wait for an approval, no new run starts until someone answers.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Budget per run ($)</span>

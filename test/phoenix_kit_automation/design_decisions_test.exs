@@ -216,21 +216,57 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
   end
 
   describe "runs waiting for a person" do
-    test "the card says the queue waits behind them", %{conn: conn} do
-      g =
-        graph([{"s", @manual, %{}}, {"a", "automation.approval", %{}}], [{"s", "out", "a"}])
+    defp asking_workflow(settings) do
+      g = graph([{"s", @manual, %{}}, {"a", "automation.approval", %{}}], [{"s", "out", "a"}])
+      workflow(g, settings)
+    end
 
-      wf = workflow(g, %{"max_concurrency" => 1})
+    test "the card counts them apart from running and queued", %{conn: conn} do
+      wf = asking_workflow(%{"max_concurrency" => 1})
+      {:ok, _} = Engine.start_run(wf, %{})
       {:ok, _} = Engine.start_run(wf, %{})
       drain()
-      {:ok, queued} = Engine.start_run(wf, %{})
-      drain()
-      assert Workflows.get_run(queued.uuid).status == "queued"
 
-      assert Workflows.queued_behind_waiting() == %{wf.uuid => {1, 1}}
+      assert Workflows.live_breakdown() == %{wf.uuid => %{working: 0, waiting: 2, queued: 0}}
 
       {:ok, view, _} = live(conn, path(""))
-      assert has_element?(view, "#wf-held-up-" <> wf.uuid, "1 run is queued behind 1 run waiting")
+      assert has_element?(view, "#wf-live-" <> wf.uuid, "2 waiting for a person")
+      refute has_element?(view, "#wf-held-up-" <> wf.uuid)
+    end
+
+    test "the card says when the opt-in limit holds the queue", %{conn: conn} do
+      wf = asking_workflow(%{"max_concurrency" => 1, "max_waiting" => 1})
+      {:ok, _} = Engine.start_run(wf, %{})
+      {:ok, _} = Engine.start_run(wf, %{})
+      drain()
+
+      assert Workflows.live_breakdown() == %{wf.uuid => %{working: 0, waiting: 1, queued: 1}}
+
+      {:ok, view, _} = live(conn, path(""))
+      assert has_element?(view, "#wf-live-" <> wf.uuid, "1 waiting for a person · 1 queued")
+      assert has_element?(view, "#wf-held-up-" <> wf.uuid, "the limit is 1")
+    end
+
+    test "the run list counts them and filters to them", %{conn: conn} do
+      wf = asking_workflow(%{"max_concurrency" => 1})
+      {:ok, asking} = Engine.start_run(wf, %{}, title: "Asks a person")
+      drain()
+      other = workflow(line())
+      {:ok, _} = Engine.start_run(other, %{}, title: "Works")
+
+      {:ok, view, _} = live(conn, Routes.path("/admin/automation/runs"))
+
+      assert has_element?(
+               view,
+               "#runs-live-counts",
+               "1 running · 1 waiting for a person · 0 queued"
+             )
+
+      {:ok, view, _} = live(conn, Routes.path("/admin/automation/runs?status=waiting"))
+      assert render(view) =~ "Asks a person"
+      refute render(view) =~ "Works"
+      assert [%{uuid: uuid}] = Workflows.runs(waiting_for_person: true)
+      assert uuid == asking.uuid
     end
   end
 

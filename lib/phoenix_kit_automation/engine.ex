@@ -7,7 +7,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   A run starts `queued` and is admitted while the workflow has fewer than
   `max_concurrency` runs going (`admit/1`, under a per-workflow advisory
-  lock). Admission writes the trigger's step as done, with the run's input as
+  lock); a run that only waits for a person is not counted. Admission writes the trigger's step as done, with the run's input as
   its output, and passes it on.
 
   Passing on (`emit`) writes one *arrival* per outgoing connection: live
@@ -212,21 +212,13 @@ defmodule PhoenixKitAutomation.Engine do
       repo().transaction(fn ->
         lock_workflow(workflow_uuid)
         wf = repo().get(Workflow, workflow_uuid)
-        max = max_concurrency(wf && wf.settings)
+        room = if wf, do: room(wf), else: 0
 
-        going =
-          repo().aggregate(
-            from(r in Run,
-              where: r.workflow_uuid == ^workflow_uuid and r.status in ["running", "paused"]
-            ),
-            :count
-          )
-
-        if wf && going < max do
+        if room > 0 do
           from(r in Run,
             where: r.workflow_uuid == ^workflow_uuid and r.status == "queued",
             order_by: [asc: r.inserted_at, asc: r.uuid],
-            limit: ^(max - going),
+            limit: ^room,
             lock: "FOR UPDATE SKIP LOCKED"
           )
           |> admissible(wf)
@@ -272,8 +264,61 @@ defmodule PhoenixKitAutomation.Engine do
 
   def held?(_run, _workflow), do: false
 
+  # How many queued runs may start now. A run that only waits for a person
+  # (`waiting_for_person/1`) holds no slot: its review can take days, and
+  # the queue would stand still behind it. When someone answers, it carries
+  # on at once, even over max_concurrency, as a person's retry does; there
+  # are never more of those than runs waiting. A run at a Wait (a timer)
+  # keeps its slot: it goes on by itself, and "Runs at once" still paces a
+  # "Wait, then call the API" workflow. `"max_waiting"` (opt-in) stops
+  # admission while that many runs wait for a person.
+  defp room(%Workflow{} = wf) do
+    runs =
+      from(r in Run, where: r.workflow_uuid == ^wf.uuid and r.status in ["running", "paused"])
+
+    waiting = repo().aggregate(waiting_for_person(runs), :count)
+    going = repo().aggregate(runs, :count) - waiting
+
+    case max_waiting(wf.settings) do
+      cap when is_integer(cap) and waiting >= cap -> 0
+      _ -> max(max_concurrency(wf.settings) - going, 0)
+    end
+  end
+
+  @doc """
+  Narrows a query of runs to those that only wait for a person: going
+  (running or paused), with a step at "Ask a person" and no other step
+  open (none ready, running, or at a Wait's timer). Such a run holds no
+  slot in `max_concurrency`.
+  """
+  def waiting_for_person(query) do
+    asking =
+      from(s in Step, where: s.status == "waiting" and is_nil(s.wake_at), select: s.run_uuid)
+
+    other_open =
+      from(s in Step,
+        where:
+          s.status in ["ready", "running"] or (s.status == "waiting" and not is_nil(s.wake_at)),
+        select: s.run_uuid
+      )
+
+    from(r in query,
+      where:
+        r.status in ["running", "paused"] and r.uuid in subquery(asking) and
+          r.uuid not in subquery(other_open)
+    )
+  end
+
+  @doc "Whether the run only waits for a person (see `waiting_for_person/1`)."
+  def waiting_for_person?(%Run{uuid: uuid}),
+    do: repo().exists?(waiting_for_person(from(r in Run, where: r.uuid == ^uuid)))
+
   defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0, do: n
   defp max_concurrency(_), do: 4
+
+  @doc false
+  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: n
+  def max_waiting(_), do: nil
 
   @doc false
   # The workflow's lock, held to the end of the transaction: runs are
@@ -494,7 +539,7 @@ defmodule PhoenixKitAutomation.Engine do
     with {:ok, {run, step}} <- result do
       broadcast_run(run)
       broadcast_step(step)
-      if Run.finished?(run), do: admit(run.workflow_uuid)
+      if frees_slot?(run), do: admit(run.workflow_uuid)
       {:ok, step}
     end
   end
@@ -840,7 +885,7 @@ defmodule PhoenixKitAutomation.Engine do
       {:ok, {:done, run, step}} ->
         broadcast_step(step)
         broadcast_run(run)
-        if Run.finished?(run), do: admit(run.workflow_uuid)
+        if frees_slot?(run), do: admit(run.workflow_uuid)
         {:ok, step}
 
       {:ok, other} ->
@@ -851,6 +896,11 @@ defmodule PhoenixKitAutomation.Engine do
         {:error, reason}
     end
   end
+
+  # A run that ended, or that now only waits for a person (this step, or
+  # one on another branch), frees its slot: the queue moves at once rather
+  # than at the next tick.
+  defp frees_slot?(run), do: Run.finished?(run) or waiting_for_person?(run)
 
   # A step that finished after its run ended (another branch failed it, or
   # it was cancelled) did its work: it is stored as cancelled with

@@ -38,13 +38,17 @@ defmodule PhoenixKitAutomation.ReviewFixesTest do
   test "an expired deadline fails the live run, cancels its wait, and admits a queued run" do
     wf =
       workflow(
-        graph([{"s", @manual, %{}}, {"ask", "automation.approval", %{}}], [{"s", "out", "ask"}]),
+        graph([{"s", @manual, %{}}, {"w", "automation.wait", %{"minutes" => 60}}], [
+          {"s", "out", "w"}
+        ]),
         %{"max_concurrency" => 1}
       )
 
+    # A Wait keeps its slot (one waiting for a person would not).
     {:ok, first} = Engine.start_run(wf)
     {:ok, second} = Engine.start_run(wf)
     drain()
+    assert Workflows.get_run(second.uuid).status == "queued"
 
     expired = NaiveDateTime.utc_now() |> NaiveDateTime.add(-60) |> NaiveDateTime.truncate(:second)
     first |> Ecto.Changeset.change(deadline_at: expired) |> Repo.update!()
@@ -54,7 +58,7 @@ defmodule PhoenixKitAutomation.ReviewFixesTest do
     first = Workflows.get_run(first.uuid)
     assert first.status == "failed"
     assert first.error["error"]["kind"] == "deadline"
-    assert Enum.any?(Workflows.steps(first), &(&1.node_id == "ask" and &1.status == "cancelled"))
+    assert Enum.any?(Workflows.steps(first), &(&1.node_id == "w" and &1.status == "cancelled"))
     assert Workflows.get_run(second.uuid).status == "running"
   end
 

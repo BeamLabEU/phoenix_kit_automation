@@ -34,14 +34,32 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     p = socket.assigns.params
     shown = socket.assigns.shown
 
+    # "waiting" is not a run status: it is the running and paused runs that
+    # only wait for a person, which hold no slot in "Runs at once".
+    {statuses, waiting?} =
+      case blank(p["status"]) do
+        "waiting" -> {nil, true}
+        nil -> {nil, false}
+        status -> {[status], false}
+      end
+
     runs =
       Workflows.runs(
         workflow: blank(p["workflow"]),
-        statuses: if(blank(p["status"]), do: [p["status"]]),
+        statuses: statuses,
+        waiting_for_person: waiting?,
         limit: shown + 1
       )
 
+    counts =
+      Workflows.live_breakdown(workflow: blank(p["workflow"]))
+      |> Map.values()
+      |> Enum.reduce(%{working: 0, waiting: 0, queued: 0}, fn c, acc ->
+        Map.merge(acc, c, fn _, a, b -> a + b end)
+      end)
+
     assign(socket,
+      counts: counts,
       runs: Enum.take(runs, shown),
       more?: length(runs) > shown,
       names: Map.new(socket.assigns.workflows, &{&1.uuid, &1.name})
@@ -90,8 +108,13 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
         <select name="status" class="select select-sm">
           <option value="">Any status</option>
           <option :for={s <- @statuses} value={s} selected={@params["status"] == s}>{status_label(s)}</option>
+          <option value="waiting" selected={@params["status"] == "waiting"}>Waiting for a person</option>
         </select>
       </form>
+
+      <p id="runs-live-counts" class="text-sm opacity-70">
+        Now: {@counts.working} running · {@counts.waiting} waiting for a person · {@counts.queued} queued
+      </p>
 
       <.table_default id="automation-runs" size="sm" fit>
         <.table_default_header>

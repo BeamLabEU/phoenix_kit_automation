@@ -254,6 +254,7 @@ defmodule PhoenixKitAutomation.Workflows do
       end
 
     q = if opts[:before], do: where(q, [r], r.inserted_at < ^opts[:before]), else: q
+    q = if opts[:waiting_for_person], do: Engine.waiting_for_person(q), else: q
     repo().all(q)
   end
 
@@ -282,49 +283,35 @@ defmodule PhoenixKitAutomation.Workflows do
   end
 
   @doc """
-  Workflows whose queue waits behind runs that only wait (every open step
-  waits for a person's decision or a timer): such a run keeps its place in
-  `max_concurrency`. `%{workflow_uuid => {queued, waiting}}`, only where
-  both are above zero.
+  The runs going now, per workflow uuid, in three parts:
+  `%{workflow_uuid => %{working: n, waiting: n, queued: n}}`. `waiting` is
+  the runs that only wait for a person (`Engine.waiting_for_person/1`, no
+  slot held), `working` the other running and paused ones. Only workflows
+  with a run going; `workflow:` narrows to one.
   """
-  def queued_behind_waiting do
-    waiting =
-      from(r in Run,
-        as: :run,
-        where:
-          r.status == "running" and
-            exists(
-              from(s in Step,
-                where: s.run_uuid == parent_as(:run).uuid and s.status == "waiting",
-                select: 1
-              )
-            ) and
-            not exists(
-              from(s in Step,
-                where: s.run_uuid == parent_as(:run).uuid and s.status in ["ready", "running"],
-                select: 1
-              )
-            ),
-        group_by: r.workflow_uuid,
-        select: {r.workflow_uuid, count(r.uuid)}
-      )
+  def live_breakdown(opts \\ []) do
+    counts = fn q ->
+      from(r in q, group_by: r.workflow_uuid, select: {r.workflow_uuid, count(r.uuid)})
       |> repo().all()
       |> Map.new()
-
-    if waiting == %{} do
-      %{}
-    else
-      uuids = Map.keys(waiting)
-
-      from(r in Run,
-        where: r.status == "queued" and r.workflow_uuid in ^uuids,
-        group_by: r.workflow_uuid,
-        select: {r.workflow_uuid, count(r.uuid)}
-      )
-      |> repo().all()
-      |> Map.new(fn {uuid, queued} -> {uuid, {queued, waiting[uuid]}} end)
     end
+
+    going = counts.(going_query(opts))
+    waiting = counts.(Engine.waiting_for_person(going_query(opts)))
+    queued = counts.(by_workflow(from(r in Run, where: r.status == "queued"), opts[:workflow]))
+
+    (Map.keys(going) ++ Map.keys(queued))
+    |> Enum.uniq()
+    |> Map.new(fn uuid ->
+      w = Map.get(waiting, uuid, 0)
+
+      {uuid,
+       %{working: Map.get(going, uuid, 0) - w, waiting: w, queued: Map.get(queued, uuid, 0)}}
+    end)
   end
+
+  defp going_query(opts),
+    do: by_workflow(from(r in Run, where: r.status in ["running", "paused"]), opts[:workflow])
 
   # A filter from a URL or a form: anything but a UUID filters nothing out
   # and nothing in (no rows), rather than raising.
