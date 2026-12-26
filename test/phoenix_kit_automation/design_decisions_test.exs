@@ -253,8 +253,7 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
     end
 
     defp get(url \\ "http://localhost/x"),
-      do:
-        Builtin.run_http(%{}, %{"url" => url, "method" => "get"}, %{})
+      do: Builtin.run_http(%{}, %{"url" => url, "method" => "get"}, %{})
 
     defp chunks_taken(n \\ 0) do
       receive do

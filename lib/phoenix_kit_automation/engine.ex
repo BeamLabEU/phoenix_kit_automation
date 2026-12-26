@@ -634,9 +634,12 @@ defmodule PhoenixKitAutomation.Engine do
 
       if latest && same_version?(latest, v),
         do: latest,
-        else: insert_numbered(v, if(latest, do: latest.number + 1, else: 1))
+        else: insert_numbered(v, next_number(latest))
     end)
   end
+
+  defp next_number(nil), do: 1
+  defp next_number(%Version{number: n}), do: n + 1
 
   defp insert_numbered(v, number) do
     case repo().insert(%{v | number: number}) do
