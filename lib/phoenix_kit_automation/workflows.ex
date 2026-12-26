@@ -234,6 +234,51 @@ defmodule PhoenixKitAutomation.Workflows do
     |> Map.new()
   end
 
+  @doc """
+  Workflows whose queue waits behind runs that only wait (every open step
+  waits for a person's decision or a timer): such a run keeps its place in
+  `max_concurrency`. `%{workflow_uuid => {queued, waiting}}`, only where
+  both are above zero.
+  """
+  def queued_behind_waiting do
+    waiting =
+      from(r in Run,
+        as: :run,
+        where:
+          r.status == "running" and
+            exists(
+              from(s in Step,
+                where: s.run_uuid == parent_as(:run).uuid and s.status == "waiting",
+                select: 1
+              )
+            ) and
+            not exists(
+              from(s in Step,
+                where: s.run_uuid == parent_as(:run).uuid and s.status in ["ready", "running"],
+                select: 1
+              )
+            ),
+        group_by: r.workflow_uuid,
+        select: {r.workflow_uuid, count(r.uuid)}
+      )
+      |> repo().all()
+      |> Map.new()
+
+    if waiting == %{} do
+      %{}
+    else
+      uuids = Map.keys(waiting)
+
+      from(r in Run,
+        where: r.status == "queued" and r.workflow_uuid in ^uuids,
+        group_by: r.workflow_uuid,
+        select: {r.workflow_uuid, count(r.uuid)}
+      )
+      |> repo().all()
+      |> Map.new(fn {uuid, queued} -> {uuid, {queued, waiting[uuid]}} end)
+    end
+  end
+
   # A filter from a URL or a form: anything but a UUID filters nothing out
   # and nothing in (no rows), rather than raising.
   defp by_workflow(q, nil), do: q

@@ -34,7 +34,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       workflows: workflows,
       archived_count: length(Workflows.list(statuses: ["archived"])),
       stats: Workflows.run_stats(24),
-      live: Workflows.live_counts()
+      live: Workflows.live_counts(),
+      held_up: Workflows.queued_behind_waiting()
     )
   end
 
@@ -204,6 +205,15 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text(r) when is_atom(r), do: r |> Atom.to_string() |> String.replace("_", " ")
   def reason_text(%Ecto.Changeset{} = cs), do: first_error(cs)
   def reason_text(r), do: inspect(r, limit: 4)
+
+  # A run waiting for an approval or a timer keeps its place among the runs
+  # at once, so the queue can stand still behind it.
+  defp queued_text({queued, waiting}) do
+    runs = if queued == 1, do: "1 run is queued", else: "#{queued} runs are queued"
+    behind = if waiting == 1, do: "1 run", else: "#{waiting} runs"
+
+    "#{runs} behind #{behind} waiting for an approval or a timer: a waiting run keeps its place among the runs at once (Settings in the editor)."
+  end
 
   defp first_error(cs) do
     Enum.map_join(cs.errors, ", ", fn {f, {msg, _}} -> "#{f} #{msg}" end)
@@ -388,6 +398,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                     <p class="text-sm sm:text-base font-semibold text-base-content truncate">{money(cost(@stats, wf.uuid))}</p>
                   </div>
                 </div>
+
+                <p :if={@held_up[wf.uuid]} id={"wf-held-up-" <> wf.uuid} class="text-xs text-warning">
+                  {queued_text(@held_up[wf.uuid])}
+                </p>
 
                 <%!-- One row: Edit filled, the rest outlined, the menu at the
                       far end; below 24rem the buttons show their icons only. --%>

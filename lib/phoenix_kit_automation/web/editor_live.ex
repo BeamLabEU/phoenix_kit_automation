@@ -1652,7 +1652,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
         <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">More runs wait in the queue.</span>
+        <span class="text-xs opacity-60">More runs wait in the queue. A run waiting for an approval or a Wait keeps its place.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Budget per run ($)</span>

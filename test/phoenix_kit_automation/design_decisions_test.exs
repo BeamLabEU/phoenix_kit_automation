@@ -191,4 +191,23 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       refute has_element?(view, "#runs-load-older")
     end
   end
+
+  describe "runs waiting for a person" do
+    test "the card says the queue waits behind them", %{conn: conn} do
+      g =
+        graph([{"s", @manual, %{}}, {"a", "automation.approval", %{}}], [{"s", "out", "a"}])
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, _} = Engine.start_run(wf, %{})
+      drain()
+      {:ok, queued} = Engine.start_run(wf, %{})
+      drain()
+      assert Workflows.get_run(queued.uuid).status == "queued"
+
+      assert Workflows.queued_behind_waiting() == %{wf.uuid => {1, 1}}
+
+      {:ok, view, _} = live(conn, path(""))
+      assert has_element?(view, "#wf-held-up-" <> wf.uuid, "1 run is queued behind 1 run waiting")
+    end
+  end
 end
