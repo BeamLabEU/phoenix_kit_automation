@@ -385,4 +385,56 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert Workflows.get_run(run.uuid).status == "succeeded"
     end
   end
+
+  defp payload_reads(n \\ 0) do
+    receive do
+      :payload_read -> payload_reads(n + 1)
+    after
+      0 -> n
+    end
+  end
+
+  describe "Collect" do
+    test "reads the elements' items once, when the last one arrives" do
+      me = self()
+      id = "payload-reads-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        id,
+        [:phoenix_kit_automation, :test, :repo, :query],
+        fn _, _, meta, _ ->
+          q = meta[:query] || ""
+
+          if String.contains?(q, "phoenix_kit_automation_arrivals") and
+               String.contains?(q, "payload") and "col" in (meta[:params] || []),
+             do: send(me, :payload_read)
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(id) end)
+
+      wf =
+        workflow(
+          graph(
+            [
+              {"start", @manual, %{}},
+              {"each", "automation.for_each", %{"list" => "{{ nums }}", "as" => "element"}},
+              {"dbl", "test.double", %{"field" => "element"}},
+              {"col", "automation.collect", %{"field" => "doubled", "pick" => "dbl"}}
+            ],
+            [{"start", "out", "each"}, {"each", "item", "dbl"}, {"dbl", "out", "col"}]
+          )
+        )
+
+      {:ok, run} = Engine.start_run(wf, %{"nums" => Enum.to_list(1..8)})
+      drain()
+
+      assert Workflows.get_run(run.uuid).status == "succeeded"
+      col = Enum.find(Workflows.steps(run), &(&1.node_id == "col"))
+      assert col.output["doubled"] == Enum.map(1..8, &(&1 * 2))
+
+      assert payload_reads() == 1
+    end
+  end
 end

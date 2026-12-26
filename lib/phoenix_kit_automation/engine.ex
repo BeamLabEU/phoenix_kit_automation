@@ -1495,9 +1495,13 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp merge_input(inputs), do: %{"inputs" => inputs}
 
+  # Called on every element's arrival: it counts the arrivals and reads only
+  # the scope's markers (no payloads), and reads the elements' items once,
+  # when all have arrived. Reading every payload on every arrival made a
+  # loop of n elements read n² items.
   defp check_collect(ctx, node, occ) do
     split_id = Graph.scopes(ctx.graph)[node["id"]]
-    rows = arrivals(ctx, node["id"], occ)
+    marks = arrival_marks(ctx, node["id"], occ)
 
     split_step =
       repo().one(
@@ -1506,16 +1510,17 @@ defmodule PhoenixKitAutomation.Engine do
         )
       )
 
-    item_rows = Enum.reject(rows, fn [_, so, _, _] -> so == "*" end)
-
     cond do
-      scope_skipped?(rows) ->
+      scope_skipped?(marks) ->
         skip(ctx, node, occ)
 
       not split_succeeded?(split_step) ->
         :wait
 
-      length(item_rows) == (split_step.output["count"] || 0) ->
+      element_arrivals(ctx, node["id"], occ) == (split_step.output["count"] || 0) ->
+        item_rows =
+          ctx |> arrivals(node["id"], occ) |> Enum.reject(fn [_, so, _, _] -> so == "*" end)
+
         field = get_in(node, ["settings", "field"]) |> blank_to("items")
         results = collect_results(item_rows, split_step, node)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
@@ -1523,6 +1528,34 @@ defmodule PhoenixKitAutomation.Engine do
       true ->
         :wait
     end
+  end
+
+  # The scope's markers (`source_occurrence = '*'`), without payloads.
+  defp arrival_marks(ctx, node_id, occ) do
+    repo().query!(
+      """
+      SELECT edge_id, source_occurrence, live, NULL
+      FROM #{table("phoenix_kit_automation_arrivals")}
+      WHERE run_uuid = $1 AND target_node = $2 AND target_occurrence = $3
+        AND source_occurrence = '*'
+      """,
+      [dump_uuid(ctx.run.uuid), node_id, occ]
+    ).rows
+  end
+
+  defp element_arrivals(ctx, node_id, occ) do
+    [[n]] =
+      repo().query!(
+        """
+        SELECT count(*)
+        FROM #{table("phoenix_kit_automation_arrivals")}
+        WHERE run_uuid = $1 AND target_node = $2 AND target_occurrence = $3
+          AND source_occurrence <> '*'
+        """,
+        [dump_uuid(ctx.run.uuid), node_id, occ]
+      ).rows
+
+    n
   end
 
   defp scope_skipped?(rows) do
