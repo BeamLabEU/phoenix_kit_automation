@@ -21,3 +21,13 @@ Panel: codex (GPT-6.3-Astra), grok (Grok 4.7), vibe (Mistral Large 4), kimi (K3.
 | A14 | Held-trigger badge hover-only | Problems-panel line with trigger, time and readable reason | Reachable on touch/keyboard. |
 | A15 | earlier_failures LIKE | **No change** | Measure first; an index is a migration. |
 | A16 | Ports break json_safe | Ports become an opaque placeholder | One clause. |
+
+
+## Final round (2026-12-26): items escalated to Max, decided with the panel
+
+Max delegated these to the panel (codex, agy, grok, kimi, vibe). His fixed rule: no deletion is on by default; any automatic delete is opted into.
+
+| # | Question | Decision | Why | Built |
+|---|---|---|---|---|
+| AU1 | Legacy `ai.video_frames` nodes (saved before `keep` existed) showed the new `files` default in the editor and switched to it on the next edit | A node field may declare `absent:`, the value for an existing node with nothing stored under the key; `Graph.settings/2` (editor, run page, engine, triggers) uses it, `Editing.add_node/4` still writes `default`. phoenix_kit_ai declares `absent: "inline"` on `keep` | All five seats agreed: the runtime already treats a missing `keep` as inline, so the editor contradicted what runs; a silent switch on rename changes what later nodes receive. `keep` is a storage mode, not a deletion. Automation needs nothing from AI (plain-map contract; older Automation ignores the key) | 80da467 (tests 4b193d2); AI side phoenix_kit_ai 0a76f5d |
+| DEL9 | Finished runs were deleted after 30 days by default (`prune_runs/1`, hourly from Tick) | Opt-in per workflow: "Delete finished runs automatically" box, off for every workflow new or upgraded; `keep_days` counts only while ticked (30 when blank). A `keep_days` stored by an old form save does **not** switch it on. Retry help explains the coupling: with runs kept, an item that failed three times is not tried again. Archive guard unchanged. README says nothing is deleted unless ticked | All seats flipped the default (Max's rule). kimi/codex: a stored number is not consent, so a new key, not `keep_days`, is the switch. codex: keeping failed rows makes the three-run retry cap permanent, which is the safer behaviour; say so instead of changing it | e5c212c (tests 4b193d2) |
