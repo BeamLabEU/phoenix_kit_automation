@@ -520,7 +520,10 @@ defmodule PhoenixKitAutomation.Engine do
   Pass `actor:` (the person's uuid) when a person asked for it. A re-run
   without one looks like a run started by another run: while its workflow is
   not on (switched off, back to draft or archived after being on) it is
-  held in the queue like those, until the workflow is on again.
+  held in the queue like those, until the workflow is on again, or until
+  the run it was made from is deleted by retention (`parent_run_uuid` is
+  then cleared, and a run with no parent is admitted like one a person
+  started).
   """
   def rerun_from(%Run{} = run, node_id, opts \\ []) do
     step =
