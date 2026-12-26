@@ -240,37 +240,15 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       on_exit(fn ->
         Application.delete_env(:phoenix_kit_automation, :allow_internal_urls)
         Application.delete_env(:phoenix_kit_automation, :req_options)
+        Application.delete_env(:phoenix_kit_automation, :test_answer)
       end)
     end
 
-    # An adapter answering with `chunks` (a stream) and `headers`, telling the
-    # test each chunk it hands out.
+    # The adapter (`Answer` below) answers with `chunks` (a stream) and
+    # `headers`, telling the test each chunk it hands out.
     defp answer(chunks, headers) do
-      me = self()
-
-      adapter = fn req ->
-        resp =
-          Enum.reduce(headers, Req.Response.new(status: 200), fn {k, v}, r ->
-            Req.Response.put_header(r, k, v)
-          end)
-
-        chunks = Stream.map(chunks, fn c -> send(me, :chunk) && c end)
-
-        case req.into do
-          fun when is_function(fun, 2) ->
-            Enum.reduce_while(chunks, {req, resp}, fn c, acc ->
-              case fun.({:data, c}, acc) do
-                {:cont, acc} -> {:cont, acc}
-                {:halt, acc} -> {:halt, acc}
-              end
-            end)
-
-          _ ->
-            {req, %{resp | body: Enum.join(chunks)}}
-        end
-      end
-
-      Application.put_env(:phoenix_kit_automation, :req_options, adapter: adapter)
+      Application.put_env(:phoenix_kit_automation, :test_answer, {chunks, headers, self()})
+      Application.put_env(:phoenix_kit_automation, :req_options, adapter: __MODULE__.Answer)
     end
 
     defp get(url \\ "http://localhost/x"),
@@ -405,7 +383,9 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
         fn _, _, meta, _ ->
           q = meta[:query] || ""
 
-          if String.contains?(q, "phoenix_kit_automation_arrivals") and
+          # Reads only (each arrival's insert carries its payload too).
+          if String.starts_with?(String.trim_leading(q), "SELECT") and
+               String.contains?(q, "phoenix_kit_automation_arrivals") and
                String.contains?(q, "payload") and "col" in (meta[:params] || []),
              do: send(me, :payload_read)
         end,
@@ -469,6 +449,34 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       html = render_click(view, "panel", %{"panel" => "workflow"})
       assert html =~ "running"
       assert html =~ "note 16"
+    end
+  end
+end
+
+defmodule PhoenixKitAutomation.DesignDecisionsTest.Answer do
+  @moduledoc false
+
+  def run(req) do
+    {chunks, headers, pid} = Application.fetch_env!(:phoenix_kit_automation, :test_answer)
+
+    resp =
+      Enum.reduce(headers, Req.Response.new(status: 200), fn {k, v}, r ->
+        Req.Response.put_header(r, k, v)
+      end)
+
+    chunks = Stream.map(chunks, fn c -> send(pid, :chunk) && c end)
+
+    case req.into do
+      fun when is_function(fun, 2) ->
+        Enum.reduce_while(chunks, {req, resp}, fn c, acc ->
+          case fun.({:data, c}, acc) do
+            {:cont, acc} -> {:cont, acc}
+            {:halt, acc} -> {:halt, acc}
+          end
+        end)
+
+      _ ->
+        {req, %{resp | body: Enum.join(chunks)}}
     end
   end
 end

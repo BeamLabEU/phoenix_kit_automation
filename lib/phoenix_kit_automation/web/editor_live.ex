@@ -360,13 +360,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   # ── workflow ─────────────────────────────────────────────────────────
 
-  # The Settings panel lists versions: read when it opens and when the
-  # workflow changes while it is open, not on every render.
-  defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
-    do: assign(socket, versions: Workflows.version_list(wf))
-
-  defp load_versions(socket), do: socket
-
   def handle_event("workflow_meta", params, socket) do
     if edit?(socket) do
       settings =
@@ -1653,6 +1646,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     </div>
     """
   end
+
+  # The Settings panel lists versions: read when it opens and when the
+  # workflow changes while it is open, not on every render.
+  defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
+    do: assign(socket, versions: Workflows.version_list(wf))
+
+  defp load_versions(socket), do: socket
 
   defp workflow_panel(assigns) do
 
