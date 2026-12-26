@@ -257,7 +257,7 @@ defmodule PhoenixKitAutomation.Graph do
   defp missing?(stored, field) do
     case Map.fetch(stored, field.key) do
       {:ok, value} -> blank?(value) and (blank?(field.default) or Node.shown?(field, stored))
-      :error -> blank?(field.default)
+      :error -> blank?(Node.fallback(field))
     end
   end
 
@@ -359,9 +359,15 @@ defmodule PhoenixKitAutomation.Graph do
       else: stack
   end
 
-  @doc "The node's settings: stored values over the spec's defaults."
+  @doc """
+  The node's settings: stored values over the spec's defaults (a field's
+  `absent` value, when it declares one, for a key the node has nothing
+  stored under: see `Node.fallback/1`).
+  """
   def settings(node, %Node{settings: fields}) do
-    defaults = for f <- fields, f.default != nil, into: %{}, do: {f.key, f.default}
+    defaults =
+      for f <- fields, not is_nil(Node.fallback(f)), into: %{}, do: {f.key, Node.fallback(f)}
+
     Map.merge(defaults, node_settings(node))
   end
 

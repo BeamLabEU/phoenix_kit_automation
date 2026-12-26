@@ -9,6 +9,23 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :double},
         settings: [%{key: "field", default: "n"}]
       },
+      # A setting added later whose new default differs from what nodes
+      # saved before it meant: `absent` is the old meaning.
+      %{
+        key: "test.keeper",
+        name: "Keeper",
+        run: {__MODULE__, :keeper},
+        settings: [
+          %{key: "label", type: :string},
+          %{
+            key: "keep",
+            type: :select,
+            default: "files",
+            absent: "inline",
+            options: [{"Files", "files"}, {"Inline", "inline"}]
+          }
+        ]
+      },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
@@ -56,6 +73,9 @@ defmodule PhoenixKitAutomation.Test.Nodes do
     {:ok, Enum.map(items, &%{key: "feed:#{&1}", title: "Item #{&1}", data: %{"n" => &1}}),
      from + length(items)}
   end
+
+  # Puts the `keep` setting it ran with into the item.
+  def keeper(_input, settings, _ctx), do: {:ok, %{"keep" => settings["keep"]}}
 
   # An item whose key is no text.
   def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}

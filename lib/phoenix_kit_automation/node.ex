@@ -25,7 +25,11 @@ defmodule PhoenixKitAutomation.Node do
                 options: {PhoenixKitAI, :automation_endpoint_options, []},
                 required: true},
               %{key: "image", label: "Image", type: :template,
-                default: "{{ file_uuid }}"}
+                default: "{{ file_uuid }}"},
+              %{key: "keep", label: "Keep as", type: :select,
+                options: ["files", "inline"],
+                default: "files",            # what a new node gets
+                absent: "inline"}            # what a node saved before the field existed means
             ],
             run: {MyModule, :run_judge},     # (input, settings, ctx) -> result
             timeout: 120_000,                # ms; the step's lease is this plus a minute
@@ -198,6 +202,7 @@ defmodule PhoenixKitAutomation.Node do
       type: to_type(get(map, :type)),
       required: get(map, :required) == true,
       default: get(map, :default),
+      absent: get(map, :absent),
       help: get(map, :help),
       placeholder: get(map, :placeholder),
       options: get(map, :options),
@@ -226,6 +231,18 @@ defmodule PhoenixKitAutomation.Node do
   end
 
   def shown?(_field, _settings), do: true
+
+  @doc """
+  The value a node has for a field it has nothing stored under.
+
+  `default` is what a new node gets. `absent`, when the field declares it, is
+  what an existing node saved before the field was added means: a provider
+  that adds a setting whose default changes behaviour declares the old
+  behaviour as `absent`, so old nodes keep it (in the editor too, and so on
+  the next save) instead of picking up the new default.
+  """
+  def fallback(%{absent: absent}) when not is_nil(absent), do: absent
+  def fallback(field), do: field[:default]
 
   @doc """
   What the node adds to the item, as `[{field, what it is}]`: its
