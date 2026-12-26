@@ -319,8 +319,9 @@ defmodule PhoenixKitAutomation.FitFixesTest do
     end
 
     test "whose start raises is held like any other, and starts once it can", %{wf: wf} do
-      # A port is nothing JSON can carry: the run's insert raises.
-      raw([%{key: "p1", data: %{"port" => hd(Port.list())}}, %{key: "p2", data: %{}}])
+      # An improper list is nothing JSON can carry: the run's start raises.
+      # (A port did this before json_safe/1 learned ports.)
+      raw([%{key: "p1", data: %{"bad" => [1 | 2]}}, %{key: "p2", data: %{}}])
 
       assert Triggers.poll(wf.uuid, :tick) == 1
       state = Workflows.get(wf.uuid)
