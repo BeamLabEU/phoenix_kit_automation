@@ -1670,9 +1670,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Runs waiting for a person, at most</span>
-        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="no limit" class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">While this many wait for an approval, no new run starts until someone answers.</span>
+        <span class="text-sm">Hold the queue when this many wait for a person</span>
+        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="never" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Budget per run ($)</span>

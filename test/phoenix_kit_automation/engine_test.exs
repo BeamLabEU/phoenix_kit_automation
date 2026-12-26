@@ -299,17 +299,51 @@ defmodule PhoenixKitAutomation.EngineTest do
       assert Engine.waiting_for_person?(Workflows.get_run(first.uuid))
     end
 
-    test "an answered run carries on to the end, over the limit" do
-      wf = workflow(asking(), %{"max_concurrency" => 1})
-      {:ok, first} = Engine.start_run(wf, %{})
-      {:ok, second} = Engine.start_run(wf, %{})
+    test "an answered run carries on at once, over the limit, and finishes" do
+      g =
+        graph(
+          [{"s", @manual, %{}}, {"ask", "automation.approval", %{}}, {"d", "test.double", %{}}],
+          [{"s", "out", "ask"}, {"ask", "approved", "d"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
       drain()
 
+      # Working (not drained), so the fourth queues.
+      {:ok, third} = Engine.start_run(wf, %{"n" => 3})
+      {:ok, fourth} = Engine.start_run(wf, %{"n" => 4})
+      assert Workflows.get_run(fourth.uuid).status == "queued"
+
       {:ok, _} = Engine.decide(step(first, "ask"), "approved")
-      {:ok, _} = Engine.decide(step(second, "ask"), "rejected")
+      {:ok, _} = Engine.decide(step(second, "ask"), "approved")
+      assert step(first, "d").status == "ready"
+      assert step(second, "d").status == "ready"
+      assert Workflows.get_run(fourth.uuid).status == "queued"
+
       drain()
       assert Workflows.get_run(first.uuid).status == "succeeded"
+      assert step(first, "d").output["d"] == 2
       assert Workflows.get_run(second.uuid).status == "succeeded"
+      assert step(third, "ask").status == "waiting"
+      assert Workflows.get_run(fourth.uuid).status == "running"
+    end
+
+    test "a run whose last working branch ends while another waits for a person frees its slot" do
+      g =
+        graph(
+          [{"s", @manual, %{}}, {"ask", "automation.approval", %{}}, {"d", "test.double", %{}}],
+          [{"s", "out", "ask"}, {"s", "out", "d"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
+      drain()
+      assert step(first, "d").status == "succeeded"
+      assert step(first, "ask").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "running"
     end
 
     test "a branch still working holds the slot while another waits for a person" do

@@ -266,23 +266,37 @@ defmodule PhoenixKitAutomation.Engine do
 
   # How many queued runs may start now. A run that only waits for a person
   # (`waiting_for_person/1`) holds no slot: its review can take days, and
-  # the queue would stand still behind it. When someone answers, it carries
-  # on at once, even over max_concurrency, as a person's retry does; there
-  # are never more of those than runs waiting. A run at a Wait (a timer)
-  # keeps its slot: it goes on by itself, and "Runs at once" still paces a
-  # "Wait, then call the API" workflow. `"max_waiting"` (opt-in) stops
-  # admission while that many runs wait for a person.
+  # the queue would stand still behind it. When someone answers (or a step
+  # of it is retried or passed on), it carries on at once, even over
+  # max_concurrency, as a person's retry does: it was admitted once and is
+  # not queued again, so a run answered while others still work goes over
+  # the limit until they finish. With `"max_waiting"` set (opt-in), admission
+  # stops while that many runs wait for a person, so at most max_concurrency
+  # + max_waiting runs are going. A run at a Wait (a timer) keeps its slot:
+  # it goes on by itself, and "Runs at once" still paces a "Wait, then call
+  # the API" workflow.
   defp room(%Workflow{} = wf) do
-    runs =
-      from(r in Run, where: r.workflow_uuid == ^wf.uuid and r.status in ["running", "paused"])
-
-    waiting = repo().aggregate(waiting_for_person(runs), :count)
-    going = repo().aggregate(runs, :count) - waiting
+    {going, waiting} = going_and_waiting(wf.uuid)
 
     case max_waiting(wf.settings) do
       cap when is_integer(cap) and waiting >= cap -> 0
-      _ -> max(max_concurrency(wf.settings) - going, 0)
+      _ -> max(max_concurrency(wf.settings) - (going - waiting), 0)
     end
+  end
+
+  # One statement, so both counts come from the same snapshot: two would
+  # each see the runs as they are then, and a run that ends between them
+  # would be subtracted from a count that no longer holds it.
+  defp going_and_waiting(workflow_uuid) do
+    this = from(r in Run, where: r.workflow_uuid == ^workflow_uuid)
+
+    from(r in this,
+      left_join: w in subquery(waiting_for_person(this) |> select([r], %{uuid: r.uuid})),
+      on: w.uuid == r.uuid,
+      where: r.status in ["running", "paused"],
+      select: {count(r.uuid), count(w.uuid)}
+    )
+    |> repo().one()
   end
 
   @doc """

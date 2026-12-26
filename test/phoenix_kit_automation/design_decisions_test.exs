@@ -245,6 +245,9 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       {:ok, view, _} = live(conn, path(""))
       assert has_element?(view, "#wf-live-" <> wf.uuid, "1 waiting for a person · 1 queued")
       assert has_element?(view, "#wf-held-up-" <> wf.uuid, "the limit is 1")
+
+      {:ok, view, _} = live(conn, path("/live"))
+      assert render(view) =~ "Held: 1 waiting for a person, the limit is 1"
     end
 
     test "the run list counts them and filters to them", %{conn: conn} do

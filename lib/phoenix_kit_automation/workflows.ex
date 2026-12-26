@@ -290,28 +290,26 @@ defmodule PhoenixKitAutomation.Workflows do
   with a run going; `workflow:` narrows to one.
   """
   def live_breakdown(opts \\ []) do
-    counts = fn q ->
-      from(r in q, group_by: r.workflow_uuid, select: {r.workflow_uuid, count(r.uuid)})
-      |> repo().all()
-      |> Map.new()
-    end
+    live =
+      by_workflow(
+        from(r in Run, where: r.status in ["queued", "running", "paused"]),
+        opts[:workflow]
+      )
 
-    going = counts.(going_query(opts))
-    waiting = counts.(Engine.waiting_for_person(going_query(opts)))
-    queued = counts.(by_workflow(from(r in Run, where: r.status == "queued"), opts[:workflow]))
-
-    (Map.keys(going) ++ Map.keys(queued))
-    |> Enum.uniq()
-    |> Map.new(fn uuid ->
-      w = Map.get(waiting, uuid, 0)
-
-      {uuid,
-       %{working: Map.get(going, uuid, 0) - w, waiting: w, queued: Map.get(queued, uuid, 0)}}
+    # One statement: the three counts come from the same snapshot.
+    from(r in live,
+      left_join: w in subquery(Engine.waiting_for_person(live) |> select([r], %{uuid: r.uuid})),
+      on: w.uuid == r.uuid,
+      group_by: r.workflow_uuid,
+      select:
+        {r.workflow_uuid, filter(count(r.uuid), r.status in ["running", "paused"]), count(w.uuid),
+         filter(count(r.uuid), r.status == "queued")}
+    )
+    |> repo().all()
+    |> Map.new(fn {uuid, going, waiting, queued} ->
+      {uuid, %{working: going - waiting, waiting: waiting, queued: queued}}
     end)
   end
-
-  defp going_query(opts),
-    do: by_workflow(from(r in Run, where: r.status in ["running", "paused"]), opts[:workflow])
 
   # A filter from a URL or a form: anything but a UUID filters nothing out
   # and nothing in (no rows), rather than raising.

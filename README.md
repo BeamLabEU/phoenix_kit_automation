@@ -15,7 +15,11 @@ watch, pause, step through, inspect and correct running work.
   already going keep the version they started with.
 - **Runs** are durable: every step of every item is a row, executed by Oban
   workers. A run survives a restart, retries per node, stops at its budget
-  or deadline, and respects the workflow's `max_concurrency`.
+  or deadline, and respects the workflow's `max_concurrency`. A run that
+  only waits for a person ("Ask a person") holds no slot, so the queue keeps
+  moving while staff review; answered, it carries on at once. A run at a
+  Wait keeps its slot. "Hold the queue when this many wait for a person"
+  (off by default) stops new runs while that many wait.
 - **Run history is kept**: nothing is deleted automatically unless a
   workflow's "Delete finished runs automatically" box is ticked (off for
   every workflow, new or upgraded; a "keep for" number saved before the
