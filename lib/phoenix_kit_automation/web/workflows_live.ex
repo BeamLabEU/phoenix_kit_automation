@@ -105,6 +105,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
              "#{wf.name} can't be switched on: " <> problems_text(problems)
            )}
 
+        {:error, :changed} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "#{wf.name} was published meanwhile: nothing was changed.")
+           |> load()}
+
         {:error, other} ->
           {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
       end
@@ -132,7 +138,9 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("run", %{"uuid" => uuid}, socket) do
     with true <- operate?(socket),
          %{status: status} = wf when status != "archived" <- Workflows.get(uuid) do
-      case Workflows.run_now(wf, %{}, actor: actor(socket), draft: wf.status != "active") do
+      # The version it runs (or ran, while it is off); the draft only for a
+      # workflow never switched on, which has no other.
+      case Workflows.run_now(wf, %{}, actor: actor(socket), draft: is_nil(wf.active_version_uuid)) do
         {:ok, run} ->
           {:noreply, push_navigate(socket, to: run_path(run))}
 
@@ -427,7 +435,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       size="xs"
                       class="shrink min-w-0"
                       aria-label="Run"
-                      title={if wf.status == "active", do: "Start a run now, with an empty item", else: "Start a run of the draft now, with an empty item"}
+                      title={if wf.active_version_uuid, do: "Start a run of the version it runs now, with an empty item", else: "Start a run of the draft now, with an empty item (it was never switched on)"}
                     >
                       <.icon name="hero-play" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Run</span>

@@ -1,6 +1,8 @@
 defmodule PhoenixKitAutomation.DesignDecisionsTest do
   use PhoenixKitAutomation.LiveCase, async: false
 
+  import Ecto.Query
+
   alias PhoenixKit.Utils.Routes
   alias PhoenixKitAutomation.{Engine, Workflows}
 
@@ -38,6 +40,18 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert run.version_uuid == wf.active_version_uuid
     end
 
+    test "on a workflow that is off, runs the version it ran, not the draft", %{conn: conn} do
+      wf = workflow(line())
+      {:ok, wf} = Workflows.deactivate(wf)
+      {:ok, _} = Workflows.save_graph(wf, graph([{"s", @manual, %{}}], []))
+
+      {:ok, view, _} = live(conn, path(""))
+      view |> element("#wf-run-" <> wf.uuid) |> render_click()
+
+      assert [run] = Workflows.runs(workflow: wf.uuid)
+      assert run.version_uuid == wf.active_version_uuid
+    end
+
     test "is not offered to someone who may only watch", %{conn: conn} do
       wf = workflow(line())
       {:ok, view, _} = live(as_viewer(conn), path(""))
@@ -69,6 +83,14 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert wf.active_version_uuid == v1
       assert length(Workflows.versions(wf)) == versions
       assert length(wf.graph["nodes"]) == 3
+
+      assert Engine.repo().exists?(
+               from(e in PhoenixKitAutomation.Schemas.Event,
+                 where:
+                   e.workflow_uuid == ^wf.uuid and e.kind == "activated" and
+                     fragment("?->>'how' = 'resume'", e.data)
+               )
+             )
     end
 
     test "reactivate/2 refuses a workflow never switched on" do

@@ -57,7 +57,7 @@ defmodule PhoenixKitAutomation.Workflows do
   def activate(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph, strict: true),
          {:ok, version} <- Engine.freeze(wf, actor, note) do
-      switch_on(wf, version, actor)
+      switch_on(wf, version, actor, :publish)
     end
   end
 
@@ -78,17 +78,23 @@ defmodule PhoenixKitAutomation.Workflows do
 
       %Version{} = version ->
         with {:ok, _} <- Graph.validate(version.graph, strict: true) do
-          switch_on(wf, version, actor)
+          switch_on(wf, version, actor, :resume)
         end
     end
   end
 
   # Under the row lock, so a poll's cursor written meanwhile is not lost.
-  defp switch_on(%Workflow{} = wf, %Version{} = version, actor) do
+  # A resume checks again, under the lock, that the version read before is
+  # still the one the workflow ran: a publish in between would otherwise be
+  # undone.
+  defp switch_on(%Workflow{} = wf, %Version{} = version, actor, how) do
     repo().transaction(fn ->
       fresh =
         repo().one(from(w in Workflow, where: w.uuid == ^wf.uuid, lock: "FOR UPDATE")) ||
           repo().rollback(:not_found)
+
+      if how == :resume and fresh.active_version_uuid != version.uuid,
+        do: repo().rollback(:changed)
 
       state =
         if fresh.status == "active",
@@ -108,7 +114,16 @@ defmodule PhoenixKitAutomation.Workflows do
       end
     end)
     |> tap(&changed/1)
-    |> tap(fn _ -> log(wf, "activated", actor, %{"version" => version.number}) end)
+    |> tap(fn
+      {:ok, _} ->
+        log(wf, "activated", actor, %{
+          "version" => version.number,
+          "how" => Atom.to_string(how)
+        })
+
+      _ ->
+        :ok
+    end)
   end
 
   # Switched on after being off, a schedule starts from now: the minutes that
