@@ -367,8 +367,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           "budget" => budget(params["budget"]),
           "deadline_minutes" => int(params["deadline_minutes"], nil),
           "retry_failed_items" => params["retry_failed_items"] == "true",
+          "delete_old_runs" => params["delete_old_runs"] == "true",
           "keep_days" => int(params["keep_days"], nil)
         }
+        # The days field is shown only while deletion is ticked: a form
+        # without it leaves the stored value as it is.
+        |> then(&if(Map.has_key?(params, "keep_days"), do: &1, else: Map.delete(&1, "keep_days")))
 
       with {:ok, wf} <-
              Workflows.update(socket.assigns.wf, %{
@@ -1678,13 +1682,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <input type="checkbox" name="retry_failed_items" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["retry_failed_items"] == true} disabled={!@edit} />
         <span>
           <span class="block text-sm">Try failed items again</span>
-          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not), up to three runs per item. Failed runs count while they are kept (below): an item failing less often than that keeps being tried.</span>
+          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts.</span>
         </span>
       </label>
-      <label class="flex flex-col gap-1">
+      <label class="flex items-start gap-2 cursor-pointer">
+        <input type="hidden" name="delete_old_runs" value="false" />
+        <input type="checkbox" name="delete_old_runs" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["delete_old_runs"] == true} disabled={!@edit} />
+        <span>
+          <span class="block text-sm">Delete finished runs automatically</span>
+          <span class="block text-xs opacity-60">Off by default: every run is kept until you delete it. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.</span>
+        </span>
+      </label>
+      <label :if={@wf.settings["delete_old_runs"] == true} class="flex flex-col gap-1">
         <span class="text-sm">Keep finished runs for (days)</span>
         <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, within the hour. What the workflow saved stays.</span>
+        <span class="text-xs opacity-60">Blank means 30.</span>
       </label>
     </form>
     <div class="divider my-1 text-xs">Versions</div>

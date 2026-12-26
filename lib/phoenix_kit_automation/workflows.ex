@@ -462,12 +462,15 @@ defmodule PhoenixKitAutomation.Workflows do
   defp changed(_), do: :ok
 
   @doc """
-  Deletes finished runs (done, failed, cancelled) older than each workflow's
-  `keep_days` setting (30 by default), with their steps and events, in
-  batches of `batch`. What the workflows saved (records) stays; trigger keys
-  stay too, so a deleted run's item does not start again. At most
-  `max_batches` batches per call (10 by default): a large backlog is worked
-  off over several calls. Returns the count.
+  Deletes finished runs (done, failed, cancelled) of the workflows that opted
+  in, with their steps and events, in batches of `batch`. Nothing is deleted
+  unless the workflow's `"delete_old_runs"` setting is `true` (the editor's
+  "Delete finished runs automatically", off for every workflow until someone
+  ticks it); then runs older than its `keep_days` (30 when blank) go. A
+  `keep_days` stored without the switch deletes nothing. What the workflows
+  saved (records) stays; trigger keys stay too, so a deleted run's item
+  does not start again. At most `max_batches` batches per call (10 by
+  default): a large backlog is worked off over several calls. Returns the count.
   """
   def prune_runs(opts \\ []) do
     batch = opts[:batch] || 1_000
@@ -481,17 +484,30 @@ defmodule PhoenixKitAutomation.Workflows do
         {:halt, {total, 0}}
 
       {uuid, settings}, {total, left} ->
-        days =
-          case settings && settings["keep_days"] do
-            n when is_integer(n) and n > 0 -> n
-            _ -> 30
-          end
+        case keep_days(settings) do
+          nil ->
+            {:cont, {total, left}}
 
-        {n, used} = prune_workflow(uuid, NaiveDateTime.add(now, -days * 86_400), batch, left)
-        {:cont, {total + n, left - used}}
+          days ->
+            {n, used} = prune_workflow(uuid, NaiveDateTime.add(now, -days * 86_400), batch, left)
+            {:cont, {total + n, left - used}}
+        end
     end)
     |> elem(0)
   end
+
+  @doc """
+  How many days a workflow keeps its finished runs: nil (for ever) unless
+  its settings opt in with `"delete_old_runs" => true`.
+  """
+  def keep_days(%{"delete_old_runs" => true} = settings) do
+    case settings["keep_days"] do
+      n when is_integer(n) and n > 0 -> n
+      _ -> 30
+    end
+  end
+
+  def keep_days(_settings), do: nil
 
   # Returns {deleted, batches used}. The delete repeats the conditions, so
   # a run reopened (retried) after it was picked is not deleted.
