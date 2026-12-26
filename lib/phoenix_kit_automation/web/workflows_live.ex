@@ -399,6 +399,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Runs</span>
                     </.button>
+                    <%!-- A run started by hand: on the running version, or
+                          the draft while it is not on (as Run test). --%>
+                    <.button
+                      :if={@operate}
+                      type="button"
+                      id={"wf-run-" <> wf.uuid}
+                      phx-click="run"
+                      phx-value-uuid={wf.uuid}
+                      variant="outline"
+                      size="xs"
+                      class="shrink min-w-0"
+                      aria-label="Run"
+                      title={if wf.status == "active", do: "Start a run now, with an empty item", else: "Start a run of the draft now, with an empty item"}
+                    >
+                      <.icon name="hero-play" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Run</span>
+                    </.button>
                     <div :if={@edit} class="dropdown dropdown-end ml-auto shrink-0">
                       <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
                         <.icon name="hero-ellipsis-vertical" class="w-4 h-4" />

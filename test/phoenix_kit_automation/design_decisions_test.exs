@@ -24,4 +24,24 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       end
     end
   end
+
+  describe "Run on the workflows page" do
+    test "starts a run of the running version and opens it", %{conn: conn} do
+      wf = workflow(line())
+      {:ok, view, _} = live(conn, path(""))
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               view |> element("#wf-run-" <> wf.uuid) |> render_click()
+
+      assert [run] = Workflows.runs(workflow: wf.uuid)
+      assert to =~ run.uuid
+      assert run.version_uuid == wf.active_version_uuid
+    end
+
+    test "is not offered to someone who may only watch", %{conn: conn} do
+      wf = workflow(line())
+      {:ok, view, _} = live(as_viewer(conn), path(""))
+      refute has_element?(view, "#wf-run-" <> wf.uuid)
+    end
+  end
 end

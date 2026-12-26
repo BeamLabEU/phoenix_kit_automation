@@ -18,9 +18,10 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       %{
         key: "automation.manual",
         name: "Start by hand",
-        description: "Run it from the editor or the Runs page, with an item you type or pick.",
+        description:
+          "Run it by hand: Run test in the editor, with an item you type or pick, or Run on the workflows page.",
         details:
-          "Starts a run only when someone presses Run test in the editor or Run on the workflows page. The run starts with the item typed or picked there (JSON). Use it for workflows you start by hand, or while building one.",
+          "Starts a run only when someone presses Run test in the editor (the run starts with the item typed or picked there, as JSON) or Run on the workflow's card on the workflows page (the run starts with an empty item). Use it for workflows you start by hand, or while building one.",
         category: "Triggers",
         icon: "hero-play",
         kind: :trigger,
