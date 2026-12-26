@@ -76,4 +76,67 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert {:error, :never_on} = Workflows.reactivate(wf)
     end
   end
+
+  describe "a schedule switched back on" do
+    defp put_state(wf, state) do
+      wf |> Ecto.Changeset.change(trigger_state: state) |> Engine.repo().update!()
+    end
+
+    test "starts from now, not with the minutes that passed while it was off" do
+      g =
+        graph(
+          [{"t", "automation.schedule", %{"cron" => "* * * * *"}}, {"d", "test.double", %{}}],
+          [{"t", "out", "d"}]
+        )
+
+      wf = workflow(g)
+      ten_ago = PhoenixKitAutomation.Cron.slot(DateTime.add(DateTime.utc_now(), -600))
+      {:ok, wf} = Workflows.deactivate(wf)
+      wf = put_state(wf, %{"t" => %{"cursor" => ten_ago}})
+
+      {:ok, wf} = Workflows.reactivate(wf)
+      refute Map.has_key?(wf.trigger_state["t"], "cursor")
+
+      # Only the current minute: without the reset the ten passed while off
+      # would start a run each.
+      assert PhoenixKitAutomation.Triggers.poll(wf.uuid, :tick) == 1
+    end
+
+    test "a trigger on a schedule drops its batch position but keeps its item cursor" do
+      g =
+        graph(
+          [
+            {"f", "test.feed", %{"when" => "schedule", "when_cron" => "0 9 * * *"}},
+            {"d", "test.double", %{}}
+          ],
+          [{"f", "out", "d"}]
+        )
+
+      wf = workflow(g)
+      {:ok, wf} = Workflows.deactivate(wf)
+
+      wf =
+        put_state(wf, %{
+          "f" => %{"cursor" => 4, "checked" => "2026-01-01T08:00", "draining" => true, "gen" => 3}
+        })
+
+      {:ok, wf} = Workflows.reactivate(wf)
+      assert wf.trigger_state["f"]["cursor"] == 4
+      assert wf.trigger_state["f"]["draining"] == false
+      refute Map.has_key?(wf.trigger_state["f"], "checked")
+    end
+
+    test "publishing changes while on keeps the schedule's place" do
+      g =
+        graph(
+          [{"t", "automation.schedule", %{"cron" => "* * * * *"}}, {"d", "test.double", %{}}],
+          [{"t", "out", "d"}]
+        )
+
+      wf = workflow(g)
+      wf = put_state(wf, %{"t" => %{"cursor" => "2026-01-01T08:00"}})
+      {:ok, wf} = Workflows.activate(wf)
+      assert wf.trigger_state["t"]["cursor"] == "2026-01-01T08:00"
+    end
+  end
 end

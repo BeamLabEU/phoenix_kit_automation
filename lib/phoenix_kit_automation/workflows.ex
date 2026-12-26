@@ -11,7 +11,7 @@ defmodule PhoenixKitAutomation.Workflows do
 
   import Ecto.Query, except: [update: 2, update: 3]
 
-  alias PhoenixKitAutomation.{Engine, Graph}
+  alias PhoenixKitAutomation.{Engine, Graph, Triggers}
   alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, Version, Workflow}
 
   defp repo, do: Engine.repo()
@@ -83,12 +83,58 @@ defmodule PhoenixKitAutomation.Workflows do
     end
   end
 
+  # Under the row lock, so a poll's cursor written meanwhile is not lost.
   defp switch_on(%Workflow{} = wf, %Version{} = version, actor) do
-    wf
-    |> Ecto.Changeset.change(status: "active", active_version_uuid: version.uuid)
-    |> repo().update()
+    repo().transaction(fn ->
+      fresh =
+        repo().one(from(w in Workflow, where: w.uuid == ^wf.uuid, lock: "FOR UPDATE")) ||
+          repo().rollback(:not_found)
+
+      state =
+        if fresh.status == "active",
+          do: fresh.trigger_state,
+          else: restart_schedules(fresh.trigger_state, version.graph)
+
+      fresh
+      |> Ecto.Changeset.change(
+        status: "active",
+        active_version_uuid: version.uuid,
+        trigger_state: state
+      )
+      |> repo().update()
+      |> case do
+        {:ok, updated} -> updated
+        {:error, cs} -> repo().rollback(cs)
+      end
+    end)
     |> tap(&changed/1)
     |> tap(fn _ -> log(wf, "activated", actor, %{"version" => version.number}) end)
+  end
+
+  # Switched on after being off, a schedule starts from now: the minutes that
+  # passed while it was off are not run late (they would be, up to a quarter
+  # of an hour back). A trigger on a schedule also drops a batch it was
+  # draining; its item cursor stays, so the next batch takes what was left.
+  # A trigger that runs as items arrive keeps its cursor: that is where it
+  # carries on.
+  defp restart_schedules(state, graph) do
+    Enum.reduce(Graph.triggers(graph), state || %{}, fn node, acc ->
+      id = node["id"]
+
+      case {Map.get(acc, id), node["type"], Triggers.run_mode(node)} do
+        {nil, _, _} ->
+          acc
+
+        {node_state, "automation.schedule", _} ->
+          Map.put(acc, id, Map.delete(node_state, "cursor"))
+
+        {node_state, _, {:schedule, _}} ->
+          Map.put(acc, id, node_state |> Map.drop(["checked", "slot"]) |> Map.put("draining", false))
+
+        _ ->
+          acc
+      end
+    end)
   end
 
   @doc "Stops triggers starting runs (runs in flight go on)."
