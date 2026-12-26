@@ -84,15 +84,17 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("switch_view", _, socket), do: {:noreply, socket}
 
   # A workflow never switched on asks how its trigger should run first, in
-  # the editor; one switched off before goes back on as it was.
+  # the editor; one switched off before goes back on as it was: with the
+  # version it ran, not the draft (that is published from the editor).
   def handle_event("activate", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
-      case wf.active_version_uuid && Workflows.activate(wf, actor(socket)) do
+      case wf.active_version_uuid && Workflows.reactivate(wf, actor(socket)) do
         nil ->
           {:noreply, push_navigate(socket, to: workflow_path(wf) <> "?switch_on=1")}
 
         {:ok, _} ->
-          {:noreply, socket |> put_flash(:info, "#{wf.name} is on.") |> load()}
+          {:noreply,
+           socket |> put_flash(:info, "#{wf.name} is on, with the version it ran before.") |> load()}
 
         {:error, problems} when is_list(problems) ->
           {:noreply,

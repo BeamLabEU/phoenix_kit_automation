@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Workflows do
       {:ok, wf} = Workflows.create(%{name: "Judge new Instagram media"})
       {:ok, wf} = Workflows.save_graph(wf, graph)
       {:ok, wf} = Workflows.activate(wf)        # freezes a version; triggers start polling
+      {:ok, wf} = Workflows.reactivate(wf)      # back on after Off, with the version it ran
       {:ok, run} = Workflows.run_now(wf, %{"media_uuid" => "…"})
   """
 
@@ -56,12 +57,38 @@ defmodule PhoenixKitAutomation.Workflows do
   def activate(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph, strict: true),
          {:ok, version} <- Engine.freeze(wf, actor, note) do
-      wf
-      |> Ecto.Changeset.change(status: "active", active_version_uuid: version.uuid)
-      |> repo().update()
-      |> tap(&changed/1)
-      |> tap(fn _ -> log(wf, "activated", actor, %{"version" => version.number}) end)
+      switch_on(wf, version, actor)
     end
+  end
+
+  @doc """
+  Switches back on a workflow that was on before, with the version it ran
+  then (`active_version_uuid`), checked strictly again. Changes made to the
+  draft since stay a draft until they are published (`activate/3`, the
+  editor's Publish changes). One never switched on has no such version:
+  `{:error, :never_on}`.
+  """
+  def reactivate(wf, actor \\ nil)
+  def reactivate(%Workflow{active_version_uuid: nil}, _actor), do: {:error, :never_on}
+
+  def reactivate(%Workflow{active_version_uuid: v} = wf, actor) do
+    case get_version(v) do
+      nil ->
+        {:error, :version_not_found}
+
+      %Version{} = version ->
+        with {:ok, _} <- Graph.validate(version.graph, strict: true) do
+          switch_on(wf, version, actor)
+        end
+    end
+  end
+
+  defp switch_on(%Workflow{} = wf, %Version{} = version, actor) do
+    wf
+    |> Ecto.Changeset.change(status: "active", active_version_uuid: version.uuid)
+    |> repo().update()
+    |> tap(&changed/1)
+    |> tap(fn _ -> log(wf, "activated", actor, %{"version" => version.number}) end)
   end
 
   @doc "Stops triggers starting runs (runs in flight go on)."
