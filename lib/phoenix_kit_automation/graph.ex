@@ -246,8 +246,19 @@ defmodule PhoenixKitAutomation.Graph do
         %Node{settings: fields} <- [reg[n["type"]]],
         f <- fields,
         f.required,
-        blank?(get_in(n, ["settings", f.key])) and blank?(f.default),
+        missing?(node_settings(n), f),
         do: {n["id"], "#{n["name"] || n["id"]}: #{f.label} is required"}
+  end
+
+  # A required setting is missing when nothing is stored and it has no
+  # default, and also when it was stored empty: `settings/2` lets a stored
+  # value, an empty one too, stand over the default, so the run would get
+  # the empty value. (A field that is not shown is not asked for.)
+  defp missing?(stored, field) do
+    case Map.fetch(stored, field.key) do
+      {:ok, value} -> blank?(value) and (blank?(field.default) or Node.shown?(field, stored))
+      :error -> blank?(field.default)
+    end
   end
 
   defp blank?(v), do: v in [nil, "", []]
@@ -255,6 +266,14 @@ defmodule PhoenixKitAutomation.Graph do
   @doc "Node ids in an order where every node comes after its sources."
   def topo_sort(graph) do
     ids = Enum.map(nodes(graph), & &1["id"])
+
+    # A connection to or from a node that is not there (`validate/2` names
+    # it) takes no part in the order.
+    graph = %{
+      "nodes" => nodes(graph),
+      "edges" => Enum.filter(edges(graph), &(&1["from"] in ids and &1["to"] in ids))
+    }
+
     indeg = Map.new(ids, &{&1, length(incoming(graph, &1))})
     queue = for {id, 0} <- indeg, do: id
     do_topo(graph, queue, indeg, [])
