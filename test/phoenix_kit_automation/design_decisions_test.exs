@@ -139,4 +139,24 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert wf.trigger_state["t"]["cursor"] == "2026-01-01T08:00"
     end
   end
+
+  describe "the run page" do
+    test "keeps only the selected node's step data, and shows it", %{conn: conn} do
+      wf = workflow(line())
+      {:ok, run} = Engine.start_run(wf, %{"n" => 21})
+      drain()
+
+      {:ok, view, _} = live(conn, path("/runs/" <> run.uuid))
+      render_click(view, "select_node", %{"node" => "d"})
+
+      assigns = :sys.get_state(view.pid).socket.assigns
+      assert Enum.all?(assigns.steps, &(&1.output == nil and &1.input == %{}))
+      assert [%{node_id: "d", output: %{} = output}] = assigns.node_steps
+      assert output != %{}
+      assert render(view) =~ "42"
+
+      render_click(view, "select_node", %{"node" => "s"})
+      assert [%{node_id: "s"}] = :sys.get_state(view.pid).socket.assigns.node_steps
+    end
+  end
 end

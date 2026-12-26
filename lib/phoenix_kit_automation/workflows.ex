@@ -272,6 +272,53 @@ defmodule PhoenixKitAutomation.Workflows do
   def steps(%Run{uuid: uuid}),
     do: repo().all(from(s in Step, where: s.run_uuid == ^uuid, order_by: [asc: s.inserted_at]))
 
+  # What a step is without the item it carries: enough to draw a run and list
+  # its steps.
+  @step_state_fields [
+    :uuid,
+    :run_uuid,
+    :node_id,
+    :occurrence,
+    :status,
+    :ports,
+    :error,
+    :attempt,
+    :cost,
+    :duration_ms,
+    :wake_at,
+    :started_at,
+    :finished_at,
+    :inserted_at,
+    :updated_at
+  ]
+
+  @doc """
+  A run's steps without their data (input, settings, changed settings and
+  output stay at their defaults), oldest first: for a page that draws the
+  run and reloads it on every change. `steps/2` reads one node's in full.
+  """
+  def step_states(%Run{uuid: uuid}),
+    do:
+      repo().all(
+        from(s in Step,
+          where: s.run_uuid == ^uuid,
+          order_by: [asc: s.inserted_at],
+          select: struct(s, ^@step_state_fields)
+        )
+      )
+
+  @doc "One node's steps in a run, in full, oldest first."
+  def steps(%Run{uuid: uuid}, node_id) when is_binary(node_id),
+    do:
+      repo().all(
+        from(s in Step,
+          where: s.run_uuid == ^uuid and s.node_id == ^node_id,
+          order_by: [asc: s.inserted_at]
+        )
+      )
+
+  def steps(%Run{}, _node_id), do: []
+
   def get_step(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Step, u)
 
   def events(%Run{uuid: uuid}),

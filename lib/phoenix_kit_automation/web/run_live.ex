@@ -61,8 +61,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end
   end
 
+  # Every step without its data (the drawing and the step list need only the
+  # states), and the selected node's steps in full for the inspector: a run
+  # of thousands of steps reloads on every change without reading them all.
   defp load(socket, run) do
-    steps = Workflows.steps(run)
+    steps = Workflows.step_states(run)
 
     selected =
       socket.assigns.selected ||
@@ -71,7 +74,14 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
     socket
     |> assign(run: run, steps: steps, events: Workflows.events(run), selected: selected)
+    |> assign(node_steps: Workflows.steps(run, selected))
     |> assign(overlay: Display.overlay(socket.assigns.graph, steps))
+  end
+
+  defp select_node(socket, id) do
+    socket
+    |> assign(selected: id, step_uuid: nil, editing: nil, tab: :steps)
+    |> assign(node_steps: Workflows.steps(socket.assigns.run, id))
   end
 
   @impl true
@@ -94,17 +104,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   @impl true
   def handle_event("flow:select", %{"nodes" => [id | _]}, socket),
-    do: {:noreply, assign(socket, selected: id, step_uuid: nil, editing: nil, tab: :steps)}
+    do: {:noreply, select_node(socket, id)}
 
   def handle_event("flow:open", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, selected: id, step_uuid: nil, editing: nil, tab: :steps)}
+    do: {:noreply, select_node(socket, id)}
 
   def handle_event("flow:" <> _, _, socket), do: {:noreply, socket}
 
   def handle_event("select_node", %{"node" => id}, socket) do
     {:noreply,
      socket
-     |> assign(selected: id, step_uuid: nil, editing: nil, tab: :steps)
+     |> select_node(id)
      |> push_event("flow:focus", %{id: id})}
   end
 
@@ -302,8 +312,6 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   # ── view helpers ─────────────────────────────────────────────────────
 
-  defp node_steps(steps, id), do: Enum.filter(steps, &(&1.node_id == id))
-
   defp current_step(assigns, node_steps) do
     Enum.find(node_steps, &(&1.uuid == assigns.step_uuid)) ||
       Enum.find(node_steps, &(&1.status in ["failed", "waiting", "running", "ready"])) ||
@@ -408,7 +416,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   @impl true
   def render(assigns) do
-    node_steps = node_steps(assigns.steps, assigns.selected)
+    node_steps = assigns.node_steps
 
     assigns =
       assign(assigns,
