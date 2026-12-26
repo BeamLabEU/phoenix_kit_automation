@@ -803,7 +803,7 @@ defmodule PhoenixKitAutomation.Engine do
         cond do
           step.fence != claimed.fence -> :stale
           step.status not in ["running", "waiting"] -> :stale
-          Run.finished?(run) -> record_late(step, result, resolved)
+          Run.finished?(run) -> record_late(context(run), step, result, resolved)
           true -> apply_result(context(run), step, result, resolved)
         end
       end)
@@ -824,20 +824,35 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  defp record_late(step, result, resolved) do
-    output =
-      case result do
-        {:ok, r} when r not in [:__resume__] -> json_safe(r)
-        _ -> nil
+  # A step that finished after its run ended (another branch failed it, or
+  # it was cancelled) did its work: it is stored as cancelled with
+  # `finished_at` set, and, when it answered on one output, with that output
+  # and port, so a person who carries the run on (`reopen/1`) sends its item
+  # on instead of running it again (an HTTP POST, a paid AI call). What it
+  # cost is the run's.
+  defp record_late(ctx, step, result, resolved) do
+    spec = spec_of(ctx, step.node_id)
+    node = Graph.node(ctx.graph, step.node_id)
+
+    {output, ports, cost} =
+      case spec && normalize(result, spec) do
+        {:emit, port, value, cost} ->
+          {json_safe(place(step.input, value, spec, node, resolved)), [port], cost}
+
+        _ ->
+          {nil, [], nil}
       end
 
     update_step!(step, %{
       status: "cancelled",
       output: output,
-      settings: resolved,
+      ports: ports,
+      cost: cost || Decimal.new(0),
+      settings: json_safe(resolved),
       finished_at: now_usec()
     })
 
+    add_cost(ctx.run, cost)
     :late
   end
 
@@ -1118,15 +1133,22 @@ defmodule PhoenixKitAutomation.Engine do
   defp reclaim_key(run), do: run
 
   # A failed run that a person carries on (retry, skip): back to running, and
-  # the steps its failure cancelled are ready again, so no branch is lost.
-  # (In a failed run every cancelled step was cancelled by the failure: a
-  # cancelled run can't be carried on.) A person's retry is admitted at once,
-  # even over the workflow's max_concurrency.
+  # the steps its failure cancelled before they ran are ready again, so no
+  # branch is lost. (In a failed run every cancelled step was cancelled by
+  # the failure: a cancelled run can't be carried on.) A step that was
+  # running then and finished late (`finished_at` set) is never run again:
+  # its stored answer goes on along its port, once; one whose answer was not
+  # a plain item on one output stays stopped, and the run's log says so. A
+  # person's retry is admitted at once, even over the workflow's
+  # max_concurrency.
   defp reopen(%Run{status: "failed"} = run) do
     run = reclaim_key(run)
 
     {_, revived} =
-      from(s in Step, where: s.run_uuid == ^run.uuid and s.status == "cancelled", select: s)
+      from(s in Step,
+        where: s.run_uuid == ^run.uuid and s.status == "cancelled" and is_nil(s.finished_at),
+        select: s
+      )
       |> repo().update_all(set: [status: "ready", updated_at: now_usec()])
 
     run =
@@ -1138,10 +1160,44 @@ defmodule PhoenixKitAutomation.Engine do
       })
 
     Enum.each(revived, &enqueue/1)
+    carry_late_steps(run)
     run
   end
 
   defp reopen(run), do: run
+
+  defp carry_late_steps(run) do
+    late =
+      repo().all(
+        from(s in Step,
+          where:
+            s.run_uuid == ^run.uuid and s.status == "cancelled" and not is_nil(s.finished_at),
+          order_by: [asc: s.finished_at]
+        )
+      )
+
+    if late != [] do
+      ctx = context(run)
+
+      Enum.each(late, fn step ->
+        case step.ports do
+          [port] when is_map(step.output) ->
+            step = update_step!(step, %{status: "succeeded"})
+            event(run, step, "late_result_carried", nil, %{"node" => step.node_id, "port" => port})
+            emit(ctx, step, [{port, step.output}])
+
+          _ ->
+            told? =
+              repo().exists?(
+                from(e in Event, where: e.step_uuid == ^step.uuid and e.kind == "late_result_left")
+              )
+
+            unless told?,
+              do: event(run, step, "late_result_left", nil, %{"node" => step.node_id})
+        end
+      end)
+    end
+  end
 
   # A deadline that passed while the run lay failed starts over; otherwise
   # the next tick would fail the run a person just carried on.

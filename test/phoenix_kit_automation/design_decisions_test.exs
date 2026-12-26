@@ -310,4 +310,79 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert byte_size(body) == 1_000_000
     end
   end
+
+  describe "a step that finished after its run failed" do
+    setup do
+      on_exit(fn -> Application.delete_env(:phoenix_kit_automation, :late_fun) end)
+    end
+
+    # s → a (finishes late) → c, and s → b (fails the run while a runs).
+    defp late_run do
+      g =
+        graph(
+          [
+            {"s", @manual, %{}},
+            {"a", "test.late", %{}},
+            {"c", "test.double", %{"field" => "n"}},
+            {"b", "test.boom", %{}}
+          ],
+          [{"s", "out", "a"}, {"a", "out", "c"}, {"s", "out", "b"}]
+        )
+
+      me = self()
+
+      Application.put_env(:phoenix_kit_automation, :late_fun, fn ctx ->
+        send(me, :late_ran)
+
+        b =
+          Engine.repo().one(
+            from(s in PhoenixKitAutomation.Schemas.Step,
+              where: s.run_uuid == ^ctx.run_uuid and s.node_id == "b"
+            )
+          )
+
+        if b && b.status == "ready", do: Engine.execute(b.uuid)
+      end)
+
+      wf = workflow(g)
+      {:ok, run} = Engine.start_run(wf, %{"n" => 2})
+      drain()
+      {Workflows.get_run(run.uuid), steps_of(run)}
+    end
+
+    defp steps_of(run), do: Map.new(Workflows.steps(run), &{&1.node_id, &1})
+
+    test "is not run again on Retry: its answer goes on along its output" do
+      {run, steps} = late_run()
+      assert run.status == "failed"
+      assert_received :late_ran
+      assert steps["a"].status == "cancelled" and steps["a"].finished_at
+      assert steps["a"].ports == ["out"]
+      refute Map.has_key?(steps, "c")
+      assert Decimal.equal?(run.cost, Decimal.new("0.5"))
+
+      {:ok, _} = Engine.retry_step(steps["b"].uuid)
+      drain()
+
+      refute_received :late_ran
+      steps = steps_of(run)
+      assert steps["a"].status == "succeeded"
+      assert steps["c"].status == "succeeded"
+
+      assert Enum.any?(Workflows.events(run), &(&1.kind == "late_result_carried"))
+    end
+
+    test "is not run again on Skip either" do
+      {run, steps} = late_run()
+      assert_received :late_ran
+
+      {:ok, _} = Engine.skip_step(steps["b"].uuid)
+      drain()
+
+      refute_received :late_ran
+      steps = steps_of(run)
+      assert steps["c"].status == "succeeded"
+      assert Workflows.get_run(run.uuid).status == "succeeded"
+    end
+  end
 end

@@ -19,6 +19,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         settings: [%{key: "text", type: :template}]
       },
       %{key: "test.slow", name: "Slow", run: {__MODULE__, :slow}, timeout: 100},
+      %{key: "test.late", name: "Late", run: {__MODULE__, :late}},
       %{
         key: "test.feed",
         name: "Feed",
@@ -96,6 +97,18 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   end
 
   def boom(_input, _s, _ctx), do: raise("kaboom")
+
+  # Calls the function in the app env `:late_fun` with the node's ctx (a
+  # test fails the run there, so this step finishes after its run ended),
+  # then answers like a paid call.
+  def late(_input, _s, ctx) do
+    case Application.get_env(:phoenix_kit_automation, :late_fun) do
+      fun when is_function(fun, 1) -> fun.(ctx)
+      _ -> :ok
+    end
+
+    {:ok, %{"paid" => true}, %{cost: 0.5}}
+  end
   def costly(_input, _s, _ctx), do: {:ok, "paid", %{cost: 0.75}}
   def echo(_input, s, _ctx), do: {:ok, s["text"]}
 
