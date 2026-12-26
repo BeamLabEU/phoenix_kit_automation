@@ -25,7 +25,11 @@ defmodule PhoenixKitAutomation.Node do
                 options: {PhoenixKitAI, :automation_endpoint_options, []},
                 required: true},
               %{key: "image", label: "Image", type: :template,
-                default: "{{ file_uuid }}"}
+                default: "{{ file_uuid }}"},
+              %{key: "keep", label: "Keep as", type: :select,
+                options: ["files", "inline"],
+                default: "files",            # what a new node gets
+                absent: "inline"}            # what a node saved before the field existed means
             ],
             run: {MyModule, :run_judge},     # (input, settings, ctx) -> result
             timeout: 120_000,                # ms; the step's lease is this plus a minute
@@ -41,8 +45,11 @@ defmodule PhoenixKitAutomation.Node do
   `run` gets the item that reached the node (a map), the node's settings with
   every template already filled in from that item, and a context map:
   `run_uuid`, `step_uuid`, `workflow_uuid`, `node_id`, `attempt`, `cost_tag`
-  (a string to pass as `run:` to cost-tracking verbs), `budget_left` (a
-  `Decimal` or nil), `resumed` (a waiting step woke up).
+  (a string to pass as `run:` to cost-tracking verbs), `budget` (the run's
+  whole budget, a `Decimal` or nil: the ceiling to compare everything the run
+  has spent with), `budget_left` (what is left of it, a `Decimal` or nil),
+  `run_started_at` (a `DateTime`, for counting only the run's own spend),
+  `resumed` (a waiting step woke up).
 
   It returns one of:
 
@@ -65,7 +72,8 @@ defmodule PhoenixKitAutomation.Node do
   A trigger node has `kind: :trigger` and a `poll: {Mod, :fun}` called by the
   minute tick with `(settings, cursor, ctx)`, returning
   `{:ok, [%{key: dedupe_key, title: text, data: item}], new_cursor}`. Each
-  key starts at most one run per workflow, ever. `wake: topic` (a PubSub
+  key starts at most one run per workflow (a workflow set to try failed items
+  again frees a failed item's key, up to three failed runs). `wake: topic` (a PubSub
   topic) makes the poll run as soon as anything is broadcast there, so the
   tick only catches what a message missed.
   """
@@ -153,6 +161,7 @@ defmodule PhoenixKitAutomation.Node do
   end
 
   @doc "Calls the node's run function, turning a raise or exit into an error."
+  def call(%__MODULE__{run: nil}, _input, _settings, _ctx), do: {:error, {:fatal, :no_run}}
   def call(%__MODULE__{run: run}, input, settings, ctx), do: invoke(run, [input, settings, ctx])
 
   @doc "Calls a trigger's poll function."
@@ -193,6 +202,7 @@ defmodule PhoenixKitAutomation.Node do
       type: to_type(get(map, :type)),
       required: get(map, :required) == true,
       default: get(map, :default),
+      absent: get(map, :absent),
       help: get(map, :help),
       placeholder: get(map, :placeholder),
       options: get(map, :options),
@@ -221,6 +231,18 @@ defmodule PhoenixKitAutomation.Node do
   end
 
   def shown?(_field, _settings), do: true
+
+  @doc """
+  The value a node has for a field it has nothing stored under.
+
+  `default` is what a new node gets. `absent`, when the field declares it, is
+  what an existing node saved before the field was added means: a provider
+  that adds a setting whose default changes behaviour declares the old
+  behaviour as `absent`, so old nodes keep it (in the editor too, and so on
+  the next save) instead of picking up the new default.
+  """
+  def fallback(%{absent: absent}) when not is_nil(absent), do: absent
+  def fallback(field), do: field[:default]
 
   @doc """
   What the node adds to the item, as `[{field, what it is}]`: its

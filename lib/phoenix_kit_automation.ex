@@ -53,11 +53,17 @@ defmodule PhoenixKitAutomation do
       icon: "hero-bolt",
       description: "Workflows: see them and their runs",
       sub_permissions: [
-        %{key: "edit", label: "Edit workflows", description: "Create, change, switch on and off"},
+        %{
+          key: "edit",
+          label: "Edit workflows",
+          description:
+            "Create, change, switch on and off. A workflow can read any stored file and send it to an AI provider"
+        },
         %{
           key: "operate",
           label: "Operate runs",
-          description: "Start, pause, step, retry, skip, edit and approve"
+          description:
+            "Start, pause, step, retry, skip, edit and approve. Editing a step can send any stored file to an AI provider"
         }
       ]
     }

@@ -61,8 +61,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end
   end
 
+  # Every step without its data (the drawing and the step list need only the
+  # states), and the selected node's steps in full for the inspector: a run
+  # of thousands of steps reloads on every change without reading them all.
   defp load(socket, run) do
-    steps = Workflows.steps(run)
+    steps = Workflows.step_states(run)
 
     selected =
       socket.assigns.selected ||
@@ -71,7 +74,14 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
     socket
     |> assign(run: run, steps: steps, events: Workflows.events(run), selected: selected)
+    |> assign(node_steps: Workflows.steps(run, selected))
     |> assign(overlay: Display.overlay(socket.assigns.graph, steps))
+  end
+
+  defp select_node(socket, id) do
+    socket
+    |> assign(selected: id, step_uuid: nil, editing: nil, tab: :steps)
+    |> assign(node_steps: Workflows.steps(socket.assigns.run, id))
   end
 
   @impl true
@@ -94,17 +104,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   @impl true
   def handle_event("flow:select", %{"nodes" => [id | _]}, socket),
-    do: {:noreply, assign(socket, selected: id, step_uuid: nil, editing: nil, tab: :steps)}
+    do: {:noreply, select_node(socket, id)}
 
   def handle_event("flow:open", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, selected: id, step_uuid: nil, editing: nil, tab: :steps)}
+    do: {:noreply, select_node(socket, id)}
 
   def handle_event("flow:" <> _, _, socket), do: {:noreply, socket}
 
   def handle_event("select_node", %{"node" => id}, socket) do
     {:noreply,
      socket
-     |> assign(selected: id, step_uuid: nil, editing: nil, tab: :steps)
+     |> select_node(id)
      |> push_event("flow:focus", %{id: id})}
   end
 
@@ -253,6 +263,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp error_text(:inside_loop),
     do: "This node runs once per item of a \"For each\": run again from the For each instead."
 
+  defp error_text(:is_trigger),
+    do: "This is where the run starts: use Run again, at the top, for the whole run."
+
   defp error_text(:no_such_node), do: "That node isn't in this run's version."
   defp error_text(other), do: "That didn't work: #{inspect(other, limit: 4)}"
 
@@ -299,8 +312,6 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   # ── view helpers ─────────────────────────────────────────────────────
 
-  defp node_steps(steps, id), do: Enum.filter(steps, &(&1.node_id == id))
-
   defp current_step(assigns, node_steps) do
     Enum.find(node_steps, &(&1.uuid == assigns.step_uuid)) ||
       Enum.find(node_steps, &(&1.status in ["failed", "waiting", "running", "ready"])) ||
@@ -330,7 +341,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     "step_retried" => "Retried",
     "step_skipped" => "Skipped",
     "step_edited" => "Edited",
-    "decided" => "Decided"
+    "decided" => "Decided",
+    "late_result_carried" =>
+      "Finished after the run had stopped: its answer went on, not run again",
+    "late_result_left" =>
+      "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
   }
 
   defp event_text(e) do
@@ -405,7 +420,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   @impl true
   def render(assigns) do
-    node_steps = node_steps(assigns.steps, assigns.selected)
+    node_steps = assigns.node_steps
 
     assigns =
       assign(assigns,
@@ -514,7 +529,13 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       step != nil and step.status in ["ready", "waiting", "failed"] and
         not Engine.error_routed?(step)
 
-    assigns = assign(assigns, spec: spec, open?: open?)
+    # A finished step can start a new run from its node; the run's own start
+    # cannot (that is "Run again", at the top).
+    from_here? =
+      step != nil and step.status in ["succeeded", "failed", "skipped"] and assigns.wf != nil and
+        not (spec != nil and spec.kind == :trigger)
+
+    assigns = assign(assigns, spec: spec, open?: open?, from_here?: from_here?)
 
     ~H"""
     <p :if={!@node} class="text-sm opacity-60">Click a node on the canvas.</p>
@@ -587,11 +608,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           <button :if={@open?} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title="Stop the item here">
             Skip
           </button>
-          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
+          <button :if={@from_here?} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
             title="Change the input or settings and run from this node as a new run">
             <.icon name="hero-beaker" class="w-3.5 h-3.5" /> Try changes
           </button>
-          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
+          <button :if={@from_here?} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
             Run again from here
           </button>
         </div>

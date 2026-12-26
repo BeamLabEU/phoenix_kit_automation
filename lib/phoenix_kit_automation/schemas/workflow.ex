@@ -3,10 +3,14 @@ defmodule PhoenixKitAutomation.Schemas.Workflow do
   A workflow: its draft graph (what the editor changes), its settings and the
   version runs start from (`active_version_uuid`, set on activation).
 
-  `settings`: `"max_concurrency"` (runs at once, default 4), `"budget"`
+  `settings`: `"max_concurrency"` (runs at once, default 4; a run that only
+  waits for a person is not counted), `"max_waiting"` (opt-in: no new run starts
+  while this many wait for a person), `"budget"`
   (dollars per run, a string), `"deadline_minutes"`, `"schedule"` (a cron
   expression for the schedule trigger, kept in the trigger node's settings and
-  mirrored here), `"singleton"` (one run at a time).
+  mirrored here), `"singleton"` (one run at a time), `"delete_old_runs"`
+  (`true` opts in to deleting finished runs older than `"keep_days"`, 30 when
+  blank; anything else keeps every run).
   """
   use Ecto.Schema
   use PhoenixKit.SchemaPrefix

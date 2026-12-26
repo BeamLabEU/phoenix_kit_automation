@@ -47,6 +47,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            json_errors: %{},
            problems: problems(wf.graph),
            panel: nil,
+           versions: [],
            pending_wire: nil,
            samples: nil,
            samples_for: nil,
@@ -352,7 +353,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if socket.assigns.panel == panel and panel != :node do
       {:noreply, assign(socket, panel: nil)}
     else
-      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel)}
+      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel) |> load_versions()}
     end
   end
 
@@ -363,11 +364,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       settings =
         %{
           "max_concurrency" => int(params["max_concurrency"], 4),
+          "max_waiting" => int(params["max_waiting"], nil),
           "budget" => budget(params["budget"]),
           "deadline_minutes" => int(params["deadline_minutes"], nil),
           "retry_failed_items" => params["retry_failed_items"] == "true",
+          "delete_old_runs" => params["delete_old_runs"] == "true",
           "keep_days" => int(params["keep_days"], nil)
         }
+        # The days field is shown only while deletion is ticked: a form
+        # without it leaves the stored value as it is.
+        |> then(&if(Map.has_key?(params, "keep_days"), do: &1, else: Map.delete(&1, "keep_days")))
 
       with {:ok, wf} <-
              Workflows.update(socket.assigns.wf, %{
@@ -784,7 +790,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if uuid == socket.assigns.wf.uuid do
       case Workflows.get(uuid) do
         nil -> {:noreply, push_navigate(socket, to: workflows_path())}
-        wf -> {:noreply, take_saved(socket, wf)}
+        wf -> {:noreply, socket |> take_saved(wf) |> load_versions()}
       end
     else
       {:noreply, socket}
@@ -1075,10 +1081,22 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <h1 class="text-lg font-semibold truncate max-w-xs">{@wf.name}</h1>
-        <.run_badge status={@wf.status} />
+        <.workflow_badge status={@wf.status} />
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
           {length(@problems)} to fix
         </span>
+        <%!-- A button, not a hover title: the problems panel says which
+              trigger, which item, since when and why, in words. --%>
+        <button
+          :for={{node_id, _held} <- Triggers.stuck(@wf)}
+          type="button"
+          id={"trigger-stuck-" <> node_id}
+          class="badge badge-sm badge-error cursor-pointer"
+          phx-click="panel"
+          phx-value-panel="problems"
+        >
+          Trigger held back
+        </button>
         <div class="flex-1"></div>
         <button
           :if={@edit}
@@ -1633,9 +1651,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     """
   end
 
-  defp workflow_panel(assigns) do
-    assigns = assign(assigns, versions: Workflows.versions(assigns.wf) |> Enum.take(15))
+  # The Settings panel lists versions: read when it opens and when the
+  # workflow changes while it is open, not on every render.
+  defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
+    do: assign(socket, versions: Workflows.version_list(wf))
 
+  defp load_versions(socket), do: socket
+
+  defp workflow_panel(assigns) do
     ~H"""
     <p class="font-semibold">Workflow</p>
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
@@ -1644,7 +1667,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
         <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">More runs wait in the queue.</span>
+        <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Hold the queue when this many wait for a person</span>
+        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="never" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-xs opacity-60">While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Budget per run ($)</span>
@@ -1660,13 +1688,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <input type="checkbox" name="retry_failed_items" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["retry_failed_items"] == true} disabled={!@edit} />
         <span>
           <span class="block text-sm">Try failed items again</span>
-          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not).</span>
+          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts.</span>
         </span>
       </label>
-      <label class="flex flex-col gap-1">
+      <label class="flex items-start gap-2 cursor-pointer">
+        <input type="hidden" name="delete_old_runs" value="false" />
+        <input type="checkbox" name="delete_old_runs" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["delete_old_runs"] == true} disabled={!@edit} />
+        <span>
+          <span class="block text-sm">Delete finished runs automatically</span>
+          <span class="block text-xs opacity-60">Off by default: every run is kept until you delete it. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.</span>
+        </span>
+      </label>
+      <label :if={@wf.settings["delete_old_runs"] == true} class="flex flex-col gap-1">
         <span class="text-sm">Keep finished runs for (days)</span>
         <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, nightly. What the workflow saved stays.</span>
+        <span class="text-xs opacity-60">Blank means 30.</span>
       </label>
     </form>
     <div class="divider my-1 text-xs">Versions</div>
@@ -1684,7 +1720,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp problems_panel(assigns) do
+    assigns = assign(assigns, held: Triggers.stuck(assigns.wf))
+
     ~H"""
+    <div :if={@held != %{}} class="space-y-1 mb-3">
+      <p class="font-semibold">Triggers held back</p>
+      <ul class="space-y-1">
+        <li :for={{node_id, held} <- @held} id={"held-" <> node_id} class="text-sm rounded px-2 py-1 bg-error/10 cursor-pointer hover:bg-error/20"
+          phx-click="focus_node" phx-value-node={node_id}>
+          <span class="font-medium">{trigger_label(@graph, node_id)}</span>:
+          the item <span class="font-mono text-xs">{held["key"]}</span>
+          has not started a run since <span title={held["since"]}>{held_since(held["since"])}</span>
+          ({held_reason(held["reason"])}). It is offered again on every poll, and the items after it wait until it starts.
+        </li>
+      </ul>
+    </div>
     <p class="font-semibold">To fix before switching on</p>
     <p :if={@problems == []} class="text-sm text-success">Nothing: the workflow is ready.</p>
     <ul class="space-y-1">
@@ -1695,6 +1745,36 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     </ul>
     """
   end
+
+  defp trigger_label(graph, node_id) do
+    case Graph.node(graph, node_id) do
+      %{"name" => name} when is_binary(name) and name != "" -> name
+      _ -> node_id
+    end
+  end
+
+  defp held_since(iso) when is_binary(iso) do
+    case DateTime.from_iso8601(iso) do
+      {:ok, t, _} -> ago(t)
+      _ -> iso
+    end
+  end
+
+  defp held_since(_), do: "a while"
+
+  # The hold keeps a tag, never the reason itself (it can carry item values).
+  @held_reasons %{
+    "version_not_found" => "the version the workflow runs is missing",
+    "workflow_not_found" => "the workflow is missing",
+    "no_trigger" => "the running version has no trigger",
+    "not_a_trigger" => "the trigger is not in the running version",
+    "Ecto.Changeset" => "the run could not be saved with this item",
+    "Postgrex.Error" => "the database refused the run",
+    "DBConnection.ConnectionError" => "the database could not be reached",
+    "Ecto.ConstraintError" => "the database refused the run"
+  }
+
+  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed: #{tag}")
 
   attr(:form, :map, required: true)
   attr(:zone, :string, default: nil)

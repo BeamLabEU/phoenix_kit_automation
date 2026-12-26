@@ -5,12 +5,13 @@ defmodule PhoenixKitAutomation.Workflows do
       {:ok, wf} = Workflows.create(%{name: "Judge new Instagram media"})
       {:ok, wf} = Workflows.save_graph(wf, graph)
       {:ok, wf} = Workflows.activate(wf)        # freezes a version; triggers start polling
+      {:ok, wf} = Workflows.reactivate(wf)      # back on after Off, with the version it ran
       {:ok, run} = Workflows.run_now(wf, %{"media_uuid" => "…"})
   """
 
   import Ecto.Query, except: [update: 2, update: 3]
 
-  alias PhoenixKitAutomation.{Engine, Graph}
+  alias PhoenixKitAutomation.{Engine, Graph, Triggers}
   alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, Version, Workflow}
 
   defp repo, do: Engine.repo()
@@ -56,12 +57,103 @@ defmodule PhoenixKitAutomation.Workflows do
   def activate(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph, strict: true),
          {:ok, version} <- Engine.freeze(wf, actor, note) do
-      wf
-      |> Ecto.Changeset.change(status: "active", active_version_uuid: version.uuid)
-      |> repo().update()
-      |> tap(&changed/1)
-      |> tap(fn _ -> log(wf, "activated", actor, %{"version" => version.number}) end)
+      switch_on(wf, version, actor, :publish)
     end
+  end
+
+  @doc """
+  Switches back on a workflow that was on before, with the version it ran
+  then (`active_version_uuid`), checked strictly again. Changes made to the
+  draft since stay a draft until they are published (`activate/3`, the
+  editor's Publish changes). One never switched on has no such version:
+  `{:error, :never_on}`.
+  """
+  def reactivate(wf, actor \\ nil)
+  def reactivate(%Workflow{active_version_uuid: nil}, _actor), do: {:error, :never_on}
+
+  def reactivate(%Workflow{active_version_uuid: v} = wf, actor) do
+    case get_version(v) do
+      nil ->
+        {:error, :version_not_found}
+
+      %Version{} = version ->
+        with {:ok, _} <- Graph.validate(version.graph, strict: true) do
+          switch_on(wf, version, actor, :resume)
+        end
+    end
+  end
+
+  # Under the row lock, so a poll's cursor written meanwhile is not lost.
+  # A resume checks again, under the lock, that the version read before is
+  # still the one the workflow ran: a publish in between would otherwise be
+  # undone.
+  defp switch_on(%Workflow{} = wf, %Version{} = version, actor, how) do
+    repo().transaction(fn ->
+      fresh =
+        repo().one(from(w in Workflow, where: w.uuid == ^wf.uuid, lock: "FOR UPDATE")) ||
+          repo().rollback(:not_found)
+
+      if how == :resume and fresh.active_version_uuid != version.uuid,
+        do: repo().rollback(:changed)
+
+      state =
+        if fresh.status == "active",
+          do: fresh.trigger_state,
+          else: restart_schedules(fresh.trigger_state, version.graph)
+
+      fresh
+      |> Ecto.Changeset.change(
+        status: "active",
+        active_version_uuid: version.uuid,
+        trigger_state: state
+      )
+      |> repo().update()
+      |> case do
+        {:ok, updated} -> updated
+        {:error, cs} -> repo().rollback(cs)
+      end
+    end)
+    |> tap(&changed/1)
+    |> tap(fn
+      {:ok, _} ->
+        log(wf, "activated", actor, %{
+          "version" => version.number,
+          "how" => Atom.to_string(how)
+        })
+
+      _ ->
+        :ok
+    end)
+  end
+
+  # Switched on after being off, a schedule starts from now: the minutes that
+  # passed while it was off are not run late (they would be, up to a quarter
+  # of an hour back). A trigger on a schedule also drops a batch it was
+  # draining; its item cursor stays, so the next batch takes what was left.
+  # A trigger that runs as items arrive keeps its cursor: that is where it
+  # carries on.
+  defp restart_schedules(state, graph) do
+    Enum.reduce(Graph.triggers(graph), state || %{}, fn node, acc ->
+      id = node["id"]
+
+      case {Map.get(acc, id), node["type"], Triggers.run_mode(node)} do
+        {nil, _, _} ->
+          acc
+
+        {node_state, "automation.schedule", _} ->
+          Map.put(acc, id, Map.delete(node_state, "cursor"))
+
+        {node_state, _, {:schedule, _}} ->
+          Map.put(
+            acc,
+            id,
+            node_state |> Map.drop(["checked", "slot"]) |> Map.put("draining", false)
+          )
+
+        _ ->
+          acc
+      end
+    end)
   end
 
   @doc "Stops triggers starting runs (runs in flight go on)."
@@ -75,7 +167,27 @@ defmodule PhoenixKitAutomation.Workflows do
 
   def archive(%Workflow{} = wf), do: update(wf, %{status: "archived"})
 
-  def delete(%Workflow{} = wf), do: repo().delete(wf) |> tap(&changed/1)
+  @doc """
+  Deletes a workflow that has no runs, with its versions. One that has runs
+  is `{:error, :has_runs}`: deleting it would take its whole history along
+  (runs, steps, events, the keys of the items its triggers started), so it
+  stays archived until its runs are past their keep time.
+  """
+  def delete(%Workflow{} = wf) do
+    repo().transaction(fn ->
+      # Under the lock runs are admitted and versions numbered with.
+      Engine.lock_workflow(wf.uuid)
+
+      if repo().exists?(from(r in Run, where: r.workflow_uuid == ^wf.uuid)),
+        do: repo().rollback(:has_runs)
+
+      case repo().delete(wf) do
+        {:ok, wf} -> wf
+        {:error, reason} -> repo().rollback(reason)
+      end
+    end)
+    |> tap(&changed/1)
+  end
 
   def duplicate(%Workflow{} = wf, actor \\ nil) do
     create(
@@ -92,6 +204,34 @@ defmodule PhoenixKitAutomation.Workflows do
   def versions(%Workflow{uuid: uuid}),
     do:
       repo().all(from(v in Version, where: v.workflow_uuid == ^uuid, order_by: [desc: v.number]))
+
+  @doc """
+  The versions to list: the newest `limit` and the one the workflow runs
+  (always, however old), newest first, without their graphs.
+  """
+  def version_list(%Workflow{uuid: uuid, active_version_uuid: active}, limit \\ 15) do
+    light = fn q ->
+      from(v in q,
+        select: struct(v, [:uuid, :workflow_uuid, :number, :note, :created_by_uuid, :inserted_at])
+      )
+    end
+
+    newest =
+      from(v in Version,
+        where: v.workflow_uuid == ^uuid,
+        order_by: [desc: v.number],
+        limit: ^limit
+      )
+      |> light.()
+      |> repo().all()
+
+    running =
+      if active && not Enum.any?(newest, &(&1.uuid == active)),
+        do: from(v in Version, where: v.uuid == ^active) |> light.() |> repo().all(),
+        else: []
+
+    Enum.sort_by(newest ++ running, & &1.number, :desc)
+  end
 
   def get_version(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Version, u)
 
@@ -114,6 +254,7 @@ defmodule PhoenixKitAutomation.Workflows do
       end
 
     q = if opts[:before], do: where(q, [r], r.inserted_at < ^opts[:before]), else: q
+    q = if opts[:waiting_for_person], do: Engine.waiting_for_person(q), else: q
     repo().all(q)
   end
 
@@ -128,6 +269,46 @@ defmodule PhoenixKitAutomation.Workflows do
 
     q = by_workflow(q, opts[:workflow])
     repo().all(q)
+  end
+
+  @doc "How many runs are going now (queued, running, paused), per workflow uuid."
+  def live_counts do
+    from(r in Run,
+      where: r.status in ["queued", "running", "paused"],
+      group_by: r.workflow_uuid,
+      select: {r.workflow_uuid, count(r.uuid)}
+    )
+    |> repo().all()
+    |> Map.new()
+  end
+
+  @doc """
+  The runs going now, per workflow uuid, in three parts:
+  `%{workflow_uuid => %{working: n, waiting: n, queued: n}}`. `waiting` is
+  the runs that only wait for a person (`Engine.waiting_for_person/1`, no
+  slot held), `working` the other running and paused ones. Only workflows
+  with a run going; `workflow:` narrows to one.
+  """
+  def live_breakdown(opts \\ []) do
+    live =
+      by_workflow(
+        from(r in Run, where: r.status in ["queued", "running", "paused"]),
+        opts[:workflow]
+      )
+
+    # One statement: the three counts come from the same snapshot.
+    from(r in live,
+      left_join: w in subquery(Engine.waiting_for_person(live) |> select([r], %{uuid: r.uuid})),
+      on: w.uuid == r.uuid,
+      group_by: r.workflow_uuid,
+      select:
+        {r.workflow_uuid, filter(count(r.uuid), r.status in ["running", "paused"]), count(w.uuid),
+         filter(count(r.uuid), r.status == "queued")}
+    )
+    |> repo().all()
+    |> Map.new(fn {uuid, going, waiting, queued} ->
+      {uuid, %{working: going - waiting, waiting: waiting, queued: queued}}
+    end)
   end
 
   # A filter from a URL or a form: anything but a UUID filters nothing out
@@ -167,6 +348,53 @@ defmodule PhoenixKitAutomation.Workflows do
 
   def steps(%Run{uuid: uuid}),
     do: repo().all(from(s in Step, where: s.run_uuid == ^uuid, order_by: [asc: s.inserted_at]))
+
+  # What a step is without the item it carries: enough to draw a run and list
+  # its steps.
+  @step_state_fields [
+    :uuid,
+    :run_uuid,
+    :node_id,
+    :occurrence,
+    :status,
+    :ports,
+    :error,
+    :attempt,
+    :cost,
+    :duration_ms,
+    :wake_at,
+    :started_at,
+    :finished_at,
+    :inserted_at,
+    :updated_at
+  ]
+
+  @doc """
+  A run's steps without their data (input, settings, changed settings and
+  output stay at their defaults), oldest first: for a page that draws the
+  run and reloads it on every change. `steps/2` reads one node's in full.
+  """
+  def step_states(%Run{uuid: uuid}),
+    do:
+      repo().all(
+        from(s in Step,
+          where: s.run_uuid == ^uuid,
+          order_by: [asc: s.inserted_at],
+          select: struct(s, ^@step_state_fields)
+        )
+      )
+
+  @doc "One node's steps in a run, in full, oldest first."
+  def steps(%Run{uuid: uuid}, node_id) when is_binary(node_id),
+    do:
+      repo().all(
+        from(s in Step,
+          where: s.run_uuid == ^uuid and s.node_id == ^node_id,
+          order_by: [asc: s.inserted_at]
+        )
+      )
+
+  def steps(%Run{}, _node_id), do: []
 
   def get_step(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Step, u)
 
@@ -219,12 +447,15 @@ defmodule PhoenixKitAutomation.Workflows do
   defp changed(_), do: :ok
 
   @doc """
-  Deletes finished runs (done, failed, cancelled) older than each workflow's
-  `keep_days` setting (30 by default), with their steps and events, in
-  batches of `batch`. What the workflows saved (records) stays; trigger keys
-  stay too, so a deleted run's item does not start again. At most
-  `max_batches` batches per call (10 by default): a large backlog is worked
-  off over several calls. Returns the count.
+  Deletes finished runs (done, failed, cancelled) of the workflows that opted
+  in, with their steps and events, in batches of `batch`. Nothing is deleted
+  unless the workflow's `"delete_old_runs"` setting is `true` (the editor's
+  "Delete finished runs automatically", off for every workflow until someone
+  ticks it); then runs older than its `keep_days` (30 when blank) go. A
+  `keep_days` stored without the switch deletes nothing. What the workflows
+  saved (records) stays; trigger keys stay too, so a deleted run's item
+  does not start again. At most `max_batches` batches per call (10 by
+  default): a large backlog is worked off over several calls. Returns the count.
   """
   def prune_runs(opts \\ []) do
     batch = opts[:batch] || 1_000
@@ -238,17 +469,30 @@ defmodule PhoenixKitAutomation.Workflows do
         {:halt, {total, 0}}
 
       {uuid, settings}, {total, left} ->
-        days =
-          case settings && settings["keep_days"] do
-            n when is_integer(n) and n > 0 -> n
-            _ -> 30
-          end
+        case keep_days(settings) do
+          nil ->
+            {:cont, {total, left}}
 
-        {n, used} = prune_workflow(uuid, NaiveDateTime.add(now, -days * 86_400), batch, left)
-        {:cont, {total + n, left - used}}
+          days ->
+            {n, used} = prune_workflow(uuid, NaiveDateTime.add(now, -days * 86_400), batch, left)
+            {:cont, {total + n, left - used}}
+        end
     end)
     |> elem(0)
   end
+
+  @doc """
+  How many days a workflow keeps its finished runs: nil (for ever) unless
+  its settings opt in with `"delete_old_runs" => true`.
+  """
+  def keep_days(%{"delete_old_runs" => true} = settings) do
+    case settings["keep_days"] do
+      n when is_integer(n) and n > 0 -> n
+      _ -> 30
+    end
+  end
+
+  def keep_days(_settings), do: nil
 
   # Returns {deleted, batches used}. The delete repeats the conditions, so
   # a run reopened (retried) after it was picked is not deleted.

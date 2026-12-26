@@ -12,6 +12,17 @@ defmodule PhoenixKitAutomation.EngineTest do
     Workflows.get_run(run.uuid)
   end
 
+  defp line, do: graph([{"s", @manual, %{}}, {"d", "test.double", %{}}], [{"s", "out", "d"}])
+
+  defp asking,
+    do: graph([{"s", @manual, %{}}, {"ask", "automation.approval", %{}}], [{"s", "out", "ask"}])
+
+  defp waiting,
+    do:
+      graph([{"s", @manual, %{}}, {"w", "automation.wait", %{"minutes" => 60}}], [
+        {"s", "out", "w"}
+      ])
+
   defp step(run, node, occ \\ ""),
     do: run |> Workflows.steps() |> Enum.find(&(&1.node_id == node and &1.occurrence == occ))
 
@@ -247,23 +258,155 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert step(run, "slow").error["kind"] == "timeout"
   end
 
-  test "max_concurrency queues runs until a slot frees" do
-    wf =
-      workflow(
-        graph([{"s", @manual, %{}}, {"ask", "automation.approval", %{}}], [{"s", "out", "ask"}]),
-        %{"max_concurrency" => 1}
-      )
+  describe "max_concurrency" do
+    test "queues runs that would work while the slots are taken" do
+      wf = workflow(line(), %{"max_concurrency" => 1})
 
-    {:ok, first} = Engine.start_run(wf, %{})
-    {:ok, second} = Engine.start_run(wf, %{})
-    drain()
-    assert Workflows.get_run(first.uuid).status == "running"
-    assert Workflows.get_run(second.uuid).status == "queued"
+      # Not drained: the first run's step is ready, so it is working.
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
+      assert Workflows.get_run(first.uuid).status == "running"
+      assert Workflows.get_run(second.uuid).status == "queued"
 
-    {:ok, _} = Engine.decide(step(first, "ask"), "approved")
-    drain()
-    assert Workflows.get_run(first.uuid).status == "succeeded"
-    assert Workflows.get_run(second.uuid).status == "running"
+      drain()
+      assert Workflows.get_run(first.uuid).status == "succeeded"
+      assert Workflows.get_run(second.uuid).status == "succeeded"
+    end
+
+    test "a run at a Wait keeps its slot" do
+      wf = workflow(waiting(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      drain()
+      assert step(first, "w").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "queued"
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(second.uuid).status == "queued"
+    end
+
+    test "a run waiting for a person frees its slot, and the queued run starts" do
+      wf = workflow(asking(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      assert Workflows.get_run(second.uuid).status == "queued"
+
+      # The first reaches "Ask a person": the second starts then, not at
+      # the next tick.
+      drain()
+      assert step(first, "ask").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "running"
+      assert step(second, "ask").status == "waiting"
+      assert Engine.waiting_for_person?(Workflows.get_run(first.uuid))
+    end
+
+    test "an answered run carries on at once, over the limit, and finishes" do
+      g =
+        graph(
+          [{"s", @manual, %{}}, {"ask", "automation.approval", %{}}, {"d", "test.double", %{}}],
+          [{"s", "out", "ask"}, {"ask", "approved", "d"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
+      drain()
+
+      # Working (not drained), so the fourth queues.
+      {:ok, third} = Engine.start_run(wf, %{"n" => 3})
+      {:ok, fourth} = Engine.start_run(wf, %{"n" => 4})
+      assert Workflows.get_run(fourth.uuid).status == "queued"
+
+      {:ok, _} = Engine.decide(step(first, "ask"), "approved")
+      {:ok, _} = Engine.decide(step(second, "ask"), "approved")
+      assert step(first, "d").status == "ready"
+      assert step(second, "d").status == "ready"
+      assert Workflows.get_run(fourth.uuid).status == "queued"
+
+      drain()
+      assert Workflows.get_run(first.uuid).status == "succeeded"
+      assert step(first, "d").output["d"] == 2
+      assert Workflows.get_run(second.uuid).status == "succeeded"
+      assert step(third, "ask").status == "waiting"
+      assert Workflows.get_run(fourth.uuid).status == "running"
+    end
+
+    test "a run whose last working branch ends while another waits for a person frees its slot" do
+      g =
+        graph(
+          [{"s", @manual, %{}}, {"ask", "automation.approval", %{}}, {"d", "test.double", %{}}],
+          [{"s", "out", "ask"}, {"s", "out", "d"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{"n" => 1})
+      {:ok, second} = Engine.start_run(wf, %{"n" => 2})
+      drain()
+      assert step(first, "d").status == "succeeded"
+      assert step(first, "ask").status == "waiting"
+      assert Workflows.get_run(second.uuid).status == "running"
+    end
+
+    test "a branch still working holds the slot while another waits for a person" do
+      g =
+        graph(
+          [
+            {"s", @manual, %{}},
+            {"ask", "automation.approval", %{}},
+            {"w", "automation.wait", %{"minutes" => 60}}
+          ],
+          [{"s", "out", "ask"}, {"s", "out", "w"}]
+        )
+
+      wf = workflow(g, %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      {:ok, second} = Engine.start_run(wf, %{})
+      drain()
+      assert step(first, "ask").status == "waiting"
+      refute Engine.waiting_for_person?(Workflows.get_run(first.uuid))
+      assert Workflows.get_run(second.uuid).status == "queued"
+    end
+
+    test "max_waiting stops admission while that many wait for a person" do
+      wf = workflow(asking(), %{"max_concurrency" => 1, "max_waiting" => 2})
+      runs = for _ <- 1..4, do: elem(Engine.start_run(wf, %{}), 1)
+      drain()
+
+      assert Enum.map(runs, &Workflows.get_run(&1.uuid).status) ==
+               ["running", "running", "queued", "queued"]
+
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(Enum.at(runs, 2).uuid).status == "queued"
+
+      {:ok, _} = Engine.decide(step(hd(runs), "ask"), "approved")
+      drain()
+      assert Workflows.get_run(hd(runs).uuid).status == "succeeded"
+      assert Workflows.get_run(Enum.at(runs, 2).uuid).status == "running"
+      assert Workflows.get_run(Enum.at(runs, 3).uuid).status == "queued"
+    end
+
+    test "the tick starts runs queued behind ones that wait for a person (a stuck install)" do
+      wf = workflow(asking(), %{"max_concurrency" => 1})
+      {:ok, first} = Engine.start_run(wf, %{})
+      drain()
+
+      # As older code left it: queued behind a run waiting for a person,
+      # with nothing calling admit/1 since.
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      stuck =
+        Repo.insert!(%Run{
+          workflow_uuid: wf.uuid,
+          version_uuid: first.version_uuid,
+          status: "queued",
+          trigger: first.trigger,
+          input: %{},
+          inserted_at: now,
+          updated_at: now
+        })
+
+      assert :ok = Engine.tick()
+      assert Workflows.get_run(stuck.uuid).status == "running"
+    end
   end
 
   test "a dedupe key starts one run" do
@@ -367,6 +510,40 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert run.status == "cancelled"
     assert step(run, "ask").status == "cancelled"
     assert {:error, {:not_allowed, "cancelled"}} = Engine.pause(run)
+  end
+
+  test "json_safe turns a bitstring that is not whole bytes into text" do
+    assert Engine.json_safe(%{"payload" => <<1::1>>, "b" => <<255, 1::3>>}) ==
+             %{"payload" => "<1 bits>", "b" => "<11 bits>"}
+
+    assert is_binary(JSON.encode!(Engine.json_safe(%{"payload" => <<1::1>>})))
+  end
+
+  test "json_safe turns a key that is no text, or not UTF-8, into text" do
+    safe = Engine.json_safe(%{<<255>> => 1, {:a, 1} => 2, "a\u0000b" => 3, 7 => 4})
+    assert safe == %{"0xff" => 1, "{:a, 1}" => 2, "ab" => 3, "7" => 4}
+    assert is_binary(JSON.encode!(safe))
+
+    # Two keys of bytes stay two keys, and a key with a text form keeps it.
+    assert Engine.json_safe(%{<<255>> => 1, <<254>> => 2}) == %{"0xff" => 1, "0xfe" => 2}
+
+    assert Engine.json_safe(%{~D[2026-12-24] => 1, Decimal.new("1.5") => 2, a: 3}) ==
+             %{"2026-12-24" => 1, "1.5" => 2, "a" => 3}
+  end
+
+  test "a trigger item's key becomes text its run can store" do
+    assert PhoenixKitAutomation.Triggers.key_text("feed:1") == "feed:1"
+    assert PhoenixKitAutomation.Triggers.key_text("a\u0000b") == "ab"
+    assert PhoenixKitAutomation.Triggers.key_text(<<255, 1>>) == "0xff01"
+    assert PhoenixKitAutomation.Triggers.key_text(42) == "42"
+    assert PhoenixKitAutomation.Triggers.key_text(%{id: 1}) == "%{id: 1}"
+    # A key with a text form keeps it: it is the key it was under `to_string/1`.
+    assert PhoenixKitAutomation.Triggers.key_text(~D[2026-12-24]) == "2026-12-24"
+    assert PhoenixKitAutomation.Triggers.key_text(Decimal.new("1.5")) == "1.5"
+    assert PhoenixKitAutomation.Triggers.key_text(:a) == "a"
+    assert PhoenixKitAutomation.Triggers.key_text(~c"abc") == "abc"
+    assert PhoenixKitAutomation.Triggers.key_text({:a, 1}) == "{:a, 1}"
+    assert PhoenixKitAutomation.Triggers.key_text(<<1::1>>) == "<<1::size(1)>>"
   end
 
   test "json_safe keeps what JSON can hold" do

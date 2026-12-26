@@ -9,6 +9,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
   def mount(_params, _session, socket) do
@@ -47,9 +48,28 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
       versions: versions,
       recent: recent,
       registry: Registry.all(),
-      by_status: Enum.frequencies_by(runs, & &1.status)
+      by_status: Enum.frequencies_by(runs, & &1.status),
+      breakdown: Workflows.live_breakdown(workflow: socket.assigns.filter)
     )
   end
+
+  # Why a queued run has not started: its workflow is not on (the engine
+  # holds the runs that start by themselves until it is), the workflow's
+  # opt-in limit of runs waiting for a person is reached, or every slot is
+  # taken.
+  defp queued_text(run, %Workflow{} = wf, breakdown) do
+    waiting = get_in(breakdown, [wf.uuid, :waiting]) || 0
+    cap = Engine.max_waiting(wf.settings)
+
+    cond do
+      Engine.held?(run, wf) and wf.status == "archived" -> "Held: the workflow is archived"
+      Engine.held?(run, wf) -> "Held: the workflow is switched off"
+      cap && waiting >= cap -> "Held: #{waiting} waiting for a person, the limit is #{cap}"
+      true -> "Waiting for a free slot"
+    end
+  end
+
+  defp queued_text(_run, _workflow, _breakdown), do: "Waiting for a free slot"
 
   @impl true
   def handle_info({:automation_run, _, _, _}, socket), do: {:noreply, schedule(socket)}
@@ -188,7 +208,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
             <p class="text-xs opacity-60">{done} of {total} steps so far · {node_count(@versions, run)} nodes</p>
 
             <div class="flex flex-wrap gap-1 min-h-6">
-              <span :if={run.current_nodes == [] and run.status == "queued"} class="text-xs opacity-60">Waiting for a free slot</span>
+              <span :if={run.current_nodes == [] and run.status == "queued"} class="text-xs opacity-60">{queued_text(run, @workflows[run.workflow_uuid], @breakdown)}</span>
               <span :for={id <- run.current_nodes} class="badge badge-sm gap-1 badge-outline">
                 <% {label, icon} = node_label(@versions, @registry, run, id) %>
                 <.icon name={icon} class="w-3 h-3" /> {label}

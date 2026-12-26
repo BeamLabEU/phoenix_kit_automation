@@ -88,10 +88,29 @@ defmodule PhoenixKitAutomation.Template do
   end
 
   defp eval(expr, scope) do
-    [path | filters] = String.split(expr, "|") |> Enum.map(&String.trim/1)
+    [path | filters] = expr |> split_pipes() |> Enum.map(&String.trim/1)
     value = get(scope, strip_item(path))
     Enum.reduce(filters, value, fn f, v -> filter(f, v, scope) end)
   end
+
+  # The parts between `|`, a `|` inside a quoted argument left alone
+  # (`join: " | "`). A quote that is never closed quotes nothing.
+  defp split_pipes(expr), do: split_pipes(expr, nil, "", [])
+
+  defp split_pipes("", _quote, part, acc), do: Enum.reverse([part | acc])
+
+  defp split_pipes("|" <> rest, nil, part, acc), do: split_pipes(rest, nil, "", [part | acc])
+
+  defp split_pipes(<<q, rest::binary>>, nil, part, acc) when q in [?", ?'] do
+    open = if String.contains?(rest, <<q>>), do: q
+    split_pipes(rest, open, <<part::binary, q>>, acc)
+  end
+
+  defp split_pipes(<<q, rest::binary>>, q, part, acc),
+    do: split_pipes(rest, nil, <<part::binary, q>>, acc)
+
+  defp split_pipes(<<c, rest::binary>>, quote, part, acc),
+    do: split_pipes(rest, quote, <<part::binary, c>>, acc)
 
   # `or: path` reads another path of the item when the value is empty
   # (`{{ poster_file_uuid | or: file_uuid }}`); the other filters need no scope.

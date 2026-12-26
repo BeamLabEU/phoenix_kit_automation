@@ -82,6 +82,7 @@ defmodule PhoenixKitAutomation.TriggersTest do
 
   test "finished runs older than keep_days are pruned; newer and live ones stay" do
     wf = feed_workflow(%{})
+    {:ok, _} = PhoenixKitAutomation.Workflows.update_settings(wf, %{"delete_old_runs" => true})
     assert Triggers.poll(wf.uuid, :tick) == 2
     drain()
     assert runs(wf) == 2

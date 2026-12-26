@@ -15,7 +15,18 @@ watch, pause, step through, inspect and correct running work.
   already going keep the version they started with.
 - **Runs** are durable: every step of every item is a row, executed by Oban
   workers. A run survives a restart, retries per node, stops at its budget
-  or deadline, and respects the workflow's `max_concurrency`.
+  or deadline, and respects the workflow's `max_concurrency`. A run that
+  only waits for a person ("Ask a person") holds no slot, so the queue keeps
+  moving while staff review; answered, it carries on at once. A run at a
+  Wait keeps its slot. "Hold the queue when this many wait for a person"
+  (off by default) stops new runs while that many wait.
+- **Run history is kept**: nothing is deleted automatically unless a
+  workflow's "Delete finished runs automatically" box is ticked (off for
+  every workflow, new or upgraded; a "keep for" number saved before the
+  box existed does not switch it on). Ticked, finished runs older than its
+  days (30 when blank) are deleted within the hour; saved records and
+  trigger keys stay. While runs are kept, an item that failed three times is
+  not tried again by "Try failed items again".
 - **Pause, step, resume, cancel**; **breakpoints** on nodes (a run pauses
   before them); **approve / reject** for "Ask a person" steps; **edit and
   retry** a failed step (its input or its settings), **pass on** or **skip**
@@ -76,8 +87,9 @@ An Owner always may.
    its Oban config by hand, add them yourself:
    - queue `automation: 10` (raise it to run more steps at once);
    - cron `{"* * * * *", PhoenixKitAutomation.Workers.Tick}` (wakes
-     waits, expires leases, polls triggers, runs schedules, prunes old
-     runs). Without it nothing scheduled ever runs.
+     waits, expires leases, polls triggers, runs schedules, and deletes
+     old finished runs of the workflows that ask for it). Without it
+     nothing scheduled ever runs.
    The trigger listener waits for the host's PubSub, so the order of
    PubSub and PhoenixKit's supervisor in the host's application does not
    matter.
@@ -90,7 +102,9 @@ An Owner always may.
    true` lets the HTTP node call internal addresses (off by default).
 
 Each workflow's settings also have "Try failed items again" (a trigger
-starts an item whose run failed once more on its next look) and "Keep
+starts an item whose run failed once more on its next look, up to three
+runs per item; failed runs count only while they are kept, so an item
+failing less often than "Keep finished runs for" keeps being tried) and "Keep
 finished runs for N days" (30 by default; older finished runs and their
 steps are deleted, their items stay marked as done).
 

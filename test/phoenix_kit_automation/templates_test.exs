@@ -56,6 +56,14 @@ defmodule PhoenixKitAutomation.TemplatesTest do
     end
   end
 
+  test "the indexing template embeds the description alone, normalized" do
+    g = Templates.graph("indexing", %{chat: "ep-1", embedding: "emb-1"})
+    assert [%{"settings" => settings}] = Enum.filter(g["nodes"], &(&1["type"] == "ai.embed"))
+    assert settings["text"] == "{{ description.description }}"
+    assert settings["normalize"] == true
+    assert settings["role"] == "document"
+  end
+
   test "an embedding node is left empty when there is no embedding endpoint" do
     g = Templates.graph("indexing", %{chat: "ep-1", embedding: nil})
     embed = Enum.find(g["nodes"], &(&1["type"] == "ai.embed"))
