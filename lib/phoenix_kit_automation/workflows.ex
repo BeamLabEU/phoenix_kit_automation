@@ -201,6 +201,30 @@ defmodule PhoenixKitAutomation.Workflows do
     do:
       repo().all(from(v in Version, where: v.workflow_uuid == ^uuid, order_by: [desc: v.number]))
 
+  @doc """
+  The versions to list: the newest `limit` and the one the workflow runs
+  (always, however old), newest first, without their graphs.
+  """
+  def version_list(%Workflow{uuid: uuid, active_version_uuid: active}, limit \\ 15) do
+    light = fn q ->
+      from(v in q,
+        select: struct(v, [:uuid, :workflow_uuid, :number, :note, :created_by_uuid, :inserted_at])
+      )
+    end
+
+    newest =
+      from(v in Version, where: v.workflow_uuid == ^uuid, order_by: [desc: v.number], limit: ^limit)
+      |> light.()
+      |> repo().all()
+
+    running =
+      if active && not Enum.any?(newest, &(&1.uuid == active)),
+        do: from(v in Version, where: v.uuid == ^active) |> light.() |> repo().all(),
+        else: []
+
+    Enum.sort_by(newest ++ running, & &1.number, :desc)
+  end
+
   def get_version(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Version, u)
 
   @doc "Starts a run by hand: on the active version, or the draft with `draft: true`."

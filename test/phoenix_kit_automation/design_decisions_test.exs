@@ -437,4 +437,38 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert payload_reads() == 1
     end
   end
+
+  describe "versions" do
+    test "a test run of an unchanged draft reuses the newest version" do
+      {:ok, wf} = Workflows.create(%{name: "Drafty"})
+      {:ok, wf} = Workflows.save_graph(wf, line())
+
+      {:ok, r1} = Workflows.run_now(wf, %{"n" => 1}, draft: true)
+      {:ok, r2} = Workflows.run_now(wf, %{"n" => 2}, draft: true)
+      assert r1.version_uuid == r2.version_uuid
+      assert length(Workflows.versions(wf)) == 1
+
+      {:ok, wf} = Workflows.save_graph(wf, graph([{"s", @manual, %{}}], []))
+      {:ok, r3} = Workflows.run_now(wf, %{}, draft: true)
+      refute r3.version_uuid == r1.version_uuid
+      assert length(Workflows.versions(wf)) == 2
+    end
+
+    test "the Settings panel always lists the running version, without graphs", %{conn: conn} do
+      wf = workflow(line())
+      running = wf.active_version_uuid
+
+      for i <- 1..16, do: {:ok, _} = Engine.freeze(wf, nil, "note #{i}")
+
+      list = Workflows.version_list(wf)
+      assert length(list) == 16
+      assert Enum.any?(list, &(&1.uuid == running))
+      assert Enum.all?(list, &is_nil(&1.graph))
+
+      {:ok, view, _} = live(conn, path("/workflows/" <> wf.uuid))
+      html = render_click(view, "panel", %{"panel" => "workflow"})
+      assert html =~ "running"
+      assert html =~ "note 16"
+    end
+  end
 end

@@ -47,6 +47,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            json_errors: %{},
            problems: problems(wf.graph),
            panel: nil,
+           versions: [],
            pending_wire: nil,
            samples: nil,
            samples_for: nil,
@@ -352,11 +353,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if socket.assigns.panel == panel and panel != :node do
       {:noreply, assign(socket, panel: nil)}
     else
-      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel)}
+      {:noreply,
+       socket |> assign(panel: panel) |> maybe_fetch_samples(panel) |> load_versions()}
     end
   end
 
   # ── workflow ─────────────────────────────────────────────────────────
+
+  # The Settings panel lists versions: read when it opens and when the
+  # workflow changes while it is open, not on every render.
+  defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
+    do: assign(socket, versions: Workflows.version_list(wf))
+
+  defp load_versions(socket), do: socket
 
   def handle_event("workflow_meta", params, socket) do
     if edit?(socket) do
@@ -784,7 +793,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if uuid == socket.assigns.wf.uuid do
       case Workflows.get(uuid) do
         nil -> {:noreply, push_navigate(socket, to: workflows_path())}
-        wf -> {:noreply, take_saved(socket, wf)}
+        wf -> {:noreply, socket |> take_saved(wf) |> load_versions()}
       end
     else
       {:noreply, socket}
@@ -1646,7 +1655,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp workflow_panel(assigns) do
-    assigns = assign(assigns, versions: Workflows.versions(assigns.wf) |> Enum.take(15))
 
     ~H"""
     <p class="font-semibold">Workflow</p>
