@@ -458,7 +458,9 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     body = s["body"]
 
     # Redirects are followed here, each target checked like the first, so
-    # a host's `req_options` cannot switch Req's own following back on.
+    # a host's `req_options` cannot switch Req's own following back on. The
+    # answer is read as it arrives and no further than the byte budget, and
+    # decoded here: Req would read (and inflate) the whole of it first.
     req_opts =
       Application.get_env(:phoenix_kit_automation, :req_options, [])
       |> Keyword.merge(
@@ -467,17 +469,33 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
           headers: headers,
           receive_timeout: 50_000,
           retry: false,
-          redirect: false
+          redirect: false,
+          decode_body: false,
+          into: &take_budget/2
         ] ++ body_opt(body)
       )
 
     s["url"] |> http_request(req_opts, 3) |> http_result()
   end
 
+  # An answer is kept up to a megabyte (one byte more is read, to know it
+  # was longer); the rest is never read.
+  @body_budget 1_000_000
+
+  @doc false
+  def take_budget({:data, data}, {req, resp}) do
+    body = if is_binary(resp.body), do: resp.body, else: ""
+    room = @body_budget + 1 - byte_size(body)
+
+    if byte_size(data) >= room,
+      do: {:halt, {req, %{resp | body: body <> binary_part(data, 0, room)}}},
+      else: {:cont, {req, %{resp | body: body <> data}}}
+  end
+
   defp http_result(response) do
     case response do
-      {:ok, %Req.Response{status: status, body: resp}} when status < 500 ->
-        result = %{"status" => status, "body" => limit_body(resp)}
+      {:ok, %Req.Response{status: status} = response} when status < 500 ->
+        result = %{"status" => status, "body" => response |> decode_answer() |> limit_body()}
         if status >= 400, do: {:error, {:fatal, {:http_status, status}}}, else: {:ok, result}
 
       {:ok, %Req.Response{status: status}} ->
@@ -606,6 +624,59 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   end
 
   defp body_opt(other), do: [body: Template.to_text(other)]
+
+  # A gzip or deflate answer (sent unasked, or asked for through the host's
+  # `req_options`) is inflated no further than the budget either; JSON is
+  # decoded only when it came whole.
+  defp decode_answer(%Req.Response{body: body} = response) when is_binary(body) do
+    {body, whole?} =
+      case Req.Response.get_header(response, "content-encoding") do
+        [enc | _] when enc in ["gzip", "x-gzip", "deflate"] ->
+          {text, finished?} = inflate(body, enc)
+          {text, finished? and byte_size(body) <= @body_budget}
+
+        _ -> {body, byte_size(body) <= @body_budget}
+      end
+
+    json? =
+      response
+      |> Req.Response.get_header("content-type")
+      |> Enum.any?(&String.contains?(String.downcase(&1), "json"))
+
+    with true <- json? and whole?,
+         {:ok, decoded} <- Json.decode(body) do
+      decoded
+    else
+      _ -> body
+    end
+  end
+
+  defp decode_answer(%Req.Response{body: body}), do: body
+
+  defp inflate(compressed, enc) do
+    z = :zlib.open()
+
+    try do
+      # 31 reads a gzip header, -15 raw deflate (what "deflate" usually is).
+      :ok = :zlib.inflateInit(z, if(enc == "deflate", do: -15, else: 31))
+      inflate_loop(z, :zlib.safeInflate(z, compressed), [], 0)
+    rescue
+      _ -> {"", false}
+    after
+      :zlib.close(z)
+    end
+  end
+
+  defp inflate_loop(z, {state, chunk}, acc, size) do
+    size = size + IO.iodata_length(chunk)
+    acc = [acc, chunk]
+
+    cond do
+      size > @body_budget -> {IO.iodata_to_binary(acc), false}
+      state == :finished -> {IO.iodata_to_binary(acc), true}
+      true -> inflate_loop(z, :zlib.safeInflate(z, []), acc, size)
+    end
+  end
 
   # An answer is kept up to a megabyte: text cut at a character boundary,
   # a decoded JSON answer larger than that kept as the start of its text.

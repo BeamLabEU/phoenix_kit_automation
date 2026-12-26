@@ -210,4 +210,82 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert has_element?(view, "#wf-held-up-" <> wf.uuid, "1 run is queued behind 1 run waiting")
     end
   end
+
+  describe "the HTTP node's answer" do
+    setup do
+      Application.put_env(:phoenix_kit_automation, :allow_internal_urls, true)
+
+      on_exit(fn ->
+        Application.delete_env(:phoenix_kit_automation, :allow_internal_urls)
+        Application.delete_env(:phoenix_kit_automation, :req_options)
+      end)
+    end
+
+    # An adapter answering with `chunks` (a stream) and `headers`, telling the
+    # test each chunk it hands out.
+    defp answer(chunks, headers) do
+      me = self()
+
+      adapter = fn req ->
+        resp =
+          Enum.reduce(headers, Req.Response.new(status: 200), fn {k, v}, r ->
+            Req.Response.put_header(r, k, v)
+          end)
+
+        chunks = Stream.map(chunks, fn c -> send(me, :chunk) && c end)
+
+        case req.into do
+          fun when is_function(fun, 2) ->
+            Enum.reduce_while(chunks, {req, resp}, fn c, acc ->
+              case fun.({:data, c}, acc) do
+                {:cont, acc} -> {:cont, acc}
+                {:halt, acc} -> {:halt, acc}
+              end
+            end)
+
+          _ ->
+            {req, %{resp | body: Enum.join(chunks)}}
+        end
+      end
+
+      Application.put_env(:phoenix_kit_automation, :req_options, adapter: adapter)
+    end
+
+    defp get(url \\ "http://localhost/x"),
+      do: PhoenixKitAutomation.Nodes.Builtin.run_http(%{}, %{"url" => url, "method" => "get"}, %{})
+
+    defp chunks_taken(n \\ 0) do
+      receive do
+        :chunk -> chunks_taken(n + 1)
+      after
+        0 -> n
+      end
+    end
+
+    test "is read no further than the megabyte it keeps" do
+      answer(Stream.repeatedly(fn -> :binary.copy("a", 100_000) end) |> Stream.take(200), [
+        {"content-type", "text/plain"}
+      ])
+
+      assert {:ok, %{"status" => 200, "body" => body}} = get()
+      assert byte_size(body) == 1_000_000
+      assert chunks_taken() <= 11
+    end
+
+    test "JSON that came whole is decoded" do
+      answer([~s({"a": [1, 2]})], [{"content-type", "application/json; charset=utf-8"}])
+      assert {:ok, %{"body" => %{"a" => [1, 2]}}} = get()
+    end
+
+    test "a gzip answer is inflated, and no further than the budget" do
+      json = :zlib.gzip(~s({"ok": true}))
+      answer([json], [{"content-type", "application/json"}, {"content-encoding", "gzip"}])
+      assert {:ok, %{"body" => %{"ok" => true}}} = get()
+
+      bomb = :zlib.gzip(:binary.copy("a", 50_000_000))
+      answer([bomb], [{"content-type", "text/plain"}, {"content-encoding", "gzip"}])
+      assert {:ok, %{"body" => body}} = get()
+      assert byte_size(body) == 1_000_000
+    end
+  end
 end
