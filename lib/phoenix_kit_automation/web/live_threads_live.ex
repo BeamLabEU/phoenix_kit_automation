@@ -9,6 +9,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
   def mount(_params, _session, socket) do
@@ -50,6 +51,18 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
       by_status: Enum.frequencies_by(runs, & &1.status)
     )
   end
+
+  # Why a queued run has not started: its workflow is not on (the engine
+  # holds the runs that start by themselves until it is), or every slot is taken.
+  defp queued_text(run, %Workflow{} = wf) do
+    cond do
+      not Engine.held?(run, wf) -> "Waiting for a free slot"
+      wf.status == "archived" -> "Held: the workflow is archived"
+      true -> "Held: the workflow is switched off"
+    end
+  end
+
+  defp queued_text(_run, _workflow), do: "Waiting for a free slot"
 
   @impl true
   def handle_info({:automation_run, _, _, _}, socket), do: {:noreply, schedule(socket)}
@@ -188,7 +201,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
             <p class="text-xs opacity-60">{done} of {total} steps so far · {node_count(@versions, run)} nodes</p>
 
             <div class="flex flex-wrap gap-1 min-h-6">
-              <span :if={run.current_nodes == [] and run.status == "queued"} class="text-xs opacity-60">Waiting for a free slot</span>
+              <span :if={run.current_nodes == [] and run.status == "queued"} class="text-xs opacity-60">{queued_text(run, @workflows[run.workflow_uuid])}</span>
               <span :for={id <- run.current_nodes} class="badge badge-sm gap-1 badge-outline">
                 <% {label, icon} = node_label(@versions, @registry, run, id) %>
                 <.icon name={icon} class="w-3 h-3" /> {label}

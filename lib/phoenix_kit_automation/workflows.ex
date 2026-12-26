@@ -75,7 +75,27 @@ defmodule PhoenixKitAutomation.Workflows do
 
   def archive(%Workflow{} = wf), do: update(wf, %{status: "archived"})
 
-  def delete(%Workflow{} = wf), do: repo().delete(wf) |> tap(&changed/1)
+  @doc """
+  Deletes a workflow that has no runs, with its versions. One that has runs
+  is `{:error, :has_runs}`: deleting it would take its whole history along
+  (runs, steps, events, the keys of the items its triggers started), so it
+  stays archived until its runs are past their keep time.
+  """
+  def delete(%Workflow{} = wf) do
+    repo().transaction(fn ->
+      # Under the lock runs are admitted and versions numbered with.
+      Engine.lock_workflow(wf.uuid)
+
+      if repo().exists?(from(r in Run, where: r.workflow_uuid == ^wf.uuid)),
+        do: repo().rollback(:has_runs)
+
+      case repo().delete(wf) do
+        {:ok, wf} -> wf
+        {:error, reason} -> repo().rollback(reason)
+      end
+    end)
+    |> tap(&changed/1)
+  end
 
   def duplicate(%Workflow{} = wf, actor \\ nil) do
     create(
@@ -128,6 +148,17 @@ defmodule PhoenixKitAutomation.Workflows do
 
     q = by_workflow(q, opts[:workflow])
     repo().all(q)
+  end
+
+  @doc "How many runs are going now (queued, running, paused), per workflow uuid."
+  def live_counts do
+    from(r in Run,
+      where: r.status in ["queued", "running", "paused"],
+      group_by: r.workflow_uuid,
+      select: {r.workflow_uuid, count(r.uuid)}
+    )
+    |> repo().all()
+    |> Map.new()
   end
 
   # A filter from a URL or a form: anything but a UUID filters nothing out

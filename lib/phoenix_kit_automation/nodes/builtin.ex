@@ -343,7 +343,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   # ── triggers ──
 
   @doc false
-  def poll_schedule(settings, cursor, _ctx) do
+  def poll_schedule(settings, cursor, ctx) do
     alias PhoenixKitAutomation.Cron
 
     if Cron.valid?(settings["cron"]) do
@@ -355,7 +355,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       items =
         for slot <- Cron.due_slots(settings["cron"], cursor_slot(cursor)) do
           item = Map.merge(as_map(settings["item"]), %{"scheduled_at" => slot})
-          %{key: "schedule:" <> slot, title: "Scheduled #{slot}", data: item}
+          %{key: schedule_key(ctx, slot), title: "Scheduled #{slot}", data: item}
         end
 
       {:ok, items, now}
@@ -363,6 +363,13 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       {:error, :bad_cron}
     end
   end
+
+  # The key carries the trigger's node: two schedules of one workflow that
+  # are due in the same minute each start their own run.
+  defp schedule_key(%{node_id: node_id}, slot) when is_binary(node_id),
+    do: "schedule:" <> node_id <> ":" <> slot
+
+  defp schedule_key(_ctx, slot), do: "schedule:" <> slot
 
   # Cursors written before slots were wall minutes were UTC ISO times.
   defp cursor_slot(c) when is_binary(c) and byte_size(c) == 16, do: c
@@ -621,6 +628,19 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   end
 
   def run_save_record(input, s, ctx) do
+    collection = Template.to_text(s["collection"])
+    key = s["key"] |> Template.to_text() |> String.slice(0, 300)
+
+    # A key (or collection) that came out empty, say from a placeholder naming
+    # a field the item lacks, would put every item into one shared record.
+    cond do
+      String.trim(collection) == "" -> {:error, {:fatal, :no_record_collection}}
+      String.trim(key) == "" -> {:error, {:fatal, :no_record_key}}
+      true -> save_record(input, s, ctx, collection, key)
+    end
+  end
+
+  defp save_record(input, s, ctx, collection, key) do
     data =
       case s["data"] do
         %{} = map -> map
@@ -633,8 +653,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     {:ok, record} =
       Engine.repo().insert(
         %Record{
-          collection: to_string(s["collection"]),
-          key: Template.to_text(s["key"]) |> String.slice(0, 300),
+          collection: collection,
+          key: key,
           data: Engine.json_safe(data),
           workflow_uuid: ctx.workflow_uuid,
           run_uuid: ctx.run_uuid,
@@ -649,12 +669,34 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     {:ok, %{"record_uuid" => record.uuid, "collection" => record.collection, "key" => record.key}}
   end
 
+  # The other workflow runs its published version: one never switched on (it
+  # would run whatever its draft holds, saving a new version on every call)
+  # or archived is refused, and so is a chain of workflows starting each
+  # other without end.
   def run_workflow(input, s, ctx) do
-    case Engine.start_run(s["workflow"], input, parent: ctx.run_uuid, trigger: nil) do
-      {:ok, run} -> {:ok, %{"run_uuid" => run.uuid}}
+    target = s["workflow"]
+
+    with %Workflow{status: status, active_version_uuid: version} = wf
+         when status != "archived" and is_binary(version) <- target_workflow(target),
+         false <- Engine.too_deep?(ctx.run_uuid),
+         {:ok, run} <- Engine.start_run(wf, input, parent: ctx.run_uuid, trigger: nil) do
+      {:ok, %{"run_uuid" => run.uuid}}
+    else
+      nil -> {:error, {:fatal, :workflow_not_found}}
+      %Workflow{} -> {:error, {:fatal, :workflow_not_on}}
+      true -> {:error, {:fatal, :too_deep}}
       {:error, reason} -> {:error, {:fatal, reason}}
     end
   end
+
+  defp target_workflow(uuid) when is_binary(uuid) do
+    case Ecto.UUID.cast(uuid) do
+      {:ok, uuid} -> Engine.repo().get(Workflow, uuid)
+      :error -> nil
+    end
+  end
+
+  defp target_workflow(_), do: nil
 
   @doc false
   def workflow_options do

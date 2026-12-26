@@ -157,6 +157,7 @@ defmodule PhoenixKitAutomation.Node do
   end
 
   @doc "Calls the node's run function, turning a raise or exit into an error."
+  def call(%__MODULE__{run: nil}, _input, _settings, _ctx), do: {:error, {:fatal, :no_run}}
   def call(%__MODULE__{run: run}, input, settings, ctx), do: invoke(run, [input, settings, ctx])
 
   @doc "Calls a trigger's poll function."

@@ -253,6 +253,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp error_text(:inside_loop),
     do: "This node runs once per item of a \"For each\": run again from the For each instead."
 
+  defp error_text(:is_trigger),
+    do: "This is where the run starts: use Run again, at the top, for the whole run."
+
   defp error_text(:no_such_node), do: "That node isn't in this run's version."
   defp error_text(other), do: "That didn't work: #{inspect(other, limit: 4)}"
 
@@ -514,7 +517,13 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       step != nil and step.status in ["ready", "waiting", "failed"] and
         not Engine.error_routed?(step)
 
-    assigns = assign(assigns, spec: spec, open?: open?)
+    # A finished step can start a new run from its node; the run's own start
+    # cannot (that is "Run again", at the top).
+    from_here? =
+      step != nil and step.status in ["succeeded", "failed", "skipped"] and assigns.wf != nil and
+        not (spec != nil and spec.kind == :trigger)
+
+    assigns = assign(assigns, spec: spec, open?: open?, from_here?: from_here?)
 
     ~H"""
     <p :if={!@node} class="text-sm opacity-60">Click a node on the canvas.</p>
@@ -587,11 +596,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           <button :if={@open?} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title="Stop the item here">
             Skip
           </button>
-          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
+          <button :if={@from_here?} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
             title="Change the input or settings and run from this node as a new run">
             <.icon name="hero-beaker" class="w-3.5 h-3.5" /> Try changes
           </button>
-          <button :if={@step.status in ["succeeded", "failed", "skipped"] and @wf} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
+          <button :if={@from_here?} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
             Run again from here
           </button>
         </div>

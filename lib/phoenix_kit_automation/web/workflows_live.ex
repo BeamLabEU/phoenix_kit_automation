@@ -34,7 +34,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       workflows: workflows,
       archived_count: length(Workflows.list(statuses: ["archived"])),
       stats: Workflows.run_stats(24),
-      live: Workflows.live_runs() |> Enum.frequencies_by(& &1.workflow_uuid)
+      live: Workflows.live_counts()
     )
   end
 
@@ -174,14 +174,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("delete", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
       case Workflows.delete(wf) do
-        {:ok, _} -> {:noreply, socket |> put_flash(:info, "Deleted #{wf.name}.") |> load()}
-        {:error, _} -> {:noreply, put_flash(socket, :error, "It has runs; archive it instead.")}
+        {:ok, _} ->
+          {:noreply, socket |> put_flash(:info, "Deleted #{wf.name}.") |> load()}
+
+        {:error, :has_runs} ->
+          {:noreply,
+           put_flash(
+             socket,
+             :error,
+             "#{wf.name} has runs, so it stays archived. It can be deleted once its runs are past their keep time."
+           )}
+
+        {:error, reason} ->
+          {:noreply, put_flash(socket, :error, "That didn't work: #{reason_text(reason)}")}
       end
     else
       _ -> {:noreply, socket}
     end
-  rescue
-    _ -> {:noreply, put_flash(socket, :error, "It has runs; archive it instead.")}
   end
 
   def problems_text(problems) do
@@ -339,13 +348,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                           the choices with a dot, the current one checked. --%>
                     <div :if={@edit and wf.status != "archived"} class="dropdown dropdown-end shrink-0">
                       <div tabindex="0" role="button" title="Change status" class="cursor-pointer">
-                        <.run_badge status={wf.status} />
+                        <.workflow_badge status={wf.status} />
                       </div>
                       <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
                         <.status_items wf={wf} id_prefix="badge" />
                       </ul>
                     </div>
-                    <.run_badge :if={!@edit or wf.status == "archived"} status={wf.status} />
+                    <.workflow_badge :if={!@edit or wf.status == "archived"} status={wf.status} />
                   </div>
                   <p class="text-xs text-base-content/60 truncate">
                     <%= case trigger_names(wf) do %>

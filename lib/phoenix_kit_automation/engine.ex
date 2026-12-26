@@ -48,6 +48,9 @@ defmodule PhoenixKitAutomation.Engine do
 
   @topic "phoenix_kit_automation"
 
+  # How many workflows may start one another in a row ("Run a workflow").
+  @max_depth 10
+
   # ── public: starting ────────────────────────────────────────────────
 
   @doc """
@@ -223,7 +226,7 @@ defmodule PhoenixKitAutomation.Engine do
             limit: ^(max - going),
             lock: "FOR UPDATE SKIP LOCKED"
           )
-          |> admissible(wf.status)
+          |> admissible(wf)
           |> repo().all()
           |> Enum.map(&begin_run/1)
         else
@@ -235,21 +238,44 @@ defmodule PhoenixKitAutomation.Engine do
     length(started)
   end
 
-  # Switching a workflow off holds the runs that start by themselves (from a
-  # trigger, or from another workflow). One a person starts still runs: the
-  # editor's test and the list's Run are offered while it is off.
-  defp admissible(query, "paused") do
-    from(r in query,
-      where: is_nil(r.dedupe_key) and (is_nil(r.parent_run_uuid) or not is_nil(r.started_by_uuid))
-    )
+  # A workflow that is not on holds the runs that start by themselves (from a
+  # trigger, or from another workflow): switched off, and still held when it
+  # is archived or taken out of the archive after that. One a person starts
+  # still runs: the editor's test and the list's Run are offered while it is
+  # off. A workflow never switched on has no such runs to hold.
+  defp admissible(query, %Workflow{} = wf) do
+    if holds_own_runs?(wf),
+      do:
+        from(r in query,
+          where:
+            is_nil(r.dedupe_key) and
+              (is_nil(r.parent_run_uuid) or not is_nil(r.started_by_uuid))
+        ),
+      else: query
   end
 
-  defp admissible(query, _status), do: query
+  defp holds_own_runs?(%Workflow{status: "active"}), do: false
+  defp holds_own_runs?(%Workflow{status: "draft", active_version_uuid: nil}), do: false
+  defp holds_own_runs?(%Workflow{}), do: true
+
+  @doc """
+  Whether a queued run is held because its workflow is not on (and not for
+  want of a free slot): the same rule `admit/1` applies.
+  """
+  def held?(%Run{status: "queued"} = run, %Workflow{} = wf) do
+    holds_own_runs?(wf) and
+      (run.dedupe_key != nil or (run.parent_run_uuid != nil and run.started_by_uuid == nil))
+  end
+
+  def held?(_run, _workflow), do: false
 
   defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0, do: n
   defp max_concurrency(_), do: 4
 
-  defp lock_workflow(uuid),
+  @doc false
+  # The workflow's lock, held to the end of the transaction: runs are
+  # admitted, versions numbered and the workflow deleted under it.
+  def lock_workflow(uuid),
     do: repo().query!("SELECT pg_advisory_xact_lock(hashtext($1))", ["pk_automation:" <> uuid])
 
   defp begin_run(%Run{} = run) do
@@ -525,6 +551,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp rerun_allowed(%Version{graph: graph}, node_id) do
     cond do
       Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
+      Enum.any?(Graph.triggers(graph), &(&1["id"] == node_id)) -> {:error, :is_trigger}
       Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
       Graph.node(graph, node_id)["type"] == "automation.collect" -> {:error, :inside_loop}
       true -> :ok
@@ -603,6 +630,26 @@ defmodule PhoenixKitAutomation.Engine do
       |> Graph.outgoing(id)
       |> Enum.reduce(MapSet.put(seen, id), &reachable(graph, &1["to"], &2))
     end
+  end
+
+  @doc false
+  # How many runs in a row started one another by themselves, up from this
+  # one ("Run a workflow"; a run a person started begins a new count), and
+  # whether that is as deep as it may go.
+  def too_deep?(run_uuid, depth \\ 0)
+  def too_deep?(_run_uuid, depth) when depth >= @max_depth, do: true
+  def too_deep?(nil, _depth), do: false
+
+  def too_deep?(run_uuid, depth) do
+    parent =
+      repo().one(
+        from(r in Run,
+          where: r.uuid == ^run_uuid and is_nil(r.started_by_uuid),
+          select: r.parent_run_uuid
+        )
+      )
+
+    parent != nil and too_deep?(parent, depth + 1)
   end
 
   # ── executing a step (called by the worker) ─────────────────────────
@@ -1145,6 +1192,16 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message(:workflow_not_found), do: "The workflow to run does not exist"
   defp error_message(:duplicate), do: "This item already has a run"
   defp error_message(:no_trigger), do: "The workflow has no trigger"
+  defp error_message(:no_run), do: "This node only starts runs; it has nothing to run"
+  defp error_message(:no_record_key), do: "The record's key came out empty"
+  defp error_message(:no_record_collection), do: "The record's collection came out empty"
+
+  defp error_message(:workflow_not_on),
+    do: "The workflow to run has never been switched on (or is archived)"
+
+  defp error_message(:too_deep),
+    do: "Workflows started each other more than #{@max_depth} deep; is one starting itself?"
+
   defp error_message(:version_not_found), do: "The workflow's version is gone"
   defp error_message(:unknown_node_type), do: "This kind of node is not installed"
 
@@ -1356,12 +1413,21 @@ defmodule PhoenixKitAutomation.Engine do
 
       node["type"] == "automation.merge" ->
         inputs = Enum.map(incoming, fn e -> elem(by_edge[e["id"]], 1) end)
-        ready(ctx, node, occ, %{"inputs" => inputs})
+        ready(ctx, node, occ, merge_input(inputs))
 
       true ->
         ready(ctx, node, occ, Enum.reduce(live, %{}, &Map.merge(&2, &1 || %{})))
     end
   end
+
+  # What a Merge gets: its sources' items in the order of its connections.
+  # A lone source that hands over exactly such a list is taken as it is: that
+  # is a Merge run again from its stored input ("Run again from here"), which
+  # would otherwise be wrapped a second time.
+  defp merge_input([%{"inputs" => list} = only]) when is_list(list) and map_size(only) == 1,
+    do: only
+
+  defp merge_input(inputs), do: %{"inputs" => inputs}
 
   defp check_collect(ctx, node, occ) do
     split_id = Graph.scopes(ctx.graph)[node["id"]]
