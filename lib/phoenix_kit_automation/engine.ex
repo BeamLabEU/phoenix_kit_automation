@@ -1923,6 +1923,7 @@ defmodule PhoenixKitAutomation.Engine do
   def json_safe(f) when is_function(f), do: "<function>"
   def json_safe(pid) when is_pid(pid), do: "<process>"
   def json_safe(ref) when is_reference(ref), do: "<reference>"
+  def json_safe(port) when is_port(port), do: "<port>"
   def json_safe(other), do: other
 
   # A key keeps the text form it has (a date, a decimal: `to_string/1`), and bytes
