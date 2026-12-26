@@ -110,7 +110,12 @@ defmodule PhoenixKitAutomation.WebTest do
 
     {:ok, view, _} = live(conn, path("/workflows/" <> wf.uuid))
     assert has_element?(view, "#trigger-stuck-start", "Trigger held back")
-    assert render(view) =~ "feed:1"
+
+    # The badge opens the problems panel, which says it in words.
+    view |> element("#trigger-stuck-start") |> render_click()
+    assert has_element?(view, "#held-start", "feed:1")
+    assert has_element?(view, "#held-start", "the version the workflow runs is missing")
+    refute has_element?(view, "#held-start", "version_not_found")
   end
 
   test "a test run from the editor shows each node's output", %{conn: conn} do

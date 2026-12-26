@@ -1079,14 +1079,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
           {length(@problems)} to fix
         </span>
-        <span
-          :for={{node_id, held} <- Triggers.stuck(@wf)}
+        <%!-- A button, not a hover title: the problems panel says which
+              trigger, which item, since when and why, in words. --%>
+        <button
+          :for={{node_id, _held} <- Triggers.stuck(@wf)}
+          type="button"
           id={"trigger-stuck-" <> node_id}
-          class="badge badge-sm badge-error"
-          title={"An item (#{held["key"]}) could not start a run since #{held["since"]} (#{held["reason"]}). It is offered again on every poll, and the items after it wait until it starts."}
+          class="badge badge-sm badge-error cursor-pointer"
+          phx-click="panel"
+          phx-value-panel="problems"
         >
           Trigger held back
-        </span>
+        </button>
         <div class="flex-1"></div>
         <button
           :if={@edit}
@@ -1692,7 +1696,21 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp problems_panel(assigns) do
+    assigns = assign(assigns, held: Triggers.stuck(assigns.wf))
+
     ~H"""
+    <div :if={@held != %{}} class="space-y-1 mb-3">
+      <p class="font-semibold">Triggers held back</p>
+      <ul class="space-y-1">
+        <li :for={{node_id, held} <- @held} id={"held-" <> node_id} class="text-sm rounded px-2 py-1 bg-error/10 cursor-pointer hover:bg-error/20"
+          phx-click="focus_node" phx-value-node={node_id}>
+          <span class="font-medium">{trigger_label(@graph, node_id)}</span>:
+          the item <span class="font-mono text-xs">{held["key"]}</span>
+          has not started a run since <span title={held["since"]}>{held_since(held["since"])}</span>
+          ({held_reason(held["reason"])}). It is offered again on every poll, and the items after it wait until it starts.
+        </li>
+      </ul>
+    </div>
     <p class="font-semibold">To fix before switching on</p>
     <p :if={@problems == []} class="text-sm text-success">Nothing: the workflow is ready.</p>
     <ul class="space-y-1">
@@ -1703,6 +1721,36 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     </ul>
     """
   end
+
+  defp trigger_label(graph, node_id) do
+    case Graph.node(graph, node_id) do
+      %{"name" => name} when is_binary(name) and name != "" -> name
+      _ -> node_id
+    end
+  end
+
+  defp held_since(iso) when is_binary(iso) do
+    case DateTime.from_iso8601(iso) do
+      {:ok, t, _} -> ago(t)
+      _ -> iso
+    end
+  end
+
+  defp held_since(_), do: "a while"
+
+  # The hold keeps a tag, never the reason itself (it can carry item values).
+  @held_reasons %{
+    "version_not_found" => "the version the workflow runs is missing",
+    "workflow_not_found" => "the workflow is missing",
+    "no_trigger" => "the running version has no trigger",
+    "not_a_trigger" => "the trigger is not in the running version",
+    "Ecto.Changeset" => "the run could not be saved with this item",
+    "Postgrex.Error" => "the database refused the run",
+    "DBConnection.ConnectionError" => "the database could not be reached",
+    "Ecto.ConstraintError" => "the database refused the run"
+  }
+
+  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed: #{tag}")
 
   attr(:form, :map, required: true)
   attr(:zone, :string, default: nil)
