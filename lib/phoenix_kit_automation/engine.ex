@@ -632,17 +632,17 @@ defmodule PhoenixKitAutomation.Engine do
           )
         )
 
-      if latest && same_version?(latest, v) do
-        latest
-      else
-        number = if latest, do: latest.number + 1, else: 1
-
-        case repo().insert(%{v | number: number}) do
-          {:ok, v} -> v
-          {:error, e} -> repo().rollback(e)
-        end
-      end
+      if latest && same_version?(latest, v),
+        do: latest,
+        else: insert_numbered(v, if(latest, do: latest.number + 1, else: 1))
     end)
+  end
+
+  defp insert_numbered(v, number) do
+    case repo().insert(%{v | number: number}) do
+      {:ok, v} -> v
+      {:error, e} -> repo().rollback(e)
+    end
   end
 
   defp same_version?(%Version{} = a, %Version{} = b),
@@ -1191,6 +1191,22 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp reopen(run), do: run
 
+  defp carry_late_step(ctx, run, %Step{ports: [port], output: %{} = output} = step) do
+    step = update_step!(step, %{status: "succeeded"})
+    event(run, step, "late_result_carried", nil, %{"node" => step.node_id, "port" => port})
+    emit(ctx, step, [{port, output}])
+  end
+
+  # Told once: a run carried on again does not log it again.
+  defp carry_late_step(_ctx, run, step) do
+    told? =
+      repo().exists?(
+        from(e in Event, where: e.step_uuid == ^step.uuid and e.kind == "late_result_left")
+      )
+
+    unless told?, do: event(run, step, "late_result_left", nil, %{"node" => step.node_id})
+  end
+
   defp carry_late_steps(run) do
     late =
       repo().all(
@@ -1203,24 +1219,7 @@ defmodule PhoenixKitAutomation.Engine do
 
     if late != [] do
       ctx = context(run)
-
-      Enum.each(late, fn step ->
-        case step.ports do
-          [port] when is_map(step.output) ->
-            step = update_step!(step, %{status: "succeeded"})
-            event(run, step, "late_result_carried", nil, %{"node" => step.node_id, "port" => port})
-            emit(ctx, step, [{port, step.output}])
-
-          _ ->
-            told? =
-              repo().exists?(
-                from(e in Event, where: e.step_uuid == ^step.uuid and e.kind == "late_result_left")
-              )
-
-            unless told?,
-              do: event(run, step, "late_result_left", nil, %{"node" => step.node_id})
-        end
-      end)
+      Enum.each(late, &carry_late_step(ctx, run, &1))
     end
   end
 

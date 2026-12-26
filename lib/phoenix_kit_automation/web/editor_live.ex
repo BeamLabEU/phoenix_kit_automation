@@ -353,8 +353,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if socket.assigns.panel == panel and panel != :node do
       {:noreply, assign(socket, panel: nil)}
     else
-      {:noreply,
-       socket |> assign(panel: panel) |> maybe_fetch_samples(panel) |> load_versions()}
+      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel) |> load_versions()}
     end
   end
 
@@ -1655,7 +1654,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp load_versions(socket), do: socket
 
   defp workflow_panel(assigns) do
-
     ~H"""
     <p class="font-semibold">Workflow</p>
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">

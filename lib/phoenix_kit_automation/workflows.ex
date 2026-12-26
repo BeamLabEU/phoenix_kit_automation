@@ -144,7 +144,11 @@ defmodule PhoenixKitAutomation.Workflows do
           Map.put(acc, id, Map.delete(node_state, "cursor"))
 
         {node_state, _, {:schedule, _}} ->
-          Map.put(acc, id, node_state |> Map.drop(["checked", "slot"]) |> Map.put("draining", false))
+          Map.put(
+            acc,
+            id,
+            node_state |> Map.drop(["checked", "slot"]) |> Map.put("draining", false)
+          )
 
         _ ->
           acc
@@ -213,7 +217,11 @@ defmodule PhoenixKitAutomation.Workflows do
     end
 
     newest =
-      from(v in Version, where: v.workflow_uuid == ^uuid, order_by: [desc: v.number], limit: ^limit)
+      from(v in Version,
+        where: v.workflow_uuid == ^uuid,
+        order_by: [desc: v.number],
+        limit: ^limit
+      )
       |> light.()
       |> repo().all()
 

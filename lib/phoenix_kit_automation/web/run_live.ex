@@ -342,8 +342,10 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     "step_skipped" => "Skipped",
     "step_edited" => "Edited",
     "decided" => "Decided",
-    "late_result_carried" => "Finished after the run had stopped: its answer went on, not run again",
-    "late_result_left" => "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
+    "late_result_carried" =>
+      "Finished after the run had stopped: its answer went on, not run again",
+    "late_result_left" =>
+      "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
   }
 
   defp event_text(e) do

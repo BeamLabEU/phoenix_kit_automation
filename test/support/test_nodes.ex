@@ -109,6 +109,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
     {:ok, %{"paid" => true}, %{cost: 0.5}}
   end
+
   def costly(_input, _s, _ctx), do: {:ok, "paid", %{cost: 0.75}}
   def echo(_input, s, _ctx), do: {:ok, s["text"]}
 

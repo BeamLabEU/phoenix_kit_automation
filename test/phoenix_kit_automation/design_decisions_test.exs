@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
 
   alias PhoenixKit.Utils.Routes
   alias PhoenixKitAutomation.{Engine, Workflows}
+  alias PhoenixKitAutomation.Nodes.Builtin
 
   @manual "automation.manual"
 
@@ -252,7 +253,8 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
     end
 
     defp get(url \\ "http://localhost/x"),
-      do: PhoenixKitAutomation.Nodes.Builtin.run_http(%{}, %{"url" => url, "method" => "get"}, %{})
+      do:
+        Builtin.run_http(%{}, %{"url" => url, "method" => "get"}, %{})
 
     defp chunks_taken(n \\ 0) do
       receive do
@@ -467,16 +469,15 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest.Answer do
     chunks = Stream.map(chunks, fn c -> send(pid, :chunk) && c end)
 
     case req.into do
-      fun when is_function(fun, 2) ->
-        Enum.reduce_while(chunks, {req, resp}, fn c, acc ->
-          case fun.({:data, c}, acc) do
-            {:cont, acc} -> {:cont, acc}
-            {:halt, acc} -> {:halt, acc}
-          end
-        end)
+      fun when is_function(fun, 2) -> Enum.reduce_while(chunks, {req, resp}, &feed(fun, &1, &2))
+      _ -> {req, %{resp | body: Enum.join(chunks)}}
+    end
+  end
 
-      _ ->
-        {req, %{resp | body: Enum.join(chunks)}}
+  defp feed(fun, chunk, acc) do
+    case fun.({:data, chunk}, acc) do
+      {:cont, acc} -> {:cont, acc}
+      {:halt, acc} -> {:halt, acc}
     end
   end
 end

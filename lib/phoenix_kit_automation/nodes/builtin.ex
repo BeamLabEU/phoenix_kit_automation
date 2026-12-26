@@ -635,7 +635,8 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
           {text, finished?} = inflate(body, enc)
           {text, finished? and byte_size(body) <= @body_budget}
 
-        _ -> {body, byte_size(body) <= @body_budget}
+        _ ->
+          {body, byte_size(body) <= @body_budget}
       end
 
     json? =

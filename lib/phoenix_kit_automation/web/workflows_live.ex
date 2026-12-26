@@ -95,7 +95,9 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
         {:ok, _} ->
           {:noreply,
-           socket |> put_flash(:info, "#{wf.name} is on, with the version it ran before.") |> load()}
+           socket
+           |> put_flash(:info, "#{wf.name} is on, with the version it ran before.")
+           |> load()}
 
         {:error, problems} when is_list(problems) ->
           {:noreply,
