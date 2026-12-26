@@ -177,7 +177,10 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  @doc "Saves the workflow's draft as a new numbered version."
+  @doc """
+  Saves the workflow's draft as a numbered version: a new one, or the newest
+  when that is the same (graph, settings, note).
+  """
   def freeze(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph) do
       insert_version(wf.uuid, %Version{
@@ -613,22 +616,44 @@ defmodule PhoenixKitAutomation.Engine do
 
   # The next number, taken under the workflow's lock so two versions made at
   # once don't collide on the unique index.
+  # A version the same as the newest (graph, settings and note: a test run
+  # of an unchanged draft, the same re-run fork again) is that version, not
+  # a new row: every test run used to add one.
   defp insert_version(workflow_uuid, %Version{} = v) do
     repo().transaction(fn ->
       lock_workflow(workflow_uuid)
 
-      number =
-        (repo().one(
-           from(x in Version, where: x.workflow_uuid == ^workflow_uuid, select: max(x.number))
-         ) ||
-           0) + 1
+      latest =
+        repo().one(
+          from(x in Version,
+            where: x.workflow_uuid == ^workflow_uuid,
+            order_by: [desc: x.number],
+            limit: 1
+          )
+        )
 
-      case repo().insert(%{v | number: number}) do
-        {:ok, v} -> v
-        {:error, e} -> repo().rollback(e)
+      if latest && same_version?(latest, v) do
+        latest
+      else
+        number = if latest, do: latest.number + 1, else: 1
+
+        case repo().insert(%{v | number: number}) do
+          {:ok, v} -> v
+          {:error, e} -> repo().rollback(e)
+        end
       end
     end)
   end
+
+  defp same_version?(%Version{} = a, %Version{} = b),
+    do:
+      a.graph == json_roundtrip(b.graph) and a.settings == json_roundtrip(b.settings) and
+        a.note == b.note
+
+  # What a map reads back as from jsonb (keys as text), so a graph made in
+  # code compares with the stored one.
+  defp json_roundtrip(nil), do: nil
+  defp json_roundtrip(map), do: map |> JSON.encode!() |> JSON.decode!()
 
   defp reachable(graph, id, seen \\ MapSet.new()) do
     if MapSet.member?(seen, id) do
