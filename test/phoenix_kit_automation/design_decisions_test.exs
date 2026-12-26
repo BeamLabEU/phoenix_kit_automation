@@ -159,4 +159,36 @@ defmodule PhoenixKitAutomation.DesignDecisionsTest do
       assert [%{node_id: "s"}] = :sys.get_state(view.pid).socket.assigns.node_steps
     end
   end
+
+  describe "the Runs page" do
+    test "says the list is cut and loads older runs", %{conn: conn} do
+      wf = workflow(line())
+      now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
+
+      rows =
+        for i <- 1..105 do
+          %{
+            uuid: UUIDv7.generate(),
+            workflow_uuid: wf.uuid,
+            version_uuid: wf.active_version_uuid,
+            status: "succeeded",
+            trigger: "s",
+            title: "Run #{i}",
+            input: %{},
+            inserted_at: NaiveDateTime.add(now, -i, :second),
+            updated_at: now
+          }
+        end
+
+      Engine.repo().insert_all(PhoenixKitAutomation.Schemas.Run, rows)
+
+      {:ok, view, html} = live(conn, path("/runs"))
+      assert html =~ "Showing the newest 100 runs"
+      refute html =~ ~r/>\s*Run 101\s*</
+
+      html = view |> element("#runs-load-older") |> render_click()
+      assert html =~ ~r/>\s*Run 105\s*</
+      refute has_element?(view, "#runs-load-older")
+    end
+  end
 end

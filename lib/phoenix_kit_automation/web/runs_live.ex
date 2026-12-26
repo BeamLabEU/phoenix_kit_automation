@@ -7,6 +7,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
   alias PhoenixKitAutomation.{Engine, Workflows}
 
   @statuses ~w(queued running paused succeeded failed cancelled)
+  @page 100
 
   @impl true
   def mount(_params, _session, socket) do
@@ -21,20 +22,30 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
 
   @impl true
   def handle_params(params, _url, socket) do
-    {:noreply, socket |> assign(params: Map.take(params, ~w(workflow status))) |> load()}
+    {:noreply,
+     socket
+     |> assign(params: Map.take(params, ~w(workflow status)), shown: @page)
+     |> load()}
   end
 
+  # The newest `shown` runs, one more read to know whether older ones exist.
+  # Load older shows another page; a reload (a run changed) keeps as many.
   defp load(socket) do
     p = socket.assigns.params
+    shown = socket.assigns.shown
 
     runs =
       Workflows.runs(
         workflow: blank(p["workflow"]),
         statuses: if(blank(p["status"]), do: [p["status"]]),
-        limit: 100
+        limit: shown + 1
       )
 
-    assign(socket, runs: runs, names: Map.new(socket.assigns.workflows, &{&1.uuid, &1.name}))
+    assign(socket,
+      runs: Enum.take(runs, shown),
+      more?: length(runs) > shown,
+      names: Map.new(socket.assigns.workflows, &{&1.uuid, &1.name})
+    )
   end
 
   defp blank(nil), do: nil
@@ -52,6 +63,9 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
   def handle_info(_, socket), do: {:noreply, socket}
 
   @impl true
+  def handle_event("load_older", _, socket),
+    do: {:noreply, socket |> assign(shown: socket.assigns.shown + @page) |> load()}
+
   def handle_event("filter", params, socket) do
     clean =
       params
@@ -107,6 +121,12 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
         </.table_default_body>
       </.table_default>
       <p :if={@runs == []} class="text-sm opacity-60 text-center py-6">No runs match.</p>
+      <div :if={@more?} class="flex flex-col items-center gap-1 py-2">
+        <p class="text-xs opacity-60">Showing the newest {length(@runs)} runs.</p>
+        <button type="button" id="runs-load-older" class="btn btn-sm btn-outline" phx-click="load_older">
+          Load older
+        </button>
+      </div>
     </div>
     """
   end
