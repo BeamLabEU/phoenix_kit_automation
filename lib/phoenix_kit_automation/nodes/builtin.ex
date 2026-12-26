@@ -323,7 +323,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         name: "Run a workflow",
         description: "Starts another workflow with this item (and does not wait for it).",
         details:
-          "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish.",
+          "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish. A workflow may start itself (to page through a list, say); a chain of runs started this way stops at 10 deep, with the 11th failing. A run a person starts begins a new count.",
         category: "Data",
         icon: "hero-arrow-top-right-on-square",
         kind: :action,

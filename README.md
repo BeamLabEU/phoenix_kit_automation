@@ -91,7 +91,8 @@ An Owner always may.
 
 Each workflow's settings also have "Try failed items again" (a trigger
 starts an item whose run failed once more on its next look, up to three
-runs per item) and "Keep
+runs per item; failed runs count only while they are kept, so an item
+failing less often than "Keep finished runs for" keeps being tried) and "Keep
 finished runs for N days" (30 by default; older finished runs and their
 steps are deleted, their items stay marked as done).
 

@@ -516,6 +516,11 @@ defmodule PhoenixKitAutomation.Engine do
   reached that node, possibly edited), on the run's version or `version:`.
   Nodes before it do not run again. For "what would a different model say":
   `override:` changes that node's settings in the new run.
+
+  Pass `actor:` (the person's uuid) when a person asked for it. A re-run
+  without one looks like a run started by another run: while its workflow is
+  not on (switched off, back to draft or archived after being on) it is
+  held in the queue like those, until the workflow is on again.
   """
   def rerun_from(%Run{} = run, node_id, opts \\ []) do
     step =
@@ -1031,7 +1036,9 @@ defmodule PhoenixKitAutomation.Engine do
   # runs of one item. An item that fails the same way every time (an input
   # no model takes, more than the run's budget) would otherwise start, pay
   # for its first steps and fail again on every poll of a trigger that
-  # offers it again.
+  # offers it again. The failed runs are counted while they are kept: a
+  # failed run deleted by "Keep finished runs for" no longer counts, so an
+  # item failing less often than that keeps being tried (the settings say so).
   @max_item_failures 3
 
   defp rearm(%Run{dedupe_key: key, workflow_uuid: wf_uuid} = run) when is_binary(key) do
