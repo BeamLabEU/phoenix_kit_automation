@@ -1075,7 +1075,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <h1 class="text-lg font-semibold truncate max-w-xs">{@wf.name}</h1>
-        <.run_badge status={@wf.status} />
+        <.workflow_badge status={@wf.status} />
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
           {length(@problems)} to fix
         </span>
@@ -1674,7 +1674,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label class="flex flex-col gap-1">
         <span class="text-sm">Keep finished runs for (days)</span>
         <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
-        <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, nightly. What the workflow saved stays.</span>
+        <span class="text-xs opacity-60">Done, failed and cancelled runs older than this are deleted with their steps, within the hour. What the workflow saved stays.</span>
       </label>
     </form>
     <div class="divider my-1 text-xs">Versions</div>

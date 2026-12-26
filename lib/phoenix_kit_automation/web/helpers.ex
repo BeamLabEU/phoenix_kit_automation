@@ -61,6 +61,24 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     """
   end
 
+  attr(:status, :string, required: true)
+  attr(:class, :string, default: "")
+
+  @doc """
+  A workflow's state as its status menu names it: a switched-off one (stored
+  as "paused") reads "Off", not "Paused", which is what a held run is called.
+  """
+  def workflow_badge(assigns) do
+    ~H"""
+    <span class={["badge badge-sm gap-1 whitespace-nowrap", badge_class(@status), @class]}>
+      {workflow_status_label(@status)}
+    </span>
+    """
+  end
+
+  def workflow_status_label("paused"), do: "Off"
+  def workflow_status_label(status), do: status_label(status)
+
   @badge_classes %{
     "running" => "badge-info",
     "queued" => "badge-ghost",
