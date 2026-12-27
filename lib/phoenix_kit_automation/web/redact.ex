@@ -25,7 +25,11 @@ defmodule PhoenixKitAutomation.Web.Redact do
   end
 
   @doc "A settings map (or any value inside one) masked."
-  def settings(%{"key" => name, "value" => _} = pair) when is_binary(name) do
+  # A key/value pair (a header, a field list row) — exactly those two keys,
+  # so a node's whole settings map that happens to hold both is walked
+  # key by key like any other map.
+  def settings(%{"key" => name, "value" => _} = pair)
+      when is_binary(name) and map_size(pair) == 2 do
     if Regex.match?(@secret, name),
       do: Map.put(pair, "value", @mask),
       else: Map.update!(pair, "value", &settings/1)

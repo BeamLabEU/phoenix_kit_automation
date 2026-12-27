@@ -152,16 +152,16 @@ defmodule PhoenixKitAutomation.Engine do
   @max_key 300
 
   @doc false
-  # A key as its `varchar(300)` column takes it. A longer one is cut and ends in
+  # A key as its `varchar(max)` column takes it. A longer one is cut and ends in
   # the hash of the whole: cut alone, two keys that start alike (two long
   # addresses) would be one, and the second item would never run, or would
   # replace the first one's record.
-  def fit_key(key) do
-    if length(String.codepoints(key)) <= @max_key do
+  def fit_key(key, max \\ @max_key) do
+    if length(String.codepoints(key)) <= max do
       key
     else
       hash = :sha256 |> :crypto.hash(key) |> Base.encode16(case: :lower)
-      clip(key, @max_key - 65) <> "#" <> hash
+      clip(key, max - 65) <> "#" <> hash
     end
   end
 
@@ -182,20 +182,22 @@ defmodule PhoenixKitAutomation.Engine do
   def version_for(%Workflow{} = wf, opts) do
     cond do
       opts[:version] ->
-        fetch_version(opts[:version])
+        fetch_version(wf, opts[:version])
 
       opts[:draft] != true and wf.active_version_uuid ->
-        fetch_version(wf.active_version_uuid)
+        fetch_version(wf, wf.active_version_uuid)
 
       true ->
         freeze(wf, opts[:actor], "test run")
     end
   end
 
-  defp fetch_version(uuid) do
+  # A version of another workflow would run its graph with this one's
+  # settings: refused.
+  defp fetch_version(%Workflow{uuid: wf_uuid}, uuid) do
     case repo().get(Version, uuid) do
-      nil -> {:error, :version_not_found}
-      v -> {:ok, v}
+      %Version{workflow_uuid: ^wf_uuid} = v -> {:ok, v}
+      _ -> {:error, :version_not_found}
     end
   end
 
@@ -349,11 +351,17 @@ defmodule PhoenixKitAutomation.Engine do
   def waiting_for_person?(%Run{uuid: uuid}),
     do: repo().exists?(waiting_for_person(from(r in Run, where: r.uuid == ^uuid)))
 
-  defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0, do: n
+  # A typo'd huge number would otherwise be honored: capped at read time,
+  # the way the deadline and the retention days are.
+  @max_runs 100
+
+  defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0,
+    do: min(n, @max_runs)
+
   defp max_concurrency(_), do: 4
 
   @doc false
-  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: n
+  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: min(n, @max_runs)
   def max_waiting(_), do: nil
 
   # The workflow's lock, held to the end of the transaction: runs are
@@ -470,6 +478,9 @@ defmodule PhoenixKitAutomation.Engine do
           error: nil,
           override: opts[:override] || step.override,
           lease_until: nil,
+          # A retried wait keeps no timer: the old wake time (and the job
+          # scheduled for it) must not release this step early.
+          wake_at: nil,
           # Its first end is no answer: left set, a failure of another branch
           # before it runs again would make it look like one that answered
           # late (`reopen/1`), and its branch would be lost.
@@ -630,6 +641,8 @@ defmodule PhoenixKitAutomation.Engine do
 
     wf = repo().get!(Workflow, run.workflow_uuid)
     base = repo().get(Version, opts[:version] || run.version_uuid)
+    # A version of another workflow is no base for a re-run of this one.
+    base = if base && base.workflow_uuid == run.workflow_uuid, do: base
 
     with :ok <- rerun_allowed(base, node_id),
          {:ok, version} <- fork_version(run, node_id, opts) do
@@ -913,14 +926,13 @@ defmodule PhoenixKitAutomation.Engine do
 
     tx =
       repo().transaction(fn ->
-        run = lock_run(claimed.run_uuid)
-        step = lock_step(claimed.uuid)
-
-        cond do
-          step.fence != claimed.fence -> :stale
-          step.status not in ["running", "waiting"] -> :stale
-          Run.finished?(run) -> record_late(context(run), step, result, resolved)
-          true -> apply_result(context(run), step, result, resolved)
+        with %Run{} = run <- lock_run(claimed.run_uuid),
+             %Step{} = step <- lock_step(claimed.uuid) do
+          complete_locked(run, step, claimed, result, resolved)
+        else
+          # The run or the step was deleted while the node ran (retention):
+          # there is nothing left to complete.
+          _ -> :stale
         end
       end)
 
@@ -937,6 +949,17 @@ defmodule PhoenixKitAutomation.Engine do
       {:error, reason} ->
         Logger.error("[Automation] completing step #{claimed.uuid} failed: #{inspect(reason)}")
         {:error, reason}
+    end
+  end
+
+  # The completion under both rows locked: a stale claim writes nothing, a
+  # finished run records the late answer, a live one applies it.
+  defp complete_locked(run, step, claimed, result, resolved) do
+    cond do
+      step.fence != claimed.fence -> :stale
+      step.status not in ["running", "waiting"] -> :stale
+      Run.finished?(run) -> record_late(context(run), step, result, resolved)
+      true -> apply_result(context(run), step, result, resolved)
     end
   end
 
@@ -1028,7 +1051,7 @@ defmodule PhoenixKitAutomation.Engine do
             })
           )
 
-        emit_split(ctx, step, items)
+        emit_split(ctx, step, items, resolved)
         after_step(ctx, step)
 
       {:wait, until} ->
@@ -1233,9 +1256,23 @@ defmodule PhoenixKitAutomation.Engine do
   # A run whose item was freed for the trigger ("Try failed items again")
   # takes its key back before it goes on; if the trigger already started
   # the item again, the retry is refused (the newer run is the item's).
+  # Only a key with the mark's exact shape (`failed:` + the run's last 12
+  # hex characters + `:` + the key) is taken back: an item's own key may
+  # start with "failed:" too, and splitting that would crash the retry or
+  # hand the run another item's key.
   defp reclaim_key(%Run{dedupe_key: "failed:" <> rest} = run) do
-    [_, key] = String.split(rest, ":", parts: 2)
+    case rest do
+      <<tag::binary-size(12), ?:, key::binary>> when key != "" ->
+        if String.match?(tag, ~r/^[0-9a-f]{12}$/), do: reclaim_marked_key(run, key), else: run
 
+      _ ->
+        run
+    end
+  end
+
+  defp reclaim_key(run), do: run
+
+  defp reclaim_marked_key(run, key) do
     inbox =
       repo().insert_all(
         "phoenix_kit_automation_trigger_inbox",
@@ -1257,8 +1294,6 @@ defmodule PhoenixKitAutomation.Engine do
       _ -> repo().rollback({:not_allowed, :item_started_again})
     end
   end
-
-  defp reclaim_key(run), do: run
 
   # A failed run that a person carries on (retry, skip): back to running, and
   # the steps its failure cancelled without an answer are ready again, so no
@@ -1460,9 +1495,12 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  defp emit_split(ctx, step, items) do
+  defp emit_split(ctx, step, items, resolved) do
     node = Graph.node(ctx.graph, step.node_id)
-    as = get_in(node, ["settings", "as"]) |> blank_to("element")
+
+    # The element's field name as the run resolved it (templates filled, a
+    # person's override included), not as the graph stores it.
+    as = blank_to((resolved || %{})["as"] || get_in(node, ["settings", "as"]), "element")
 
     edges = Graph.outgoing(ctx.graph, step.node_id)
 
@@ -1648,8 +1686,12 @@ defmodule PhoenixKitAutomation.Engine do
         item_rows =
           ctx |> arrivals(node["id"], occ) |> Enum.reject(fn [_, so, _, _] -> so == "*" end)
 
-        field = get_in(node, ["settings", "field"]) |> blank_to("items")
-        results = collect_results(item_rows, split_step, node)
+        # The Collect's settings as the run would resolve them: templates
+        # filled from the item the loop started with. No Collect step exists
+        # yet, so there is no per-step override to honor here.
+        settings = collect_settings(ctx, node, split_step)
+        field = blank_to(settings["field"], "items")
+        results = collect_results(item_rows, split_step, settings)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
 
       true ->
@@ -1697,25 +1739,38 @@ defmodule PhoenixKitAutomation.Engine do
   defp split_succeeded?(split_step),
     do: split_step != nil and split_step.status == "succeeded"
 
-  defp collect_results(item_rows, split_step, node) do
+  # A Collect's settings resolved against the item its "For each" started
+  # with (the item the collected list is put on).
+  defp collect_settings(ctx, node, split_step) do
+    case ctx.registry[node["type"]] do
+      nil ->
+        Graph.node_settings(node)
+
+      spec ->
+        scope = Template.scope(split_step.input, run_info(ctx.run))
+        node |> Graph.settings(spec) |> Graph.resolve(scope)
+    end
+  end
+
+  defp collect_results(item_rows, split_step, settings) do
     item_rows
     |> Enum.filter(fn [_, _, live, _] -> live end)
     |> Enum.sort_by(fn [_, so, _, _] ->
       so |> String.split(".") |> List.last() |> String.to_integer()
     end)
-    |> Enum.map(fn [_, _, _, payload] -> collected(payload, split_step, node) end)
+    |> Enum.map(fn [_, _, _, payload] -> collected(payload, split_step, settings) end)
   end
 
   # What Collect keeps of each element's item: the field named by `pick`
   # (default: the item without the parent's fields).
-  defp collected(payload, split_step, node) do
-    case get_in(node, ["settings", "pick"]) do
+  defp collected(payload, split_step, settings) do
+    case settings["pick"] do
       p when is_binary(p) and p != "" ->
         Template.get(payload, p)
 
       _ ->
         parent_keys = Map.keys(split_step.input)
-        Map.drop(payload, parent_keys -- [])
+        Map.drop(payload, parent_keys)
     end
   end
 

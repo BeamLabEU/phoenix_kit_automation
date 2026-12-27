@@ -46,9 +46,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
            edit_error: nil,
            tab: :steps
          )
-         |> assign(display: graph |> Redact.graph() |> Display.graph())
+         |> assign(display: display_graph(socket, graph))
          |> load()}
     end
+  end
+
+  # Who may only look sees no credentials, on the canvas or in the blocks
+  # below: the same rule the editor applies. Editors see them; operators
+  # see them when they edit a step, in the edit form.
+  defp display_graph(socket, graph) do
+    graph = if edit?(socket), do: graph, else: Redact.graph(graph)
+    Display.graph(graph)
   end
 
   defp load(socket) do
@@ -118,7 +126,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
      |> push_event("flow:focus", %{id: id})}
   end
 
-  def handle_event("select_step", %{"uuid" => uuid}, socket),
+  def handle_event("select_step", %{"uuid" => uuid}, socket) when is_binary(uuid),
     do: {:noreply, assign(socket, step_uuid: uuid, editing: nil)}
 
   @tabs %{"steps" => :steps, "item" => :item, "log" => :log}
@@ -130,7 +138,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     act(socket, &EditorLive.control(action, socket.assigns.run, &1))
   end
 
-  def handle_event("breakpoint", %{"node" => id}, socket) do
+  def handle_event("breakpoint", %{"node" => id}, socket) when is_binary(id) do
     bps = socket.assigns.run.breakpoints || []
     bps = if id in bps, do: List.delete(bps, id), else: bps ++ [id]
     act(socket, fn actor -> Engine.set_breakpoints(socket.assigns.run, bps, actor) end)
@@ -166,9 +174,12 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   def handle_event("save_edit", _params, %{assigns: %{editing: nil}} = socket),
     do: {:noreply, socket}
 
-  def handle_event("save_edit", %{"input" => input, "override" => override} = params, socket) do
+  def handle_event("save_edit", %{"input" => input, "override" => override} = params, socket)
+      when is_binary(input) and is_binary(override) do
     save_edit_event(socket, input, override, params["then"] || "save")
   end
+
+  def handle_event("save_edit", _params, socket), do: {:noreply, socket}
 
   def handle_event("rerun_from", %{"node" => node}, socket) do
     act(socket, fn actor ->
@@ -195,6 +206,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
            do: {:navigate, new}
     end)
   end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp save_edit(run, uuid, "rerun", _opened_on, input, override, actor) do
     case Workflows.get_step(uuid) do
@@ -271,6 +284,11 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   defp blank(nil), do: nil
   defp blank(s), do: if(String.trim(s) == "", do: nil, else: s)
+
+  # Settings as this viewer may see them: masked for whoever may only look
+  # (the same rule as the canvas above and the editor's panel).
+  defp seen_settings(true, settings), do: settings
+  defp seen_settings(false, settings), do: Redact.settings(settings)
 
   # ── view helpers ─────────────────────────────────────────────────────
 
@@ -387,6 +405,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     assigns =
       assign(assigns,
         operate: operate?(assigns),
+        edit: edit?(assigns),
         node: assigns.selected && Graph.node(assigns.graph, assigns.selected),
         node_steps: node_steps,
         step: current_step(assigns, node_steps),
@@ -595,8 +614,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         </form>
 
         <.json_block label={if @step.status in ["ready", "waiting"], do: "Input (what it will get)", else: "Input"} value={@step.input} open={@step.output == nil} />
-        <.json_block :if={@step.settings} label="Settings it ran with" value={Redact.settings(@step.settings)} open={false} />
-        <.json_block :if={@step.override} label="Changed settings" value={Redact.settings(@step.override)} open={false} />
+        <.json_block :if={@step.settings} label="Settings it ran with" value={seen_settings(@edit, @step.settings)} open={false} />
+        <.json_block :if={@step.override} label="Changed settings" value={seen_settings(@edit, @step.override)} open={false} />
         <.json_block :if={@step.output} label={"Output → next nodes" <> if(@step.ports != [], do: " (" <> Enum.join(@step.ports, ", ") <> ")", else: "")} value={@step.output} />
       </div>
     </div>

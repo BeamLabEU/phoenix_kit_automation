@@ -68,9 +68,11 @@ defmodule PhoenixKitAutomation.UrlGuard do
   def public?({a, b, c, _d}), do: not special_v4?(a, b, c)
 
   # IPv6 forms that carry an IPv4 address are judged by it: mapped
-  # (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and
-  # 6to4 (2002:aabb:ccdd::). Teredo (2001:0::/32) scrambles its address, so
-  # it is refused outright.
+  # (::ffff:a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and 6to4 (2002:aabb:ccdd::).
+  # Teredo (2001:0::/32) scrambles its address, so it is refused outright,
+  # and so is the deprecated IPv4-compatible form (::a.b.c.d): it falls
+  # through to the general rule below, which refuses everything outside
+  # global unicast (fail-closed).
   # Everything else outside global unicast (2000::/3) is refused, and in it
   # the special blocks of 2001::/23 (Teredo, benchmarking, ORCHID…) and the
   # documentation block.

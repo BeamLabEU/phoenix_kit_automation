@@ -183,7 +183,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # ── canvas events ────────────────────────────────────────────────────
 
   @impl true
-  def handle_event("flow:move", %{"moves" => moves}, socket),
+  def handle_event("flow:move", %{"moves" => moves}, socket) when is_list(moves),
     do: change(socket, &Editing.move(&1, moves))
 
   def handle_event("flow:connect", p, socket) do
@@ -200,12 +200,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     )
   end
 
-  def handle_event("flow:delete", %{"nodes" => nodes, "edges" => edges}, socket),
-    do: change(socket, &Editing.delete(&1, nodes, edges))
+  def handle_event("flow:delete", %{"nodes" => nodes, "edges" => edges}, socket)
+      when is_list(nodes) and is_list(edges),
+      do: change(socket, &Editing.delete(&1, nodes, edges))
 
   # A click on empty canvas clears the selection: it closes a node's panel,
   # but leaves Test or Settings open.
-  def handle_event("flow:select", %{"nodes" => nodes, "edges" => edges}, socket) do
+  def handle_event("flow:select", %{"nodes" => nodes, "edges" => edges}, socket)
+      when is_list(nodes) and is_list(edges) do
     panel =
       cond do
         nodes != [] -> :node
@@ -272,12 +274,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  def handle_event("palette_search", %{"q" => q}, socket),
+  def handle_event("palette_search", %{"q" => q}, socket) when is_binary(q),
     do: {:noreply, assign(socket, palette_query: q)}
 
   def handle_event("close_wire", _, socket), do: {:noreply, assign(socket, pending_wire: nil)}
 
   # ── node panel ───────────────────────────────────────────────────────
+
+  def handle_event("node_settings", %{"s" => s}, socket) when not is_map(s),
+    do: {:noreply, socket}
 
   def handle_event("node_settings", %{"node" => id} = params, socket) do
     node = Graph.node(socket.assigns.graph, id)
@@ -306,32 +311,42 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     do: change(socket, &Editing.delete(&1, [id], []))
 
   def handle_event("node_duplicate", %{"node" => id}, socket) do
-    node = Graph.node(socket.assigns.graph, id)
-    pos = node["position"] || %{}
+    case Graph.node(socket.assigns.graph, id) do
+      nil ->
+        {:noreply, socket}
 
-    change(socket, fn g ->
-      {:ok, g, ids} =
-        Editing.paste(
-          g,
-          [%{"id" => id, "x" => pos["x"] || 0, "y" => pos["y"] || 0}],
-          [],
-          (pos["x"] || 0) + 40,
-          (pos["y"] || 0) + 40
-        )
+      node ->
+        pos = node["position"] || %{}
 
-      {:ok, g, {:select, ids}}
-    end)
+        change(socket, fn g ->
+          {:ok, g, ids} =
+            Editing.paste(
+              g,
+              [%{"id" => id, "x" => pos["x"] || 0, "y" => pos["y"] || 0}],
+              [],
+              (pos["x"] || 0) + 40,
+              (pos["y"] || 0) + 40
+            )
+
+          {:ok, g, {:select, ids}}
+        end)
+    end
   end
 
-  def handle_event("rule_add", %{"field" => field}, socket) do
-    case socket.assigns.selected do
-      [id] -> change(socket, &Editing.update_node(&1, id, fn n -> add_rule(n, field) end))
+  def handle_event("rule_add", %{"field" => field}, socket) when is_binary(field) do
+    with [id] <- socket.assigns.selected,
+         true <- conditions_field?(socket, id, field) do
+      change(socket, &Editing.update_node(&1, id, fn n -> add_rule(n, field) end))
+    else
       _ -> {:noreply, socket}
     end
   end
 
-  def handle_event("rule_remove", %{"field" => field, "index" => index}, socket) do
-    with [id] <- socket.assigns.selected, {i, ""} <- Integer.parse(index) do
+  def handle_event("rule_remove", %{"field" => field, "index" => index}, socket)
+      when is_binary(field) and is_binary(index) do
+    with [id] <- socket.assigns.selected,
+         true <- conditions_field?(socket, id, field),
+         {i, ""} <- Integer.parse(index) do
       change(socket, &Editing.update_node(&1, id, fn n -> remove_rule(n, field, i) end))
     else
       _ -> {:noreply, socket}
@@ -443,7 +458,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   def handle_event("when_close", _, socket), do: {:noreply, assign(socket, when_form: nil)}
 
-  def handle_event("when_change", %{"w" => w}, socket) do
+  def handle_event("when_change", %{"w" => w}, socket) when is_map(w) do
     case socket.assigns.when_form do
       nil ->
         {:noreply, socket}
@@ -454,6 +469,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
+  def handle_event("when_apply", %{"w" => w}, socket) when not is_map(w),
+    do: {:noreply, socket}
+
   def handle_event("when_apply", params, socket) do
     form =
       case socket.assigns.when_form do
@@ -463,14 +481,31 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     with %{} <- form,
          true <- edit?(socket),
-         {:ok, settings} <- when_settings(form) do
-      {:noreply, socket} = change(socket, &merge_node_settings(&1, form.node_id, settings))
+         {:ok, settings} <- when_settings(form),
+         {:ok, graph} <- merge_node_settings(socket.assigns.graph, form.node_id, settings),
+         {:ok, wf} <- save_draft(socket, graph) do
+      socket =
+        if graph == socket.assigns.graph do
+          assign(socket, when_form: nil)
+        else
+          commit_saved(socket, socket.assigns.graph, graph, {:ok, wf})
+          |> assign(when_form: nil)
+        end
 
-      socket = assign(socket, when_form: nil)
+      # Only switch on when the timing change was saved: activating on a
+      # failed save would put the old timing live under a success flash.
       if form.activate, do: handle_event("activate", %{}, socket), else: {:noreply, socket}
     else
-      {:error, message} ->
+      {:error, message} when is_binary(message) ->
         {:noreply, assign(socket, when_form: Map.put(form, :error, message))}
+
+      {:error, _} ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "The change could not be saved: the workflow may have been deleted."
+         )}
 
       _ ->
         {:noreply, socket}
@@ -498,10 +533,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   # ── test runs ────────────────────────────────────────────────────────
 
-  def handle_event("test_input", %{"input" => text}, socket),
+  def handle_event("test_input", %{"input" => text}, socket) when is_binary(text),
     do: {:noreply, assign(socket, test_input: text, test_error: nil, sample_pick: nil)}
 
-  def handle_event("pick_sample", %{"i" => i}, socket) do
+  def handle_event("pick_sample", %{"i" => i}, socket) when is_binary(i) or is_number(i) do
     case Integer.parse(to_string(i)) do
       {n, ""} -> {:noreply, pick_sample(socket, n)}
       _ -> {:noreply, socket}
@@ -573,6 +608,26 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       do: Phoenix.PubSub.unsubscribe(PhoenixKit.PubSubHelper.pubsub(), Engine.run_topic(old.uuid))
 
     {:noreply, socket |> assign(test_run: nil, test_steps: %{}) |> assign_overlay()}
+  end
+
+  # Junk from the browser (a buggy hook, a crafted client) is ignored, not
+  # a reason to crash the page.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # The field must be a rules field of the selected node's spec: a junk
+  # field name would write rule rows over a real setting (the URL, say).
+  defp conditions_field?(socket, id, field) do
+    node = Graph.node(socket.assigns.graph, id)
+    spec = node && socket.assigns.registry[node["type"]]
+
+    spec && Enum.any?(spec.settings, &(&1.key == field and &1.type == :conditions))
+  end
+
+  # Saves a changed draft graph; an unchanged one is already saved.
+  defp save_draft(socket, graph) do
+    if graph == socket.assigns.graph,
+      do: {:ok, socket.assigns.wf},
+      else: Workflows.save_graph(socket.assigns.wf, graph)
   end
 
   # A budget is a positive dollar amount ("5", "0.50", "$5"); anything
@@ -830,10 +885,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     run? = socket.assigns[:run_after_fetch] == true
     a = socket.assigns
+
     # Pick the first item only where it replaces nothing the person chose:
-    # an empty box, a picked item, or a run waiting for one. JSON typed
-    # while the fetch was out stays.
-    take_first? = run? or a.sample_pick != nil or a.test_input in [nil, ""]
+    # an empty box, or a run waiting for one. JSON typed or picked while
+    # the fetch was out stays.
+    take_first? = run? or a.test_input in [nil, ""]
 
     socket =
       socket
@@ -874,17 +930,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp add(socket, type, x, y, wire) do
     case socket.assigns.registry[type] do
-      nil ->
-        {:noreply, socket}
+      nil -> {:noreply, socket}
+      spec -> add_spec(socket, spec, x, y, wire)
+    end
+  end
 
-      spec ->
-        {x, y} = if x, do: {x, y}, else: free_spot(socket.assigns.graph)
+  defp add_spec(socket, spec, x, y, wire) do
+    if Registry.available?(spec) do
+      {x, y} = if x, do: {x, y}, else: free_spot(socket.assigns.graph)
 
-        change(socket, fn g ->
-          {:ok, g, id} = Editing.add_node(g, spec, x, y)
-          g = wire_new_node(g, wire, id, spec, socket.assigns.registry)
-          {:ok, g, {:select, [id]}}
-        end)
+      change(socket, fn g ->
+        {:ok, g, id} = Editing.add_node(g, spec, x, y)
+        g = wire_new_node(g, wire, id, spec, socket.assigns.registry)
+        {:ok, g, {:select, [id]}}
+      end)
+    else
+      {:noreply,
+       put_flash(
+         socket,
+         :error,
+         "#{spec.name} comes from a module that is switched off (Settings → Modules)."
+       )}
     end
   end
 
@@ -943,21 +1009,26 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp put_text(node, _key, nil), do: node
 
-  defp put_text(node, key, value) do
+  defp put_text(node, key, value) when is_binary(value) do
     case String.trim(value) do
       "" -> Map.delete(node, key)
       v -> Map.put(node, key, v)
     end
   end
 
+  defp put_text(node, _key, _value), do: node
+
   defp int(nil, default), do: default
 
-  defp int(s, default) do
+  # A whole positive number, all of it: "4.5" or "12abc" is not 4 or 12.
+  defp int(s, default) when is_binary(s) or is_number(s) do
     case Integer.parse(to_string(s)) do
-      {n, _} when n > 0 -> n
+      {n, ""} when n > 0 -> n
       _ -> default
     end
   end
+
+  defp int(_s, default), do: default
 
   defp filter_palette(palette, q) do
     q = String.downcase(String.trim(q || ""))

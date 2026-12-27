@@ -445,8 +445,13 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     {:ok, s["remove"] |> List.wrap() |> Enum.reduce(item, &drop_path(&2, &1))}
   end
 
+  # Ten years at most, the run deadline's cap: a huge or non-numeric number
+  # would overflow the date arithmetic and fail the step with a raw crash.
+  @max_wait_minutes 5_256_000
+
   def run_wait(_input, s, _ctx) do
     minutes = s["minutes"] || 5
+    minutes = if is_number(minutes), do: min(max(minutes, 0), @max_wait_minutes), else: 5
     seconds = round(minutes * 60)
     {:wait, NaiveDateTime.add(NaiveDateTime.utc_now(), max(seconds, 1))}
   end
@@ -622,10 +627,17 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     end)
   end
 
+  # The default port counts as the same origin: `https://host/x` and
+  # `https://host:443/y` are one origin, and credentials follow them.
   defp origin(url) do
     u = URI.parse(url)
-    {u.scheme && String.downcase(u.scheme), u.host && String.downcase(u.host), u.port}
+    scheme = u.scheme && String.downcase(u.scheme)
+    {scheme, u.host && String.downcase(u.host), u.port || default_port(scheme)}
   end
+
+  defp default_port("https"), do: 443
+  defp default_port("http"), do: 80
+  defp default_port(_), do: nil
 
   defp body_opt(nil), do: []
   defp body_opt(""), do: []
@@ -689,8 +701,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
     try do
       :ok = :zlib.inflateInit(z, window_bits)
-      {text, finished?} = inflate_loop(z, :zlib.safeInflate(z, compressed), [], 0)
-      {:ok, text, finished?}
+      inflate_loop(z, :zlib.safeInflate(z, compressed), [], 0)
     rescue
       _ -> :error
     after
@@ -698,16 +709,31 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     end
   end
 
-  defp inflate_loop(z, {state, chunk}, acc, size) do
-    size = size + IO.iodata_length(chunk)
+  # `{:ok, text, finished?}` or `:error`. The stream is fed once and then
+  # asked for more with empty input: what zlib buffered comes out chunk by
+  # chunk. When it asks for input that never comes, the answer was cut at
+  # the byte budget — what inflated so far is the answer, not an error —
+  # unless nothing inflated at all, which is no answer (an empty text
+  # would look like one). Any other answer from zlib (an error tuple, a
+  # need_dictionary) reads the same way.
+  defp inflate_loop(z, {state, chunk}, acc, size) when state in [:continue, :finished] do
+    added = IO.iodata_length(chunk)
+    size = size + added
     acc = [acc, chunk]
 
     cond do
-      size > @body_budget -> {IO.iodata_to_binary(acc), false}
-      state == :finished -> {IO.iodata_to_binary(acc), true}
+      size > @body_budget -> {:ok, IO.iodata_to_binary(acc), false}
+      state == :finished -> {:ok, IO.iodata_to_binary(acc), true}
+      added == 0 and size > 0 -> {:ok, IO.iodata_to_binary(acc), false}
+      added == 0 -> :error
       true -> inflate_loop(z, :zlib.safeInflate(z, []), acc, size)
     end
   end
+
+  defp inflate_loop(_z, _other, acc, size) when size > 0,
+    do: {:ok, acc |> IO.iodata_to_binary(), false}
+
+  defp inflate_loop(_z, _other, _acc, _size), do: :error
 
   # An answer is kept up to a megabyte: text cut at a character boundary,
   # a decoded JSON answer larger than that kept as the start of its text.
@@ -731,7 +757,10 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   end
 
   def run_save_record(input, s, ctx) do
-    collection = Template.to_text(s["collection"])
+    # Both halves of the record's address are fitted to their columns
+    # (collection varchar(100), key varchar(300)): a longer one, typed or
+    # filled in from the item, would fail the insert on every run.
+    collection = s["collection"] |> Template.to_text() |> Engine.fit_key(100)
     key = s["key"] |> Template.to_text() |> Engine.fit_key()
 
     # A key (or collection) that came out empty, say from a placeholder naming

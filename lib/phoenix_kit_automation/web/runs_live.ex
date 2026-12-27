@@ -88,11 +88,13 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     clean =
       params
       |> Map.take(~w(workflow status))
-      |> Enum.reject(fn {_, v} -> v in [nil, ""] end)
+      |> Enum.reject(fn {_, v} -> not is_binary(v) or v == "" end)
       |> Map.new()
 
     {:noreply, push_patch(socket, to: runs_path(clean))}
   end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do

@@ -32,8 +32,8 @@ defmodule PhoenixKitAutomation.Editing do
       else: name
   end
 
-  def move(graph, moves) do
-    by_id = Map.new(moves, fn m -> {m["id"], {m["x"], m["y"]}} end)
+  def move(graph, moves) when is_list(moves) do
+    by_id = Map.new(Enum.filter(moves, &is_map/1), fn m -> {m["id"], {m["x"], m["y"]}} end)
 
     nodes =
       Enum.map(Graph.nodes(graph), fn n ->
@@ -48,6 +48,8 @@ defmodule PhoenixKitAutomation.Editing do
 
     {:ok, Map.put(graph, "nodes", nodes)}
   end
+
+  def move(graph, _moves), do: {:ok, graph}
 
   @doc "Connects an output to an input; refuses self-links, duplicates and loops."
   def connect(graph, from, from_port, to, to_port, registry) do
@@ -68,7 +70,7 @@ defmodule PhoenixKitAutomation.Editing do
   defp connect_refusal(graph, from, to, edge, registry) do
     cond do
       Graph.node(graph, from) == nil or Graph.node(graph, to) == nil ->
-        :no_such_node
+        "That node is no longer on the canvas; refresh and try again."
 
       from == to ->
         "A node cannot connect to itself."
@@ -108,7 +110,7 @@ defmodule PhoenixKitAutomation.Editing do
     end
   end
 
-  def delete(graph, node_ids, edge_ids) do
+  def delete(graph, node_ids, edge_ids) when is_list(node_ids) and is_list(edge_ids) do
     nodes = Enum.reject(Graph.nodes(graph), &(&1["id"] in node_ids))
 
     edges =
@@ -116,8 +118,10 @@ defmodule PhoenixKitAutomation.Editing do
         e["id"] in edge_ids or e["from"] in node_ids or e["to"] in node_ids
       end)
 
-    {:ok, %{graph | "nodes" => nodes, "edges" => edges}}
+    {:ok, Map.merge(graph, %{"nodes" => nodes, "edges" => edges})}
   end
+
+  def delete(graph, _node_ids, _edge_ids), do: {:ok, graph}
 
   @doc "Pastes copied nodes (with the edges between them) at x, y under fresh ids; `{:ok, graph, new_ids}`."
   def paste(graph, nodes, edges, x, y) do

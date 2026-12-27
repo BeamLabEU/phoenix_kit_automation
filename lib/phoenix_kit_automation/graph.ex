@@ -91,7 +91,10 @@ defmodule PhoenixKitAutomation.Graph do
         trigger_problems(graph, reg) ++
         cycle_problems(graph) ++
         disabled_loops(nodes) ++
-        if(opts[:strict], do: settings_problems(nodes, reg), else: [])
+        if(opts[:strict],
+          do: settings_problems(nodes, reg) ++ conditions_problems(nodes, reg),
+          else: []
+        )
 
     problems =
       if problems == [] do
@@ -260,6 +263,41 @@ defmodule PhoenixKitAutomation.Graph do
   end
 
   defp blank?(v), do: v in [nil, "", []]
+
+  # A rule row with no field would be read as the whole item and send every
+  # item out of the wrong port; a rules value that is not a list would fail
+  # the check at run time. Both are refused before switch-on (the editor
+  # shows them as problems while the draft holds them).
+  defp conditions_problems(nodes, reg) do
+    for n <- nodes,
+        n["disabled"] != true,
+        %Node{settings: fields} <- [reg[n["type"]]],
+        f <- fields,
+        f.type == :conditions,
+        problem <- rules_problems(node_settings(n)[f.key], n, f) do
+      problem
+    end
+  end
+
+  defp rules_problems(nil, _n, _f), do: []
+
+  defp rules_problems(rules, n, f) when is_list(rules) do
+    for {r, i} <- Enum.with_index(rules, 1),
+        blank_path?(r),
+        do: {n["id"], "#{n["name"] || n["id"]}: #{f.label} row #{i} has no field"}
+  end
+
+  defp rules_problems(_rules, n, f),
+    do: [{n["id"], "#{n["name"] || n["id"]}: #{f.label} must be a list of rules"}]
+
+  defp blank_path?(%{} = r) do
+    case r["path"] || r[:path] do
+      p when is_binary(p) -> String.trim(p) == ""
+      _ -> true
+    end
+  end
+
+  defp blank_path?(_), do: true
 
   @doc "Node ids in an order where every node comes after its sources."
   def topo_sort(graph) do

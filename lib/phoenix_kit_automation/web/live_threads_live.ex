@@ -85,10 +85,11 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
   end
 
   @impl true
-  def handle_event("filter", %{"workflow" => w}, socket),
+  def handle_event("filter", %{"workflow" => w}, socket) when is_binary(w),
     do: {:noreply, socket |> assign(filter: if(w == "", do: nil, else: w)) |> load()}
 
-  def handle_event("control", %{"uuid" => uuid, "action" => action}, socket) do
+  def handle_event("control", %{"uuid" => uuid, "action" => action}, socket)
+      when is_binary(uuid) and is_binary(action) do
     if operate?(socket) do
       with %{} = run <- Workflows.get_run(uuid), do: control(run, action, actor(socket))
       {:noreply, load(socket)}
@@ -111,6 +112,8 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
   end
 
   def handle_event("control_all", _, socket), do: {:noreply, socket}
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   # Only running runs pause (the engine admits queued ones in order); to
   # hold the queue too, switch the workflow off.

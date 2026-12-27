@@ -68,6 +68,7 @@ defmodule PhoenixKitAutomation.Migrations do
   @doc false
   # The statements of a version, for tests and the manifest generator.
   def statements(1, prefix), do: v1(prefix)
+  def statements(2, prefix), do: v2_up(prefix)
 
   # ── v1 ──────────────────────────────────────────────────────────────
 
@@ -79,25 +80,36 @@ defmodule PhoenixKitAutomation.Migrations do
     end
   end
 
+  defp step(2, :up, prefix), do: Enum.each(v2_up(prefix), &execute/1)
+  defp step(2, :down, prefix), do: Enum.each(v2_down(prefix), &execute/1)
+
   # V2: a step's duration in bigint (a wait of weeks passed int4), a
   # run's key wide enough for a failed item's marked key, and the index
   # the pruning of old runs reads.
-  defp step(2, :up, prefix) do
+  defp v2_up(prefix) do
     steps = q("phoenix_kit_automation_steps", prefix)
     runs = q("phoenix_kit_automation_runs", prefix)
 
-    Enum.each(
-      [
-        "ALTER TABLE #{steps} ALTER COLUMN duration_ms TYPE bigint",
-        "ALTER TABLE #{runs} ALTER COLUMN dedupe_key TYPE varchar(400)",
-        "CREATE INDEX IF NOT EXISTS phoenix_kit_automation_runs_finished_index ON #{runs} (workflow_uuid, finished_at) WHERE status IN ('succeeded', 'failed', 'cancelled')"
-      ],
-      &execute/1
-    )
+    [
+      "ALTER TABLE #{steps} ALTER COLUMN duration_ms TYPE bigint",
+      "ALTER TABLE #{runs} ALTER COLUMN dedupe_key TYPE varchar(400)",
+      "CREATE INDEX IF NOT EXISTS phoenix_kit_automation_runs_finished_index ON #{runs} (workflow_uuid, finished_at) WHERE status IN ('succeeded', 'failed', 'cancelled')"
+    ]
   end
 
-  defp step(2, :down, prefix) do
-    execute("DROP INDEX IF EXISTS #{q("phoenix_kit_automation_runs_finished_index", prefix)}")
+  # Down reverses the widening too: a marker that said 1 while the columns
+  # were still wide would misdescribe the schema. A value that no longer
+  # fits (a duration past int4, a marked key past 300) fails the alter
+  # loudly rather than leave a lying marker behind.
+  defp v2_down(prefix) do
+    steps = q("phoenix_kit_automation_steps", prefix)
+    runs = q("phoenix_kit_automation_runs", prefix)
+
+    [
+      "DROP INDEX IF EXISTS #{q("phoenix_kit_automation_runs_finished_index", prefix)}",
+      "ALTER TABLE #{steps} ALTER COLUMN duration_ms TYPE integer",
+      "ALTER TABLE #{runs} ALTER COLUMN dedupe_key TYPE varchar(300)"
+    ]
   end
 
   defp v1(prefix) do

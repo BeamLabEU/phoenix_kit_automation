@@ -29,6 +29,8 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
   def handle_event("open", %{"uuid" => uuid}, socket),
     do: {:noreply, assign(socket, open: if(socket.assigns.open == uuid, do: nil, else: uuid))}
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   # The record fields worth a column: scalar values present in most records.
   defp columns(records) do
     records

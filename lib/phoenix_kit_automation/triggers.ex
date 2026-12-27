@@ -453,7 +453,11 @@ defmodule PhoenixKitAutomation.Triggers do
     )
     |> Engine.repo().all()
     |> Enum.flat_map(fn {uuid, graph} ->
+      # The same triggers `poll/2` polls: a disabled one or one without a
+      # poll wakes nothing, so its topic is not subscribed either.
       for n <- Graph.triggers(graph, reg),
+          reg[n["type"]].poll != nil,
+          n["disabled"] != true,
           topic = reg[n["type"]].wake,
           is_binary(topic),
           do: {topic, uuid}

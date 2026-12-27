@@ -207,6 +207,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     end
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   def problems_text(problems) do
     problems |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.take(3) |> Enum.join("; ")
   end

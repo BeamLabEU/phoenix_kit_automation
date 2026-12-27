@@ -54,3 +54,20 @@ The first release on Hex.
   start alike are no longer one. An item with such a key, if its trigger offers it
   again, starts once more; a record with one is saved as a new record.
 - Credentials in node settings are masked for people who may not edit.
+- A rule row left without a field is dropped when the form is read, skipped at
+  run time, and flagged before switch-on; before, one such row sent every item
+  out of the If's wrong port.
+- A "Save record" collection longer than 100 characters ends in a hash, like a
+  long key; before, it failed the insert on every run.
+- Retrying a run whose item key starts with `failed:` no longer crashes, and no
+  longer takes another item's key.
+- A For each's "Each element as" and a Collect's "Put the list in" and "Keep
+  from each" honor templates and a person's edit, like every other setting.
+- The run page masks credentials only for people who may not edit, as the
+  editor does; editors see them there too.
+- A node of a module switched off under Settings → Modules stays known to runs
+  but is no longer offered in the palette.
+- "Runs at once" and the waiting-for-a-person limit are capped at 100, and a
+  Wait at ten years; before, a typo'd huge number was honored or failed the step.
+- A gzip answer over a megabyte answers with its first megabyte on older OTPs
+  too, instead of spinning until the step timed out.

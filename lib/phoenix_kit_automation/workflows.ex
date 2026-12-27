@@ -25,7 +25,13 @@ defmodule PhoenixKitAutomation.Workflows do
   end
 
   def get(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Workflow, u)
-  def get!(uuid), do: repo().get!(Workflow, uuid)
+
+  def get!(uuid) do
+    case uuid_or_nil(uuid) do
+      nil -> raise ArgumentError, "not a UUID: #{inspect(uuid)}"
+      u -> repo().get!(Workflow, u)
+    end
+  end
 
   def create(attrs, actor \\ nil) do
     attrs = Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
@@ -162,7 +168,10 @@ defmodule PhoenixKitAutomation.Workflows do
     |> Ecto.Changeset.change(status: "paused")
     |> repo().update()
     |> tap(&changed/1)
-    |> tap(fn _ -> log(wf, "deactivated", actor, %{}) end)
+    |> tap(fn
+      {:ok, _} -> log(wf, "deactivated", actor, %{})
+      _ -> :ok
+    end)
   end
 
   def archive(%Workflow{} = wf), do: update(wf, %{status: "archived"})
@@ -451,7 +460,7 @@ defmodule PhoenixKitAutomation.Workflows do
   defp changed(_), do: :ok
 
   @doc """
-  Deletes finished runs (done, failed, cancelled) of the workflows that opted
+  Deletes finished runs (succeeded, failed, cancelled) of the workflows that opted
   in, with their steps and events, in batches of `batch`. Nothing is deleted
   unless the workflow's `"delete_old_runs"` setting is `true` (the editor's
   "Delete finished runs automatically", off for every workflow until someone

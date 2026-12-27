@@ -6,7 +6,8 @@ defmodule PhoenixKitAutomation.Registry do
   the set of modules changes; `reload/0` forces it.
 
   A node whose module is switched off stays known (runs in flight keep
-  working) but is marked `available: false` for the palette.
+  working, and so do runs that start later from a graph that has the node),
+  but it is left out of the palette and `available?/1` refuses adding it.
   """
 
   require Logger
@@ -29,13 +30,47 @@ defmodule PhoenixKitAutomation.Registry do
   @doc "One node by key, or nil."
   def get(key), do: Map.get(all(), key)
 
-  @doc "Nodes grouped by category for the palette, triggers first."
+  @doc "Nodes grouped by category for the palette, triggers first. A node of a switched-off module is left out (see `available?/1`)."
   def palette do
+    enabled = enabled_modules()
+
     all()
     |> Map.values()
+    |> Enum.filter(&available?(&1, enabled))
     |> Enum.sort_by(&{kind_order(&1.kind), &1.category, &1.name})
     |> Enum.group_by(& &1.category)
     |> Enum.sort_by(fn {cat, [n | _]} -> {kind_order(n.kind), cat} end)
+  end
+
+  @doc """
+  Whether a node may be added now: its provider is not a PhoenixKit module
+  that is switched off under Settings → Modules. Automation's own nodes and
+  the host's configured providers are always available; a switched-off
+  module's nodes stay known to the registry, so runs keep working.
+  """
+  def available?(%Node{provider: provider}), do: available?(provider, enabled_modules())
+  def available?(_), do: true
+
+  defp available?(%Node{provider: provider}, enabled), do: available?(provider, enabled)
+
+  defp available?(provider, enabled) when is_atom(provider) and not is_nil(provider) do
+    not switchable?(provider) or provider in enabled
+  end
+
+  defp available?(_provider, _enabled), do: true
+
+  # A module that can be switched off: one of PhoenixKit's registered
+  # modules. Automation's own builtin nodes and the host's configured
+  # providers are not among them.
+  defp switchable?(provider) do
+    Code.ensure_loaded?(PhoenixKit.ModuleRegistry) and
+      provider in PhoenixKit.ModuleRegistry.all_modules()
+  end
+
+  defp enabled_modules do
+    if Code.ensure_loaded?(PhoenixKit.ModuleRegistry),
+      do: PhoenixKit.ModuleRegistry.enabled_modules(),
+      else: []
   end
 
   @doc "Forgets the cache."

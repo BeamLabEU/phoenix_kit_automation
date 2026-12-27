@@ -28,9 +28,25 @@ defmodule PhoenixKitAutomation.Condition do
   def match?(nil, _mode, _scope), do: true
 
   def match?(rules, mode, scope) when is_list(rules) do
+    # A rule with no field is not a rule (the editor's "+ Rule" row before
+    # it is filled in): read as a path, an empty one would be the whole
+    # item, and one such row would send every item out of the wrong port.
+    rules = Enum.reject(rules, &blank_rule?/1)
     results = Enum.map(rules, &rule(&1, scope))
     if mode == "any", do: Enum.any?(results), else: Enum.all?(results)
   end
+
+  # Rules of any other shape (stored by code, not the editor) hold nothing.
+  def match?(_rules, _mode, _scope), do: false
+
+  defp blank_rule?(%{} = r) do
+    case r["path"] || r[:path] do
+      p when is_binary(p) -> String.trim(p) == ""
+      _ -> true
+    end
+  end
+
+  defp blank_rule?(_), do: false
 
   defp rule(%{} = r, scope) do
     path = r["path"] || r[:path] || ""

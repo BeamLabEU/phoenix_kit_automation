@@ -331,6 +331,14 @@ defmodule PhoenixKitAutomation.Web.Fields do
       |> Enum.map(fn {_, r} ->
         r |> Map.take(["path", "op", "value"]) |> Map.filter(fn {_, v} -> is_binary(v) end)
       end)
+      # A row with no field is not a rule: dropped here, and flagged by the
+      # strict check so a row saved before this was never silent.
+      |> Enum.reject(fn r ->
+        case r["path"] do
+          p when is_binary(p) -> String.trim(p) == ""
+          _ -> true
+        end
+      end)
 
     {:ok, rules}
   end
