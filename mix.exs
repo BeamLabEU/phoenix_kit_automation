@@ -19,7 +19,7 @@ defmodule PhoenixKitAutomation.MixProject do
       dialyzer: [plt_add_apps: [:phoenix_kit, :mix]],
       name: "PhoenixKitAutomation",
       source_url: @source_url,
-      docs: [main: "PhoenixKitAutomation", source_ref: @version]
+      docs: docs()
     ]
   end
 
@@ -73,11 +73,29 @@ defmodule PhoenixKitAutomation.MixProject do
     ]
   end
 
+  defp docs do
+    [
+      main: "readme",
+      # Tags in this repo are bare version numbers (`0.1.0`).
+      source_ref: @version,
+      source_url: @source_url,
+      extras: ["README.md", "CHANGELOG.md", "LICENSE"],
+      groups_for_modules: [
+        Schemas: ~r/^PhoenixKitAutomation\.Schemas\./,
+        Workers: ~r/^PhoenixKitAutomation\.Workers\./,
+        Web: ~r/^PhoenixKitAutomation\.Web\./
+      ]
+    ]
+  end
+
   defp package do
     [
       licenses: ["MIT"],
-      links: %{"GitHub" => @source_url},
-      files: ~w(lib .formatter.exs mix.exs README.md LICENSE)
+      links: %{
+        "GitHub" => @source_url,
+        "Changelog" => "https://hexdocs.pm/phoenix_kit_automation/changelog.html"
+      },
+      files: ~w(lib .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 end

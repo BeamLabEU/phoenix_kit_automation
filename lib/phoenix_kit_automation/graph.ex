@@ -360,7 +360,7 @@ defmodule PhoenixKitAutomation.Graph do
   @doc """
   The node's settings: stored values over the spec's defaults (a field's
   `absent` value, when it declares one, for a key the node has nothing
-  stored under: see `Node.fallback/1`).
+  stored under: see `PhoenixKitAutomation.Node.fallback/1`).
   """
   def settings(node, %Node{settings: fields}) do
     defaults =

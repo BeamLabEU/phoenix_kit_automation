@@ -491,7 +491,8 @@ defmodule PhoenixKitAutomation.Workflows do
   """
   def keep_days(%{"delete_old_runs" => true} = settings) do
     case settings["keep_days"] do
-      n when is_integer(n) and n > 0 -> n
+      # A hundred years at most: further back there is no date to compare with.
+      n when is_integer(n) and n > 0 -> min(n, 36_500)
       _ -> 30
     end
   end

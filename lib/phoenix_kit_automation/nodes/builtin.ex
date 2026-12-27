@@ -203,7 +203,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         name: "Set fields",
         description: "Adds, changes or removes fields of the item.",
         details:
-          "Changes the item itself: adds fields (values can use {{ fields }} of the item), renames or removes them. Nothing outside is touched.",
+          "Changes the item itself: adds or changes fields (values can use {{ fields }} of the item) and removes others. A dot reaches inside a field (author.name). Nothing outside is touched.",
         category: "Data",
         icon: "hero-pencil-square",
         kind: :logic,
@@ -380,7 +380,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   def run_if(input, s, ctx) do
     port =
-      if Condition.match?(s["rules"] || [], s["mode"] || "all", ctx.scope),
+      if rules_hold?(s, ctx),
         do: "true",
         else: "false"
 
@@ -388,9 +388,17 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   end
 
   def run_filter(input, s, ctx) do
-    if Condition.match?(s["rules"] || [], s["mode"] || "all", ctx.scope),
+    if rules_hold?(s, ctx),
       do: {:ok, "out", input},
       else: {:ok, "dropped", input}
+  end
+
+  # The rules as written: `Condition` fills their placeholders itself. Those in
+  # `s` are filled already, and filling them twice would read an item's own text
+  # as a template.
+  defp rules_hold?(s, ctx) do
+    rules = Map.get(ctx, :configured, s)["rules"]
+    Condition.match?(rules || [], s["mode"] || "all", ctx.scope)
   end
 
   def run_switch(input, s, _ctx) do
@@ -408,7 +416,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     limit = s["limit"] || 1000
 
     case s["list"] do
-      list when is_list(list) -> {:split, Enum.take(list, limit)}
+      list when is_list(list) -> {:split, Enum.take(list, max(limit, 0))}
       nil -> {:split, []}
       "" -> {:split, []}
       other -> {:error, {:fatal, {:not_a_list, Template.to_text(other) |> String.slice(0, 80)}}}
@@ -434,7 +442,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         _, acc -> acc
       end)
 
-    {:ok, Map.drop(item, List.wrap(s["remove"]))}
+    {:ok, s["remove"] |> List.wrap() |> Enum.reduce(item, &drop_path(&2, &1))}
   end
 
   def run_wait(_input, s, _ctx) do
@@ -724,7 +732,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   def run_save_record(input, s, ctx) do
     collection = Template.to_text(s["collection"])
-    key = s["key"] |> Template.to_text() |> Engine.clip(300)
+    key = s["key"] |> Template.to_text() |> Engine.fit_key()
 
     # A key (or collection) that came out empty, say from a placeholder naming
     # a field the item lacks, would put every item into one shared record.
@@ -806,6 +814,21 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   defp as_map(%{} = m), do: m
   defp as_map(_), do: %{}
+
+  # A field by its name, else (as `put_path/3` writes) the one a dotted path
+  # names. A path that leads nowhere, or into a list, removes nothing.
+  defp drop_path(map, path) when is_map(map) and is_map_key(map, path), do: Map.delete(map, path)
+
+  defp drop_path(map, path) when is_binary(path) do
+    with [first, rest] <- String.split(path, ".", parts: 2),
+         %{^first => %{} = inner} <- map do
+      Map.put(map, first, drop_path(inner, rest))
+    else
+      _ -> map
+    end
+  end
+
+  defp drop_path(map, _path), do: map
 
   defp put_path(map, path, value) do
     keys = String.split(path, ".", trim: true)

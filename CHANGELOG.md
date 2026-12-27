@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to **PhoenixKitAutomation** are documented here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
+project adheres to [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 - Unreleased
+
+The first release on Hex.
+
+### Requires
+
+- `phoenix_kit` `>= 3.14.1 and < 4.0.0` and Elixir 1.18.
+- `mix phoenix_kit.update` after installing: it runs the module's migrations (V1
+  and V2) and adds the `automation` queue and the every-minute `Tick` cron to
+  the host's Oban config.
+
+### Added
+
+- **Workflows on a canvas**: triggers, logic, data and action nodes wired
+  together, with undo, automatic layout, checks before switching on, numbered
+  versions and test runs drawn live on the draft.
+- **Durable runs** on PostgreSQL and Oban: retries per node, a budget and a
+  deadline per run, "Runs at once" per workflow, "For each" and Collect, and
+  steps recovered when their worker or job is lost.
+- **Operating a run**: pause, step, resume, cancel, breakpoints, approve or
+  reject, edit and retry, pass on, skip, and run again from any step.
+- **Triggers**: by hand, on a schedule (the site's clock), or polled from another
+  module, as things arrive or in a batch at set times. An item starts one run,
+  unless "Try failed items again" is on.
+- **Nodes from any module** through `automation_nodes/0`, a list of plain maps
+  that needs no dependency on this package (`PhoenixKitAutomation.Node`).
+- **Admin pages**: Workflows, the editor, Live threads, Runs, the run inspector
+  and Records, under the permissions `automation`, `automation.edit` and
+  `automation.operate`.
+
+### Good to know
+
+- Nothing is deleted by default: finished runs are kept unless a workflow's
+  "Delete finished runs automatically" is ticked.
+- A run that only waits for a person holds no slot, so "Runs at once" set to 1
+  is not strictly one at a time for a workflow with "Ask a person".
+- An HTTP request can be sent up to three times after a timeout or a 5xx
+  answer, whatever its method.
+
+### For those who installed it from git
+
+- Retrying a failed step no longer loses its branch when another branch fails
+  the run before the step ran again.
+- The value of an If or Filter rule is filled in once: an item's own text that
+  looks like a placeholder stays text. A rule's field may be written as
+  `{{ field }}`.
+- Trigger and record keys longer than 300 characters end in a hash, so two that
+  start alike are no longer one. An item with such a key, if its trigger offers it
+  again, starts once more; a record with one is saved as a new record.
+- Credentials in node settings are masked for people who may not edit.

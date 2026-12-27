@@ -43,7 +43,8 @@ watch, pause, step through, inspect and correct running work.
   at, with pause / resume for one run or all.
 - **Records**: results saved by the "Save record" node, per collection.
 - **Templates**: start a workflow from a ready-made one (Instagram judging,
-  the indexing pipeline).
+  the indexing pipeline). Both need `phoenix_kit_ai` and
+  `phoenix_kit_instagram`.
 
 ## Nodes come from modules
 
@@ -57,7 +58,7 @@ dependency on this module): see `PhoenixKitAutomation.Node`.
 - `phoenix_kit_ai`: Describe image, Judge, Classify, Tag image, Read text
   in image, Ask a model, Embed text (one text, its sentences, or a list),
   Transcribe audio, Video frames and sound (ffmpeg on the server).
-- `phoenix_kit_instagram`: New Instagram media, New Instagram post
+- `phoenix_kit_instagram` (not on Hex yet): New Instagram media, New Instagram post
   (triggers), Get Instagram post.
 
 ## Admin pages
@@ -72,13 +73,13 @@ An Owner always may.
 
 ## Installing in a host
 
-1. Dependency (until it is on Hex, from git):
+1. Dependency (needs `phoenix_kit` 3.14.1 or later):
 
    ```elixir
-   {:phoenix_kit_automation, github: "BeamLabEU/phoenix_kit_automation"},
+   {:phoenix_kit_automation, "~> 0.1.0"},
    ```
 
-   `phoenix_live_flow` (the canvas) comes from Hex with it. Inside this
+   `phoenix_live_flow` (the canvas) comes with it. Inside this
    repo `PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow` points that
    dependency at a checkout instead.
 2. `mix phoenix_kit.update`: runs this module's migrations (its own chain,
@@ -103,11 +104,21 @@ An Owner always may.
 
 Each workflow's settings also have "Try failed items again" (a trigger
 starts an item whose run failed once more on its next look, up to three
-runs per item; failed runs count only while they are kept, so an item
-failing less often than "Keep finished runs for" keeps being tried) and "Keep
-finished runs for N days" (30 by default; older finished runs and their
-steps are deleted, their items stay marked as done).
+runs per item; failed runs count only while they are kept) and "Delete
+finished runs automatically" (off by default, see "Run history is kept").
 
-## Status
+## Security
 
-Not on Hex yet: install from git (above). `phoenix_live_flow` is on Hex.
+- **Editors are trusted.** A workflow can read any stored file, call any public
+  address and send what it reads to an AI provider. Give `automation.edit` and
+  `automation.operate` only to people who may do that.
+- **Credentials in node settings are stored as plain text** in the workflow, its
+  versions and its steps. Values under names like `Authorization` or `token`,
+  and those in addresses, are masked for people who may only look; editors see
+  them, and operators do when they edit a step. A secret inside a request body
+  or a prompt is not recognised.
+- **The HTTP node refuses internal addresses**, on every redirect too. A name
+  that resolves differently between that check and the call (DNS rebinding) is
+  not caught: where it matters, limit outgoing traffic on the network as well.
+- **An HTTP request may be sent more than once**: a timeout or a 5xx answer is
+  tried again, up to three times, whatever the method.

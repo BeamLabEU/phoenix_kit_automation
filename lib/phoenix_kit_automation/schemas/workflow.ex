@@ -6,9 +6,9 @@ defmodule PhoenixKitAutomation.Schemas.Workflow do
   `settings`: `"max_concurrency"` (runs at once, default 4; a run that only
   waits for a person is not counted), `"max_waiting"` (opt-in: no new run starts
   while this many wait for a person), `"budget"`
-  (dollars per run, a string), `"deadline_minutes"`, `"schedule"` (a cron
-  expression for the schedule trigger, kept in the trigger node's settings and
-  mirrored here), `"singleton"` (one run at a time), `"delete_old_runs"`
+  (dollars per run, a string), `"deadline_minutes"`, `"retry_failed_items"`
+  (`true`: a failed item's trigger key is freed, so it can start again, up to
+  three failed runs), `"delete_old_runs"`
   (`true` opts in to deleting finished runs older than `"keep_days"`, 30 when
   blank; anything else keeps every run).
   """

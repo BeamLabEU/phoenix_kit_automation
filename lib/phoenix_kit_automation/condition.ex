@@ -35,12 +35,20 @@ defmodule PhoenixKitAutomation.Condition do
   defp rule(%{} = r, scope) do
     path = r["path"] || r[:path] || ""
     op = to_string(r["op"] || r[:op] || "eq")
-    left = Template.get(scope, String.replace_prefix(path, "item.", ""))
+    left = field(path, scope)
     right = Template.render(r["value"] || r[:value], scope)
     test(op, left, right)
   end
 
   defp rule(_, _), do: false
+
+  # The field is a path; one written as a placeholder (`{{ score }}`, as every
+  # other setting takes it) means the same.
+  defp field(path, scope) do
+    if Template.template?(path),
+      do: Template.render(path, scope),
+      else: Template.get(scope, String.replace_prefix(path, "item.", ""))
+  end
 
   @doc false
   def test("exists", l, _), do: l != nil

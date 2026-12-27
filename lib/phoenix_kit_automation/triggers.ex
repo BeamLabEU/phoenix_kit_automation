@@ -270,7 +270,7 @@ defmodule PhoenixKitAutomation.Triggers do
         :skipped
 
       key ->
-        start_keyed(wf, node, item, key |> key_text() |> Engine.clip(300))
+        start_keyed(wf, node, item, key |> key_text() |> Engine.fit_key())
     end
   end
 

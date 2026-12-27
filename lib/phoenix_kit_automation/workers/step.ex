@@ -1,5 +1,5 @@
 defmodule PhoenixKitAutomation.Workers.Step do
-  @moduledoc "Runs one step (`PhoenixKitAutomation.Engine.execute/2`). The step row is the state; the job only delivers."
+  @moduledoc "Runs one step (`PhoenixKitAutomation.Engine`). The step row is the state; the job only delivers."
   use Oban.Worker, queue: :automation, max_attempts: 3
 
   @impl Oban.Worker

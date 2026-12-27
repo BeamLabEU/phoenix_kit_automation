@@ -18,7 +18,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   import PhoenixKitAutomation.Web.Fields
 
   alias PhoenixKitAutomation.{Editing, Engine, Graph, Node, Registry, Workflows}
-  alias PhoenixKitAutomation.Web.{Display, WorkflowsLive}
+  alias PhoenixKitAutomation.Web.{Display, Redact, WorkflowsLive}
   alias PhoenixLiveFlow.History
 
   @impl true
@@ -89,7 +89,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp assign_display(socket) do
-    assign(socket, display: Display.graph(socket.assigns.graph, socket.assigns.registry))
+    # Who may only look sees no credentials, on the canvas or in the panel.
+    graph =
+      if edit?(socket), do: socket.assigns.graph, else: Redact.graph(socket.assigns.graph)
+
+    assign(socket, display: Display.graph(graph, socket.assigns.registry))
     |> assign_overlay()
   end
 
@@ -579,8 +583,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          |> String.trim_leading("$")
          |> String.replace(",", ".")
          |> Decimal.parse() do
-      {d, ""} -> if Decimal.gt?(d, 0), do: Decimal.to_string(d), else: nil
-      _ -> nil
+      # An integer coefficient: "NaN" and "Infinity" parse too.
+      {%Decimal{coef: c} = d, ""} when is_integer(c) ->
+        if Decimal.gt?(d, 0), do: Decimal.to_string(d), else: nil
+
+      _ ->
+        nil
     end
   end
 
@@ -1400,7 +1408,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     assigns =
       assign(assigns,
-        settings: settings,
+        settings: if(assigns.edit, do: settings, else: Redact.settings(settings)),
         out_key: out_key,
         result_fields: if(spec, do: Node.result_fields(spec, settings), else: []),
         last_values: last_values

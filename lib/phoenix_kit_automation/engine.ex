@@ -149,10 +149,32 @@ defmodule PhoenixKitAutomation.Engine do
   # not graphemes (one grapheme can be several).
   def clip(text, max), do: text |> String.codepoints() |> Enum.take(max) |> Enum.join()
 
+  @max_key 300
+
+  @doc false
+  # A key as its `varchar(300)` column takes it. A longer one is cut and ends in
+  # the hash of the whole: cut alone, two keys that start alike (two long
+  # addresses) would be one, and the second item would never run, or would
+  # replace the first one's record.
+  def fit_key(key) do
+    if length(String.codepoints(key)) <= @max_key do
+      key
+    else
+      hash = :sha256 |> :crypto.hash(key) |> Base.encode16(case: :lower)
+      clip(key, @max_key - 65) <> "#" <> hash
+    end
+  end
+
+  # Ten years at most: a date past what the column takes would refuse every run.
+  @max_deadline_minutes 5_256_000
+
   defp deadline(settings) do
     case settings["deadline_minutes"] do
-      n when is_integer(n) and n > 0 -> NaiveDateTime.add(now(), n * 60)
-      _ -> nil
+      n when is_integer(n) and n > 0 ->
+        NaiveDateTime.add(now(), min(n, @max_deadline_minutes) * 60)
+
+      _ ->
+        nil
     end
   end
 
@@ -447,7 +469,11 @@ defmodule PhoenixKitAutomation.Engine do
           status: "ready",
           error: nil,
           override: opts[:override] || step.override,
-          lease_until: nil
+          lease_until: nil,
+          # Its first end is no answer: left set, a failure of another branch
+          # before it runs again would make it look like one that answered
+          # late (`reopen/1`), and its branch would be lost.
+          finished_at: nil
         })
 
       run = reopen(run)
@@ -527,7 +553,11 @@ defmodule PhoenixKitAutomation.Engine do
         do: repo().rollback({:not_allowed, step.status})
 
       output =
-        Map.put(step.input, "decision", %{"answer" => port, "note" => note, "by" => actor})
+        Map.put(step.input, "decision", %{
+          "answer" => port,
+          "note" => json_safe(note),
+          "by" => actor
+        })
 
       step =
         update_step!(step, %{
@@ -1787,9 +1817,13 @@ defmodule PhoenixKitAutomation.Engine do
     case settings["budget"] do
       nil -> nil
       "" -> nil
-      v -> to_decimal(v)
+      v -> v |> to_decimal() |> finite()
     end
   end
+
+  # "NaN" and "Infinity" parse as decimals, but nothing compares with the first.
+  defp finite(%Decimal{coef: coef} = d) when is_integer(coef), do: d
+  defp finite(_), do: nil
 
   defp budget_left(run, settings) do
     case budget(settings) do
@@ -1824,7 +1858,7 @@ defmodule PhoenixKitAutomation.Engine do
           r.status == "running"
     )
     |> repo().all()
-    |> Enum.each(&enqueue/1)
+    |> Enum.each(&enqueue_once/1)
 
     requeue_lost(now)
 
@@ -1863,14 +1897,17 @@ defmodule PhoenixKitAutomation.Engine do
       limit: @requeue_limit
     )
     |> repo().all()
-    |> Enum.each(
-      &enqueue(&1,
-        unique: [
-          period: :infinity,
-          keys: [:step],
-          states: [:available, :scheduled, :retryable]
-        ]
-      )
+    |> Enum.each(&enqueue_once/1)
+  end
+
+  # Queued again only when no job of the step is waiting to run.
+  defp enqueue_once(step) do
+    enqueue(step,
+      unique: [
+        period: :infinity,
+        keys: [:step],
+        states: [:available, :scheduled, :retryable]
+      ]
     )
   end
 
@@ -1890,10 +1927,15 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp expire_lease(step_uuid) do
-    {:ok, workflow} = repo().transaction(fn -> locked_expire_lease(step_uuid) end)
+    {:ok, expired} = repo().transaction(fn -> locked_expire_lease(step_uuid) end)
 
-    # A run that failed here frees its slot now, not at the next tick.
-    if workflow, do: admit(workflow)
+    # The open pages see it, and a run that failed here frees its slot, now
+    # rather than at the next tick.
+    with {%Run{} = run, %Step{} = step} <- expired do
+      broadcast_step(step)
+      broadcast_run(run)
+      admit(run.workflow_uuid)
+    end
   end
 
   defp locked_expire_lease(step_uuid) do
@@ -1907,7 +1949,7 @@ defmodule PhoenixKitAutomation.Engine do
            lock_step(step_uuid),
          true <- NaiveDateTime.compare(until, now) == :lt do
       expire_running_step(run, step)
-      run.workflow_uuid
+      {repo().get!(Run, run.uuid), repo().get!(Step, step.uuid)}
     else
       _ -> nil
     end

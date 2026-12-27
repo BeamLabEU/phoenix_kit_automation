@@ -1,7 +1,7 @@
 defmodule PhoenixKitAutomation.Migrations do
   @moduledoc """
   Versioned migration chain of `phoenix_kit_automation`, returned from
-  `PhoenixKitAutomation.migration_module/0`. `mix phoenix_kit.update` compares
+  the module's `migration_module` callback. `mix phoenix_kit.update` compares
   `migrated_version_runtime/1` with `current_version/0` and generates a host
   migration calling `up/1` when behind.
 

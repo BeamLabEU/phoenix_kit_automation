@@ -41,7 +41,7 @@ defmodule PhoenixKitAutomation.Json do
   @doc "Indented JSON, for a person to read. Structs are written by their encoder."
   @spec encode_pretty!(term()) :: String.t()
   def encode_pretty!(term) do
-    # Core up to 3.13 indents plain maps and lists only.
+    # Through text first: core indents plain maps and lists.
     term |> JSON.encode!() |> JSON.decode!() |> CoreJson.encode_pretty!()
   end
 end
