@@ -1696,7 +1696,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <input type="checkbox" name="delete_old_runs" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["delete_old_runs"] == true} disabled={!@edit} />
         <span>
           <span class="block text-sm">Delete finished runs automatically</span>
-          <span class="block text-xs opacity-60">Off by default: every run is kept until you delete it. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.</span>
+          <span class="block text-xs opacity-60">Off by default: every run is kept. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.</span>
         </span>
       </label>
       <label :if={@wf.settings["delete_old_runs"] == true} class="flex flex-col gap-1">

@@ -171,12 +171,16 @@ defmodule PhoenixKitAutomation.Workflows do
   Deletes a workflow that has no runs, with its versions. One that has runs
   is `{:error, :has_runs}`: deleting it would take its whole history along
   (runs, steps, events, the keys of the items its triggers started), so it
-  stays archived until its runs are past their keep time.
+  stays archived while it has any. Its runs go only when it is set to delete
+  finished ones (`prune_runs/1`).
   """
   def delete(%Workflow{} = wf) do
     repo().transaction(fn ->
-      # Under the lock runs are admitted and versions numbered with.
-      Engine.lock_workflow(wf.uuid)
+      # The row's own lock: a run being inserted holds a share of it (its
+      # foreign key), so it is either seen below or refused after the delete,
+      # never deleted along unseen.
+      repo().one(from(w in Workflow, where: w.uuid == ^wf.uuid, lock: "FOR UPDATE")) ||
+        repo().rollback(:not_found)
 
       if repo().exists?(from(r in Run, where: r.workflow_uuid == ^wf.uuid)),
         do: repo().rollback(:has_runs)

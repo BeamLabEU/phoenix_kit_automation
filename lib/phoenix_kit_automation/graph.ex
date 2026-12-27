@@ -246,19 +246,17 @@ defmodule PhoenixKitAutomation.Graph do
         %Node{settings: fields} <- [reg[n["type"]]],
         f <- fields,
         f.required,
-        missing?(node_settings(n), f),
+        missing?(node_settings(n), f, settings(n, reg[n["type"]])),
         do: {n["id"], "#{n["name"] || n["id"]}: #{f.label} is required"}
   end
 
   # A required setting is missing when nothing is stored and it has no
   # default, and also when it was stored empty: `settings/2` lets a stored
   # value, an empty one too, stand over the default, so the run would get
-  # the empty value. (A field that is not shown is not asked for.)
-  defp missing?(stored, field) do
-    case Map.fetch(stored, field.key) do
-      {:ok, value} -> blank?(value) and (blank?(field.default) or Node.shown?(field, stored))
-      :error -> blank?(Node.fallback(field))
-    end
+  # the empty value. A field that is not shown is not asked for; whether it
+  # is depends on the settings the run would use, defaults included.
+  defp missing?(stored, field, effective) do
+    blank?(Map.get(stored, field.key, Node.fallback(field))) and Node.shown?(field, effective)
   end
 
   defp blank?(v), do: v in [nil, "", []]

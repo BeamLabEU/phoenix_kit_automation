@@ -196,7 +196,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
            put_flash(
              socket,
              :error,
-             "#{wf.name} has runs, so it stays archived. It can be deleted once its runs are past their keep time."
+             "#{wf.name} has runs, so it stays archived. To remove its runs, restore it and tick Delete finished runs automatically in its settings; once they are gone it can be deleted."
            )}
 
         {:error, reason} ->
@@ -497,7 +497,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       variant="ghost"
                       size="xs"
                       class="ml-auto shrink min-w-0 text-error hover:bg-error/10"
-                      data-confirm={"Delete #{wf.name} for good? A workflow that has runs can only stay archived."}
+                      data-confirm={"Delete #{wf.name} for good? A workflow that has runs stays archived until they are gone."}
                       aria-label="Delete forever"
                     >
                       <.icon name="hero-trash" class="w-4 h-4 shrink-0" />

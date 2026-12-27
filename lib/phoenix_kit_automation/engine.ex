@@ -334,10 +334,9 @@ defmodule PhoenixKitAutomation.Engine do
   def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: n
   def max_waiting(_), do: nil
 
-  @doc false
   # The workflow's lock, held to the end of the transaction: runs are
-  # admitted, versions numbered and the workflow deleted under it.
-  def lock_workflow(uuid),
+  # admitted and versions numbered under it.
+  defp lock_workflow(uuid),
     do: repo().query!("SELECT pg_advisory_xact_lock(hashtext($1))", ["pk_automation:" <> uuid])
 
   defp begin_run(%Run{} = run) do
@@ -916,35 +915,42 @@ defmodule PhoenixKitAutomation.Engine do
   # than at the next tick.
   defp frees_slot?(run), do: Run.finished?(run) or waiting_for_person?(run)
 
-  # A step that finished after its run ended (another branch failed it, or
+  # A step that answered after its run ended (another branch failed it, or
   # it was cancelled) did its work: it is stored as cancelled with
-  # `finished_at` set, and, when it answered on one output, with that output
-  # and port, so a person who carries the run on (`reopen/1`) sends its item
-  # on instead of running it again (an HTTP POST, a paid AI call). What it
-  # cost is the run's.
+  # `finished_at` set and its output and port, so a person who carries the
+  # run on (`reopen/1`) sends its item on instead of running it again (an
+  # HTTP POST, a paid AI call). What it cost is the run's. One that ended
+  # without an answer (an error, a wait, a list to split) has nothing to send
+  # on: `finished_at` stays empty, so it runs again with the run, as an error
+  # would have been tried again. Left stopped, its branch would be lost and
+  # the run would still end as succeeded.
   defp record_late(ctx, step, result, resolved) do
     spec = spec_of(ctx, step.node_id)
     node = Graph.node(ctx.graph, step.node_id)
 
-    {output, ports, cost} =
-      case spec && normalize(result, spec) do
-        {:emit, port, value, cost} ->
-          {json_safe(place(step.input, value, spec, node, resolved)), [port], cost}
+    base = %{status: "cancelled", settings: json_safe(resolved), lease_until: nil}
 
-        _ ->
-          {nil, [], nil}
-      end
+    case spec && normalize(result, spec) do
+      {:emit, port, value, cost} ->
+        update_step!(
+          step,
+          Map.merge(base, %{
+            output: json_safe(place(step.input, value, spec, node, resolved)),
+            ports: [port],
+            cost: cost || Decimal.new(0),
+            finished_at: now_usec()
+          })
+        )
 
-    update_step!(step, %{
-      status: "cancelled",
-      output: output,
-      ports: ports,
-      cost: cost || Decimal.new(0),
-      settings: json_safe(resolved),
-      finished_at: now_usec()
-    })
+        add_cost(ctx.run, cost)
 
-    add_cost(ctx.run, cost)
+      {:error, reason} ->
+        update_step!(step, Map.put(base, :error, describe_error(reason)))
+
+      _ ->
+        update_step!(step, base)
+    end
+
     :late
   end
 
@@ -1225,12 +1231,12 @@ defmodule PhoenixKitAutomation.Engine do
   defp reclaim_key(run), do: run
 
   # A failed run that a person carries on (retry, skip): back to running, and
-  # the steps its failure cancelled before they ran are ready again, so no
+  # the steps its failure cancelled without an answer are ready again, so no
   # branch is lost. (In a failed run every cancelled step was cancelled by
   # the failure: a cancelled run can't be carried on.) A step that was
-  # running then and finished late (`finished_at` set) is never run again:
-  # its stored answer goes on along its port, once; one whose answer was not
-  # a plain item on one output stays stopped, and the run's log says so. A
+  # running then and answered late (`finished_at` set) is never run again:
+  # its stored answer goes on along its port, once; one stored without its
+  # port (before ports were kept) stays stopped, and the run's log says so. A
   # person's retry is admitted at once, even over the workflow's
   # max_concurrency.
   defp reopen(%Run{status: "failed"} = run) do
@@ -1913,8 +1919,10 @@ defmodule PhoenixKitAutomation.Engine do
       spec = spec_of(ctx, step.node_id)
       fail(ctx, step, spec, :lease_expired, %{})
     else
-      # The run ended meanwhile (cancelled): the orphan is cancelled too.
-      update_step!(step, %{status: "cancelled", lease_until: nil, finished_at: now_usec()})
+      # The run ended meanwhile: the orphan is cancelled too. It never
+      # answered, so `finished_at` stays empty and it runs again if a person
+      # carries the run on (`reopen/1`).
+      update_step!(step, %{status: "cancelled", lease_until: nil})
     end
   end
 

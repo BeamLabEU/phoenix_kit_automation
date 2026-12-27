@@ -495,8 +495,9 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   defp http_result(response) do
     case response do
       {:ok, %Req.Response{status: status} = response} when status < 500 ->
-        result = %{"status" => status, "body" => response |> decode_answer() |> limit_body()}
-        if status >= 400, do: {:error, {:fatal, {:http_status, status}}}, else: {:ok, result}
+        if status >= 400,
+          do: {:error, {:fatal, {:http_status, status}}},
+          else: answer(status, decode_answer(response))
 
       {:ok, %Req.Response{status: status}} ->
         {:error, {:http_status, status}}
@@ -511,6 +512,13 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         {:error, {:http_error, inspect(other, limit: 5) |> String.slice(0, 200)}}
     end
   end
+
+  # Not tried again: the address did answer, so the call (a POST, say) was made.
+  defp answer(_status, {:error, {:unreadable, enc}}),
+    do:
+      {:error, {:fatal, {:http_error, "the answer says it is #{enc} but can't be read as that"}}}
+
+  defp answer(status, body), do: {:ok, %{"status" => status, "body" => limit_body(body)}}
 
   @methods %{
     "get" => :get,
@@ -627,18 +635,26 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   # A gzip or deflate answer (sent unasked, or asked for through the host's
   # `req_options`) is inflated no further than the budget either; JSON is
-  # decoded only when it came whole.
+  # decoded only when it came whole. One that cannot be inflated is an error:
+  # as an empty text it would look like an answer.
   defp decode_answer(%Req.Response{body: body} = response) when is_binary(body) do
-    {body, whole?} =
-      case Req.Response.get_header(response, "content-encoding") do
-        [enc | _] when enc in ["gzip", "x-gzip", "deflate"] ->
-          {text, finished?} = inflate(body, enc)
-          {text, finished? and byte_size(body) <= @body_budget}
+    whole? = byte_size(body) <= @body_budget
 
-        _ ->
-          {body, byte_size(body) <= @body_budget}
-      end
+    case Req.Response.get_header(response, "content-encoding") do
+      [enc | _] when enc in ["gzip", "x-gzip", "deflate"] and body != "" ->
+        case inflate(body, enc) do
+          {:ok, text, finished?} -> decode_text(response, text, whole? and finished?)
+          :error -> {:error, {:unreadable, enc}}
+        end
 
+      _ ->
+        decode_text(response, body, whole?)
+    end
+  end
+
+  defp decode_answer(%Req.Response{body: body}), do: body
+
+  defp decode_text(response, body, whole?) do
     json? =
       response
       |> Req.Response.get_header("content-type")
@@ -652,17 +668,23 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     end
   end
 
-  defp decode_answer(%Req.Response{body: body}), do: body
+  # 31 reads a gzip header, 15 a zlib one ("deflate" as the standard has it),
+  # -15 none (as many servers send "deflate").
+  defp inflate(compressed, "deflate") do
+    with :error <- inflate_as(compressed, 15), do: inflate_as(compressed, -15)
+  end
 
-  defp inflate(compressed, enc) do
+  defp inflate(compressed, _gzip), do: inflate_as(compressed, 31)
+
+  defp inflate_as(compressed, window_bits) do
     z = :zlib.open()
 
     try do
-      # 31 reads a gzip header, -15 raw deflate (what "deflate" usually is).
-      :ok = :zlib.inflateInit(z, if(enc == "deflate", do: -15, else: 31))
-      inflate_loop(z, :zlib.safeInflate(z, compressed), [], 0)
+      :ok = :zlib.inflateInit(z, window_bits)
+      {text, finished?} = inflate_loop(z, :zlib.safeInflate(z, compressed), [], 0)
+      {:ok, text, finished?}
     rescue
-      _ -> {"", false}
+      _ -> :error
     after
       :zlib.close(z)
     end
@@ -702,7 +724,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   def run_save_record(input, s, ctx) do
     collection = Template.to_text(s["collection"])
-    key = s["key"] |> Template.to_text() |> String.slice(0, 300)
+    key = s["key"] |> Template.to_text() |> Engine.clip(300)
 
     # A key (or collection) that came out empty, say from a placeholder naming
     # a field the item lacks, would put every item into one shared record.

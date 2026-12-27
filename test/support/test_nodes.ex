@@ -120,14 +120,18 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
   # Calls the function in the app env `:late_fun` with the node's ctx (a
   # test fails the run there, so this step finishes after its run ended),
-  # then answers like a paid call.
+  # then answers like a paid call, or with what it returned as `{:answer, result}`.
   def late(_input, _s, ctx) do
-    case Application.get_env(:phoenix_kit_automation, :late_fun) do
-      fun when is_function(fun, 1) -> fun.(ctx)
-      _ -> :ok
-    end
+    answer =
+      case Application.get_env(:phoenix_kit_automation, :late_fun) do
+        fun when is_function(fun, 1) -> fun.(ctx)
+        _ -> :ok
+      end
 
-    {:ok, %{"paid" => true}, %{cost: 0.5}}
+    case answer do
+      {:answer, result} -> result
+      _ -> {:ok, %{"paid" => true}, %{cost: 0.5}}
+    end
   end
 
   def costly(_input, _s, _ctx), do: {:ok, "paid", %{cost: 0.75}}
