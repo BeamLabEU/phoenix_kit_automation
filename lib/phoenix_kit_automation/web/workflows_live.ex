@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Templates, Workflows}
+  alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
   def mount(_params, _session, socket) do
@@ -34,7 +35,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       workflows: workflows,
       archived_count: length(Workflows.list(statuses: ["archived"])),
       stats: Workflows.run_stats(24),
-      live: Workflows.live_runs() |> Enum.frequencies_by(& &1.workflow_uuid)
+      live: Workflows.live_counts(),
+      breakdown: Workflows.live_breakdown()
     )
   end
 
@@ -84,15 +86,19 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("switch_view", _, socket), do: {:noreply, socket}
 
   # A workflow never switched on asks how its trigger should run first, in
-  # the editor; one switched off before goes back on as it was.
+  # the editor; one switched off before goes back on as it was: with the
+  # version it ran, not the draft (that is published from the editor).
   def handle_event("activate", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
-      case wf.active_version_uuid && Workflows.activate(wf, actor(socket)) do
+      case wf.active_version_uuid && Workflows.reactivate(wf, actor(socket)) do
         nil ->
           {:noreply, push_navigate(socket, to: workflow_path(wf) <> "?switch_on=1")}
 
         {:ok, _} ->
-          {:noreply, socket |> put_flash(:info, "#{wf.name} is on.") |> load()}
+          {:noreply,
+           socket
+           |> put_flash(:info, "#{wf.name} is on, with the version it ran before.")
+           |> load()}
 
         {:error, problems} when is_list(problems) ->
           {:noreply,
@@ -101,6 +107,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
              :error,
              "#{wf.name} can't be switched on: " <> problems_text(problems)
            )}
+
+        {:error, :changed} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "#{wf.name} was published meanwhile: nothing was changed.")
+           |> load()}
 
         {:error, other} ->
           {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
@@ -129,7 +141,9 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("run", %{"uuid" => uuid}, socket) do
     with true <- operate?(socket),
          %{status: status} = wf when status != "archived" <- Workflows.get(uuid) do
-      case Workflows.run_now(wf, %{}, actor: actor(socket), draft: wf.status != "active") do
+      # The version it runs (or ran, while it is off); the draft only for a
+      # workflow never switched on, which has no other.
+      case Workflows.run_now(wf, %{}, actor: actor(socket), draft: is_nil(wf.active_version_uuid)) do
         {:ok, run} ->
           {:noreply, push_navigate(socket, to: run_path(run))}
 
@@ -174,14 +188,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def handle_event("delete", %{"uuid" => uuid}, socket) do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
       case Workflows.delete(wf) do
-        {:ok, _} -> {:noreply, socket |> put_flash(:info, "Deleted #{wf.name}.") |> load()}
-        {:error, _} -> {:noreply, put_flash(socket, :error, "It has runs; archive it instead.")}
+        {:ok, _} ->
+          {:noreply, socket |> put_flash(:info, "Deleted #{wf.name}.") |> load()}
+
+        {:error, :has_runs} ->
+          {:noreply,
+           put_flash(
+             socket,
+             :error,
+             "#{wf.name} has runs, so it stays archived. It can be deleted once its runs are past their keep time."
+           )}
+
+        {:error, reason} ->
+          {:noreply, put_flash(socket, :error, "That didn't work: #{reason_text(reason)}")}
       end
     else
       _ -> {:noreply, socket}
     end
-  rescue
-    _ -> {:noreply, put_flash(socket, :error, "It has runs; archive it instead.")}
   end
 
   def problems_text(problems) do
@@ -193,6 +216,28 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text(r) when is_atom(r), do: r |> Atom.to_string() |> String.replace("_", " ")
   def reason_text(%Ecto.Changeset{} = cs), do: first_error(cs)
   def reason_text(r), do: inspect(r, limit: 4)
+
+  # The runs going, in the three parts the engine tells apart: working
+  # (holding a slot), waiting for a person (no slot) and queued.
+  defp breakdown_text(%{working: w, waiting: a, queued: q}) do
+    [{w, "running"}, {a, "waiting for a person"}, {q, "queued"}]
+    |> Enum.filter(fn {n, _} -> n > 0 end)
+    |> Enum.map_join(" · ", fn {n, label} -> "#{n} #{label}" end)
+  end
+
+  # The opt-in cap ("Runs waiting for a person, at most") is reached and
+  # runs are queued behind it.
+  defp capped_text(%Workflow{} = wf, %{waiting: a, queued: q}) when q > 0 do
+    case Engine.max_waiting(wf.settings) do
+      cap when is_integer(cap) and a >= cap ->
+        "No new run starts while #{a} wait for a person: the limit is #{cap} (Settings in the editor)."
+
+      _ ->
+        nil
+    end
+  end
+
+  defp capped_text(_wf, _counts), do: nil
 
   defp first_error(cs) do
     Enum.map_join(cs.errors, ", ", fn {f, {msg, _}} -> "#{f} #{msg}" end)
@@ -339,13 +384,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                           the choices with a dot, the current one checked. --%>
                     <div :if={@edit and wf.status != "archived"} class="dropdown dropdown-end shrink-0">
                       <div tabindex="0" role="button" title="Change status" class="cursor-pointer">
-                        <.run_badge status={wf.status} />
+                        <.workflow_badge status={wf.status} />
                       </div>
                       <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
                         <.status_items wf={wf} id_prefix="badge" />
                       </ul>
                     </div>
-                    <.run_badge :if={!@edit or wf.status == "archived"} status={wf.status} />
+                    <.workflow_badge :if={!@edit or wf.status == "archived"} status={wf.status} />
                   </div>
                   <p class="text-xs text-base-content/60 truncate">
                     <%= case trigger_names(wf) do %>
@@ -378,6 +423,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                   </div>
                 </div>
 
+                <p :if={@breakdown[wf.uuid]} id={"wf-live-" <> wf.uuid} class="text-xs text-base-content/70">
+                  {breakdown_text(@breakdown[wf.uuid])}
+                </p>
+                <p :if={@breakdown[wf.uuid] && capped_text(wf, @breakdown[wf.uuid])} id={"wf-held-up-" <> wf.uuid} class="text-xs text-warning">
+                  {capped_text(wf, @breakdown[wf.uuid])}
+                </p>
+
                 <%!-- One row: Edit filled, the rest outlined, the menu at the
                       far end; below 24rem the buttons show their icons only. --%>
                 <div class="@container flex flex-nowrap items-center gap-1.5 mt-auto min-w-0">
@@ -389,6 +441,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                     <.button navigate={runs_path(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Runs</span>
+                    </.button>
+                    <%!-- A run started by hand: on the running version, or
+                          the draft while it is not on (as Run test). --%>
+                    <.button
+                      :if={@operate}
+                      type="button"
+                      id={"wf-run-" <> wf.uuid}
+                      phx-click="run"
+                      phx-value-uuid={wf.uuid}
+                      variant="outline"
+                      size="xs"
+                      class="shrink min-w-0"
+                      aria-label="Run"
+                      title={if wf.active_version_uuid, do: "Start a run of the version it runs now, with an empty item", else: "Start a run of the draft now, with an empty item (it was never switched on)"}
+                    >
+                      <.icon name="hero-play" class="w-4 h-4 shrink-0" />
+                      <span class="hidden @[24rem]:inline truncate">Run</span>
                     </.button>
                     <div :if={@edit} class="dropdown dropdown-end ml-auto shrink-0">
                       <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
