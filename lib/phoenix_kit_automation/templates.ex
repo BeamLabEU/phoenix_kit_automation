@@ -11,7 +11,7 @@ defmodule PhoenixKitAutomation.Templates do
       criteria) → a clear pass is kept as a BANK candidate, a borderline one
       asks a person, the rest are kept as rejected.
     * `indexing` — new Instagram media → describe (JSON) → tags → read
-      text → embed the description and caption → one index record per
+      text → embed the description → one index record per
       media item, the shape of ai.theagents.club's nightly indexing.
   """
 
@@ -200,8 +200,11 @@ defmodule PhoenixKitAutomation.Templates do
             "output_key" => "text_in_image"
           }),
           node("embed", "ai.embed", "Embed", 1200, 120, %{
-            "text" => "{{ description.description }}\n{{ caption }}",
+            # The description alone: a caption's hashtags and promotion
+            # pull the vector away from what the picture shows.
+            "text" => "{{ description.description }}",
             "role" => "document",
+            "normalize" => true,
             "output_key" => "embedding"
           }),
           node("save", "automation.save_record", "Save to the index", 1500, 120, %{

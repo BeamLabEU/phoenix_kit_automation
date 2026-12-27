@@ -92,7 +92,10 @@ defmodule PhoenixKitAutomation.UrlGuard do
   defp special_v4?(a, b, _c) when a == 100 and b >= 64 and b <= 127, do: true
   defp special_v4?(a, b, _c) when a == 169 and b == 254, do: true
   defp special_v4?(a, b, _c) when a == 172 and b >= 16 and b <= 31, do: true
-  defp special_v4?(a, b, _c) when a == 192 and (b == 168 or b == 0), do: true
+  defp special_v4?(a, b, _c) when a == 192 and b == 168, do: true
+  # 192.0.0.0/24 (IETF protocol assignments) and 192.0.2.0/24 (documentation);
+  # the rest of 192.0.0.0/16 is public.
+  defp special_v4?(a, b, c) when a == 192 and b == 0 and c in [0, 2], do: true
   defp special_v4?(a, b, _c) when a == 198 and b in [18, 19], do: true
   defp special_v4?(a, b, c) when a == 198 and b == 51 and c == 100, do: true
   defp special_v4?(a, b, c) when a == 203 and b == 0 and c == 113, do: true
