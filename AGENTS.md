@@ -2,7 +2,7 @@
 
 Guidance for AI agents working on `phoenix_kit_automation`. What the module does is in `README.md`.
 
-- **Core pin:** `phoenix_kit` `>= 3.14.0 and < 4.0.0`. Keep the compound form: a three-segment `~> 3.14.0` locks out every later core minor for hosts.
+- **Core pin:** `phoenix_kit` `>= 3.14.1 and < 4.0.0`. Keep the compound form: a three-segment `~> 3.14.1` locks out every later core minor for hosts.
 
 ## Review files
 
