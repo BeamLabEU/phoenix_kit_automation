@@ -2,7 +2,8 @@ defmodule PhoenixKitAutomation.Schemas.Run do
   @moduledoc """
   One run of a workflow version, usually for one item (a media file, a post).
 
-  `status`: `queued` (waiting for a concurrency slot) → `running` → `succeeded`
+  `status`: `queued` (waiting for a concurrency slot; a run that only waits
+  for a person holds none) → `running` → `succeeded`
   / `failed` / `cancelled`; `paused` holds every step that is ready (running
   steps finish). `stepping: true` with `paused`: "Step" releases one step.
   `current_nodes` lists the node ids with a running, ready or waiting step,

@@ -9,6 +9,23 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :double},
         settings: [%{key: "field", default: "n"}]
       },
+      # A setting added later whose new default differs from what nodes
+      # saved before it meant: `absent` is the old meaning.
+      %{
+        key: "test.keeper",
+        name: "Keeper",
+        run: {__MODULE__, :keeper},
+        settings: [
+          %{key: "label", type: :string},
+          %{
+            key: "keep",
+            type: :select,
+            default: "files",
+            absent: "inline",
+            options: [{"Files", "files"}, {"Inline", "inline"}]
+          }
+        ]
+      },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
@@ -19,6 +36,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         settings: [%{key: "text", type: :template}]
       },
       %{key: "test.slow", name: "Slow", run: {__MODULE__, :slow}, timeout: 100},
+      %{key: "test.late", name: "Late", run: {__MODULE__, :late}},
       %{
         key: "test.feed",
         name: "Feed",
@@ -26,7 +44,22 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         poll: {__MODULE__, :poll_feed},
         settings: [%{key: "batch", type: :integer, default: 2}]
       },
-      %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}}
+      %{key: "test.bad_feed", name: "Bad feed", kind: :trigger, poll: {__MODULE__, :poll_bad}},
+      %{key: "test.ctx_budget", name: "Budget", run: {__MODULE__, :ctx_budget}},
+      %{
+        key: "test.raising_feed",
+        name: "Raising feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_raising}
+      },
+      %{key: "test.raw_feed", name: "Raw feed", kind: :trigger, poll: {__MODULE__, :poll_raw}},
+      %{
+        key: "test.breaking_feed",
+        name: "Breaking feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_breaking},
+        settings: [%{key: "batch", type: :integer, default: 2}]
+      }
     ]
   end
 
@@ -41,8 +74,41 @@ defmodule PhoenixKitAutomation.Test.Nodes do
      from + length(items)}
   end
 
-  # An item whose key can't be text.
+  # Puts the `keep` setting it ran with into the item.
+  def keeper(_input, settings, _ctx), do: {:ok, %{"keep" => settings["keep"]}}
+
+  # An item whose key is no text.
   def poll_bad(_settings, cursor, _ctx), do: {:ok, [%{key: %{}, data: %{}}], cursor}
+
+  # A feed whose poll raises.
+  def poll_raising(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+
+  # The items in the app env `:raw_items`, as they are, on every poll until
+  # they all start (the cursor then moves to their count).
+  def poll_raw(_settings, cursor, _ctx) do
+    items = Application.get_env(:phoenix_kit_automation, :raw_items, [])
+    if cursor, do: {:ok, [], cursor}, else: {:ok, items, length(items)}
+  end
+
+  # Like `poll_feed`, but while the app env `:break_start` holds a
+  # function, calls it first (a test removes the workflow's version there,
+  # so the runs cannot start).
+  def poll_breaking(settings, cursor, ctx) do
+    case Application.get_env(:phoenix_kit_automation, :break_start) do
+      fun when is_function(fun, 1) -> fun.(ctx)
+      _ -> :ok
+    end
+
+    poll_feed(settings, cursor, ctx)
+  end
+
+  def ctx_budget(_input, _s, ctx),
+    do:
+      {:ok,
+       %{
+         "budget" => ctx.budget && to_string(ctx.budget),
+         "left" => ctx.budget_left && to_string(ctx.budget_left)
+       }}
 
   def double(input, s, _ctx), do: {:ok, (input[s["field"]] || 0) * 2}
 
@@ -51,6 +117,19 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   end
 
   def boom(_input, _s, _ctx), do: raise("kaboom")
+
+  # Calls the function in the app env `:late_fun` with the node's ctx (a
+  # test fails the run there, so this step finishes after its run ended),
+  # then answers like a paid call.
+  def late(_input, _s, ctx) do
+    case Application.get_env(:phoenix_kit_automation, :late_fun) do
+      fun when is_function(fun, 1) -> fun.(ctx)
+      _ -> :ok
+    end
+
+    {:ok, %{"paid" => true}, %{cost: 0.5}}
+  end
+
   def costly(_input, _s, _ctx), do: {:ok, "paid", %{cost: 0.75}}
   def echo(_input, s, _ctx), do: {:ok, s["text"]}
 

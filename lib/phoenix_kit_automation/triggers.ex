@@ -6,7 +6,8 @@ defmodule PhoenixKitAutomation.Triggers do
   anything is broadcast there (`Triggers.Listener` → `Workers.Poll`).
 
   Each new item's key goes into the trigger inbox (unique per workflow), so
-  a key starts at most one run however often it is seen; the cursor a poll
+  a key starts at most one run however often it is seen (unless the workflow tries
+  failed items again: then up to three failed runs); the cursor a poll
   returns is kept in the workflow's `trigger_state` under the node id.
 
   When a polling trigger runs is its node's `"when"` setting (the editor's
@@ -50,14 +51,30 @@ defmodule PhoenixKitAutomation.Triggers do
          %Version{graph: graph} <- Engine.repo().get(Version, v) do
       reg = Registry.all()
 
-      graph
-      |> Graph.triggers(reg)
-      |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+      polled =
+        graph
+        |> Graph.triggers(reg)
+        |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+
+      drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
+
+      polled
       |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
       |> Enum.sum()
     else
       _ -> 0
     end
+  end
+
+  # A hold is cleared by a later poll of its trigger. A trigger that was switched
+  # off or removed since is never polled again, so its hold goes here.
+  defp drop_orphan_holds(%Workflow{trigger_state: state} = wf, polled_ids) do
+    orphans =
+      for {node_id, %{"stuck" => _}} <- state || %{}, node_id not in polled_ids, do: node_id
+
+    Enum.each(orphans, fn node_id ->
+      update_node_state(wf.uuid, node_id, &Map.delete(&1, "stuck"))
+    end)
   end
 
   @doc "How a trigger node runs: `{:arrives, nil}` or `{:schedule, cron}`."
@@ -206,17 +223,20 @@ defmodule PhoenixKitAutomation.Triggers do
 
     case Node.poll(spec, settings, cursor, ctx) do
       {:ok, items, new_cursor} ->
-        started = Enum.count(items, &start(wf, node, &1))
-        put_cursor(wf, node["id"], cursor, new_cursor)
+        outcomes = Enum.map(items, &start(wf, node, &1))
+        started = Enum.count(outcomes, &(&1 == :started))
+        failure = Enum.find(outcomes, &match?({:failed, _, _}, &1))
+        failed? = failure != nil
 
-        why =
-          cond do
-            items == [] -> :empty
-            started == 0 and new_cursor == cursor -> :stuck
-            true -> :more
-          end
+        # An item whose run could not be started is offered again: the
+        # cursor stays where this poll read it, and the items that did
+        # start are skipped next time by their inbox keys. Strict on
+        # purpose (skipping it would drop every item during an outage), so
+        # the hold is recorded where the editor shows it (`stuck/1`).
+        unless failed?, do: put_cursor(wf, node["id"], cursor, new_cursor)
+        note_stuck(wf, node["id"], failure)
 
-        result(detail?, started, why)
+        result(detail?, started, why(items, started, failed?, cursor == new_cursor))
 
       {:error, reason} ->
         Logger.warning(
@@ -231,6 +251,12 @@ defmodule PhoenixKitAutomation.Triggers do
     end
   end
 
+  defp why([], _started, _failed?, _same_cursor?), do: :empty
+  defp why(_items, 0, true, _same_cursor?), do: :failed
+  defp why(_items, _started, true, _same_cursor?), do: :more
+  defp why(_items, 0, false, true), do: :stuck
+  defp why(_items, _started, _failed?, _same_cursor?), do: :more
+
   defp result(true, n, why), do: {n, why}
   defp result(false, n, _), do: n
 
@@ -241,18 +267,56 @@ defmodule PhoenixKitAutomation.Triggers do
           "[Automation] trigger #{node["id"]} of #{wf.uuid} offered an item without a key; skipped"
         )
 
-        false
+        :skipped
 
       key ->
-        start_keyed(wf, node, item, key |> to_string() |> String.slice(0, 300))
+        start_keyed(wf, node, item, key |> key_text() |> Engine.clip(300))
     end
   end
 
-  defp start(_wf, _node, _item), do: false
+  defp start(_wf, _node, _item), do: :skipped
+
+  # An item's key as text the run's `source_key` column takes: a NUL or bytes that
+  # are not UTF-8 would fail the insert on every poll and hold the trigger for ever.
+  # Bytes that are not text keep their identity, written out in hex. A key that is
+  # no text but has a text form (a date, a decimal, a number) keeps that form, so
+  # it is the key it always was; anything else is written as `inspect/1` shows it.
+  @doc false
+  def key_text(key) when is_binary(key) do
+    if String.valid?(key),
+      do: String.replace(key, "\u0000", ""),
+      else: "0x" <> Base.encode16(key, case: :lower)
+  end
+
+  def key_text(key), do: key |> Engine.loose_text() |> key_text()
 
   # The inbox key and the run are one transaction: a crash between them
-  # leaves neither, so the item is offered again.
+  # leaves neither, so the item is offered again. `:started`, `:seen` (the
+  # key started a run before), or `{:failed, key, tag}` (no run could be made: the
+  # poll keeps its cursor so the item comes back).
   defp start_keyed(wf, node, item, key) do
+    case start_transaction(wf, node, item, key) do
+      {:ok, outcome} ->
+        outcome
+
+      {:error, :seen} ->
+        :seen
+
+      {:error, reason} ->
+        # `{:not_started, reason}`, a rollback from inside the start, or what it raised
+        # (logged by its kind alone: its message can carry the item's values).
+        Logger.warning(
+          "[Automation] trigger #{node["id"]} of #{wf.uuid} could not start a run: #{loggable(not_started(reason))}"
+        )
+
+        {:failed, key, reason_tag(not_started(reason))}
+    end
+  end
+
+  # A start that raises (an insert the database refuses, the database away) is a
+  # start that failed: it is recorded as a hold like any other, and the workflow's
+  # other triggers are still polled.
+  defp start_transaction(wf, node, item, key) do
     data = item[:data] || item["data"] || %{}
 
     Engine.repo().transaction(fn ->
@@ -271,16 +335,82 @@ defmodule PhoenixKitAutomation.Triggers do
                title: item[:title] || item["title"],
                dedupe_key: key
              ) do
-        true
+        :started
       else
-        0 -> false
-        _ -> Engine.repo().rollback(:not_started)
+        0 -> :seen
+        # A run already holds the key: the item has its run.
+        {:error, :duplicate} -> Engine.repo().rollback(:seen)
+        {:error, reason} -> Engine.repo().rollback({:not_started, reason})
       end
     end)
-    |> case do
-      {:ok, started?} -> started?
-      _ -> false
+  rescue
+    e -> {:error, e}
+  end
+
+  defp loggable(%{__exception__: true, __struct__: module}), do: inspect(module)
+  defp loggable(reason), do: inspect(reason, limit: 5)
+
+  defp not_started({:not_started, reason}), do: reason
+  defp not_started(reason), do: reason
+
+  # A tag for the editor, never the reason itself (it can carry item values).
+  defp reason_tag(reason) when is_atom(reason), do: to_string(reason)
+  defp reason_tag({tag, _}) when is_atom(tag), do: to_string(tag)
+  defp reason_tag(%{__struct__: module}), do: inspect(module)
+  defp reason_tag(_), do: "failed"
+
+  @doc """
+  Where a polling trigger is held back, per trigger node id: `%{node_id =>
+  %{"key" => key, "reason" => tag, "since" => iso8601}}`. A run that could
+  not be started keeps the trigger's cursor where it was (the item is offered
+  again, so nothing is lost during an outage), and every later item waits
+  behind it; the editor shows this so someone can look. Empty when nothing is
+  held. Cleared by the first poll whose items all start, and empty while the
+  workflow is not active (nothing is polled then, so nothing is held).
+  """
+  @spec stuck(Workflow.t()) :: %{String.t() => map()}
+  def stuck(%Workflow{status: "active", trigger_state: state}) do
+    for {node_id, %{"stuck" => %{} = stuck}} <- state || %{}, into: %{}, do: {node_id, stuck}
+  end
+
+  def stuck(%Workflow{}), do: %{}
+
+  defp note_stuck(wf, node_id, failure) do
+    held = get_in(wf.trigger_state || %{}, [node_id, "stuck"])
+
+    case {failure, held} do
+      {nil, nil} ->
+        :ok
+
+      # Only the hold this poll read: a concurrent poll may have recorded a newer one.
+      {nil, _} ->
+        update_node_state(wf.uuid, node_id, &clear_hold(&1, held))
+
+      {{:failed, key, tag}, %{"key" => key, "reason" => tag}} ->
+        :ok
+
+      {{:failed, key, tag}, _} ->
+        since =
+          case held do
+            %{"key" => ^key, "since" => since} -> since
+            _ -> DateTime.utc_now() |> DateTime.to_iso8601()
+          end
+
+        stuck = %{"key" => key, "reason" => tag, "since" => since}
+        update_node_state(wf.uuid, node_id, &Map.put(&1, "stuck", stuck))
     end
+  end
+
+  defp clear_hold(%{"stuck" => held} = state, held), do: Map.delete(state, "stuck")
+  defp clear_hold(state, _held), do: state
+
+  defp update_node_state(uuid, node_id, fun) do
+    Engine.repo().transaction(fn ->
+      wf = Engine.repo().one(from(w in Workflow, where: w.uuid == ^uuid, lock: "FOR UPDATE"))
+      node_state = fun.(get_in(wf.trigger_state || %{}, [node_id]) || %{})
+      state = Map.put(wf.trigger_state || %{}, node_id, node_state)
+      wf |> Ecto.Changeset.change(trigger_state: state) |> Engine.repo().update!()
+    end)
   end
 
   # The cursor moves only forward from what this poll read: a slower poll

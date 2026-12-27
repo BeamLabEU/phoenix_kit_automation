@@ -7,7 +7,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   A run starts `queued` and is admitted while the workflow has fewer than
   `max_concurrency` runs going (`admit/1`, under a per-workflow advisory
-  lock). Admission writes the trigger's step as done, with the run's input as
+  lock); a run that only waits for a person is not counted. Admission writes the trigger's step as done, with the run's input as
   its output, and passes it on.
 
   Passing on (`emit`) writes one *arrival* per outgoing connection: live
@@ -48,6 +48,9 @@ defmodule PhoenixKitAutomation.Engine do
 
   @topic "phoenix_kit_automation"
 
+  # How many workflows may start one another in a row ("Run a workflow").
+  @max_depth 10
+
   # ── public: starting ────────────────────────────────────────────────
 
   @doc """
@@ -79,7 +82,7 @@ defmodule PhoenixKitAutomation.Engine do
         status: "queued",
         trigger: trigger,
         title: opts[:title] |> to_title(),
-        input: json_safe(input || %{}),
+        input: run_input(input),
         dedupe_key: opts[:dedupe_key],
         parent_run_uuid: opts[:parent],
         started_by_uuid: opts[:actor],
@@ -114,8 +117,37 @@ defmodule PhoenixKitAutomation.Engine do
     end)
   end
 
+  # A title of any shape as text its column takes: one with a NUL, bytes that are
+  # not text, or no text form at all would otherwise fail the run's insert on
+  # every poll of the trigger that offers it.
   defp to_title(nil), do: nil
-  defp to_title(t), do: t |> to_string() |> String.slice(0, 300)
+  defp to_title(t), do: t |> loose_text() |> json_safe() |> clip(300)
+
+  # A run's input is a map: anything else a trigger offers as its item's data is
+  # kept under "value" (the way a node's bare answer is), not refused by the column.
+  defp run_input(input) do
+    case json_safe(input) do
+      %{} = map -> map
+      nil -> %{}
+      other -> %{"value" => other}
+    end
+  end
+
+  @doc false
+  # Text for a value of any shape: its `to_string/1` form where it has one (a
+  # date, a decimal, a number, an atom), else `inspect/1`.
+  def loose_text(value) when is_binary(value), do: value
+
+  def loose_text(value) do
+    if String.Chars.impl_for(value), do: to_string(value), else: inspect(value)
+  rescue
+    _ -> inspect(value)
+  end
+
+  @doc false
+  # At most `max` characters as a `varchar(max)` column counts them: code points,
+  # not graphemes (one grapheme can be several).
+  def clip(text, max), do: text |> String.codepoints() |> Enum.take(max) |> Enum.join()
 
   defp deadline(settings) do
     case settings["deadline_minutes"] do
@@ -145,7 +177,10 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  @doc "Saves the workflow's draft as a new numbered version."
+  @doc """
+  Saves the workflow's draft as a numbered version: a new one, or the newest
+  when that is the same (graph, settings, note).
+  """
   def freeze(%Workflow{} = wf, actor \\ nil, note \\ nil) do
     with {:ok, _} <- Graph.validate(wf.graph) do
       insert_version(wf.uuid, %Version{
@@ -177,24 +212,16 @@ defmodule PhoenixKitAutomation.Engine do
       repo().transaction(fn ->
         lock_workflow(workflow_uuid)
         wf = repo().get(Workflow, workflow_uuid)
-        max = max_concurrency(wf && wf.settings)
+        room = if wf, do: room(wf), else: 0
 
-        going =
-          repo().aggregate(
-            from(r in Run,
-              where: r.workflow_uuid == ^workflow_uuid and r.status in ["running", "paused"]
-            ),
-            :count
-          )
-
-        if wf && going < max do
+        if room > 0 do
           from(r in Run,
             where: r.workflow_uuid == ^workflow_uuid and r.status == "queued",
             order_by: [asc: r.inserted_at, asc: r.uuid],
-            limit: ^(max - going),
+            limit: ^room,
             lock: "FOR UPDATE SKIP LOCKED"
           )
-          |> admissible(wf.status)
+          |> admissible(wf)
           |> repo().all()
           |> Enum.map(&begin_run/1)
         else
@@ -206,21 +233,111 @@ defmodule PhoenixKitAutomation.Engine do
     length(started)
   end
 
-  # Switching a workflow off holds the runs that start by themselves (from a
-  # trigger, or from another workflow). One a person starts still runs: the
-  # editor's test and the list's Run are offered while it is off.
-  defp admissible(query, "paused") do
+  # A workflow that is not on holds the runs that start by themselves (from a
+  # trigger, or from another workflow): switched off, and still held when it
+  # is archived or taken out of the archive after that. One a person starts
+  # still runs: the editor's test and the list's Run are offered while it is
+  # off. A workflow never switched on has no such runs to hold.
+  defp admissible(query, %Workflow{} = wf) do
+    if holds_own_runs?(wf),
+      do:
+        from(r in query,
+          where:
+            is_nil(r.dedupe_key) and
+              (is_nil(r.parent_run_uuid) or not is_nil(r.started_by_uuid))
+        ),
+      else: query
+  end
+
+  defp holds_own_runs?(%Workflow{status: "active"}), do: false
+  defp holds_own_runs?(%Workflow{status: "draft", active_version_uuid: nil}), do: false
+  defp holds_own_runs?(%Workflow{}), do: true
+
+  @doc """
+  Whether a queued run is held because its workflow is not on (and not for
+  want of a free slot): the same rule `admit/1` applies.
+  """
+  def held?(%Run{status: "queued"} = run, %Workflow{} = wf) do
+    holds_own_runs?(wf) and
+      (run.dedupe_key != nil or (run.parent_run_uuid != nil and run.started_by_uuid == nil))
+  end
+
+  def held?(_run, _workflow), do: false
+
+  # How many queued runs may start now. A run that only waits for a person
+  # (`waiting_for_person/1`) holds no slot: its review can take days, and
+  # the queue would stand still behind it. When someone answers (or a step
+  # of it is retried or passed on), it carries on at once, even over
+  # max_concurrency, as a person's retry does: it was admitted once and is
+  # not queued again, so a run answered while others still work goes over
+  # the limit until they finish. With `"max_waiting"` set (opt-in), admission
+  # stops while that many runs wait for a person, so at most max_concurrency
+  # + max_waiting runs are going. A run at a Wait (a timer) keeps its slot:
+  # it goes on by itself, and "Runs at once" still paces a "Wait, then call
+  # the API" workflow.
+  defp room(%Workflow{} = wf) do
+    {going, waiting} = going_and_waiting(wf.uuid)
+
+    case max_waiting(wf.settings) do
+      cap when is_integer(cap) and waiting >= cap -> 0
+      _ -> max(max_concurrency(wf.settings) - (going - waiting), 0)
+    end
+  end
+
+  # One statement, so both counts come from the same snapshot: two would
+  # each see the runs as they are then, and a run that ends between them
+  # would be subtracted from a count that no longer holds it.
+  defp going_and_waiting(workflow_uuid) do
+    this = from(r in Run, where: r.workflow_uuid == ^workflow_uuid)
+
+    from(r in this,
+      left_join: w in subquery(waiting_for_person(this) |> select([r], %{uuid: r.uuid})),
+      on: w.uuid == r.uuid,
+      where: r.status in ["running", "paused"],
+      select: {count(r.uuid), count(w.uuid)}
+    )
+    |> repo().one()
+  end
+
+  @doc """
+  Narrows a query of runs to those that only wait for a person: going
+  (running or paused), with a step at "Ask a person" and no other step
+  open (none ready, running, or at a Wait's timer). Such a run holds no
+  slot in `max_concurrency`.
+  """
+  def waiting_for_person(query) do
+    asking =
+      from(s in Step, where: s.status == "waiting" and is_nil(s.wake_at), select: s.run_uuid)
+
+    other_open =
+      from(s in Step,
+        where:
+          s.status in ["ready", "running"] or (s.status == "waiting" and not is_nil(s.wake_at)),
+        select: s.run_uuid
+      )
+
     from(r in query,
-      where: is_nil(r.dedupe_key) and (is_nil(r.parent_run_uuid) or not is_nil(r.started_by_uuid))
+      where:
+        r.status in ["running", "paused"] and r.uuid in subquery(asking) and
+          r.uuid not in subquery(other_open)
     )
   end
 
-  defp admissible(query, _status), do: query
+  @doc "Whether the run only waits for a person (see `waiting_for_person/1`)."
+  def waiting_for_person?(%Run{uuid: uuid}),
+    do: repo().exists?(waiting_for_person(from(r in Run, where: r.uuid == ^uuid)))
 
   defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0, do: n
   defp max_concurrency(_), do: 4
 
-  defp lock_workflow(uuid),
+  @doc false
+  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: n
+  def max_waiting(_), do: nil
+
+  @doc false
+  # The workflow's lock, held to the end of the transaction: runs are
+  # admitted, versions numbered and the workflow deleted under it.
+  def lock_workflow(uuid),
     do: repo().query!("SELECT pg_advisory_xact_lock(hashtext($1))", ["pk_automation:" <> uuid])
 
   defp begin_run(%Run{} = run) do
@@ -436,7 +553,7 @@ defmodule PhoenixKitAutomation.Engine do
     with {:ok, {run, step}} <- result do
       broadcast_run(run)
       broadcast_step(step)
-      if Run.finished?(run), do: admit(run.workflow_uuid)
+      if frees_slot?(run), do: admit(run.workflow_uuid)
       {:ok, step}
     end
   end
@@ -461,6 +578,14 @@ defmodule PhoenixKitAutomation.Engine do
   reached that node, possibly edited), on the run's version or `version:`.
   Nodes before it do not run again. For "what would a different model say":
   `override:` changes that node's settings in the new run.
+
+  Pass `actor:` (the person's uuid) when a person asked for it. A re-run
+  without one looks like a run started by another run: while its workflow is
+  not on (switched off, back to draft or archived after being on) it is
+  held in the queue like those, until the workflow is on again, or until
+  the run it was made from is deleted by retention (`parent_run_uuid` is
+  then cleared, and a run with no parent is admitted like one a person
+  started).
   """
   def rerun_from(%Run{} = run, node_id, opts \\ []) do
     step =
@@ -496,6 +621,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp rerun_allowed(%Version{graph: graph}, node_id) do
     cond do
       Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
+      Enum.any?(Graph.triggers(graph), &(&1["id"] == node_id)) -> {:error, :is_trigger}
       Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
       Graph.node(graph, node_id)["type"] == "automation.collect" -> {:error, :inside_loop}
       true -> :ok
@@ -549,22 +675,47 @@ defmodule PhoenixKitAutomation.Engine do
 
   # The next number, taken under the workflow's lock so two versions made at
   # once don't collide on the unique index.
+  # A version the same as the newest (graph, settings and note: a test run
+  # of an unchanged draft, the same re-run fork again) is that version, not
+  # a new row: every test run used to add one.
   defp insert_version(workflow_uuid, %Version{} = v) do
     repo().transaction(fn ->
       lock_workflow(workflow_uuid)
 
-      number =
-        (repo().one(
-           from(x in Version, where: x.workflow_uuid == ^workflow_uuid, select: max(x.number))
-         ) ||
-           0) + 1
+      latest =
+        repo().one(
+          from(x in Version,
+            where: x.workflow_uuid == ^workflow_uuid,
+            order_by: [desc: x.number],
+            limit: 1
+          )
+        )
 
-      case repo().insert(%{v | number: number}) do
-        {:ok, v} -> v
-        {:error, e} -> repo().rollback(e)
-      end
+      if latest && same_version?(latest, v),
+        do: latest,
+        else: insert_numbered(v, next_number(latest))
     end)
   end
+
+  defp next_number(nil), do: 1
+  defp next_number(%Version{number: n}), do: n + 1
+
+  defp insert_numbered(v, number) do
+    case repo().insert(%{v | number: number}) do
+      {:ok, v} -> v
+      {:error, e} -> repo().rollback(e)
+    end
+  end
+
+  defp same_version?(%Version{} = a, %Version{} = b),
+    do:
+      a.graph == json_roundtrip(b.graph) and a.settings == json_roundtrip(b.settings) and
+        a.note == b.note
+
+  # What a map reads back as from jsonb (keys as text), so a graph made in
+  # code compares with the stored one.
+  defp json_roundtrip(nil), do: nil
+  defp json_roundtrip(map), do: map |> JSON.encode!() |> JSON.decode!()
 
   defp reachable(graph, id, seen \\ MapSet.new()) do
     if MapSet.member?(seen, id) do
@@ -574,6 +725,26 @@ defmodule PhoenixKitAutomation.Engine do
       |> Graph.outgoing(id)
       |> Enum.reduce(MapSet.put(seen, id), &reachable(graph, &1["to"], &2))
     end
+  end
+
+  @doc false
+  # How many runs in a row started one another by themselves, up from this
+  # one ("Run a workflow"; a run a person started begins a new count), and
+  # whether that is as deep as it may go.
+  def too_deep?(run_uuid, depth \\ 0)
+  def too_deep?(_run_uuid, depth) when depth >= @max_depth, do: true
+  def too_deep?(nil, _depth), do: false
+
+  def too_deep?(run_uuid, depth) do
+    parent =
+      repo().one(
+        from(r in Run,
+          where: r.uuid == ^run_uuid and is_nil(r.started_by_uuid),
+          select: r.parent_run_uuid
+        )
+      )
+
+    parent != nil and too_deep?(parent, depth + 1)
   end
 
   # ── executing a step (called by the worker) ─────────────────────────
@@ -669,6 +840,7 @@ defmodule PhoenixKitAutomation.Engine do
           attempt: step.attempt,
           occurrence: step.occurrence,
           cost_tag: "automation:" <> ctx.run.uuid,
+          budget: budget(ctx.settings),
           budget_left: budget_left(ctx.run, ctx.settings),
           resumed: false,
           scope: scope,
@@ -718,7 +890,7 @@ defmodule PhoenixKitAutomation.Engine do
         cond do
           step.fence != claimed.fence -> :stale
           step.status not in ["running", "waiting"] -> :stale
-          Run.finished?(run) -> record_late(step, result, resolved)
+          Run.finished?(run) -> record_late(context(run), step, result, resolved)
           true -> apply_result(context(run), step, result, resolved)
         end
       end)
@@ -727,7 +899,7 @@ defmodule PhoenixKitAutomation.Engine do
       {:ok, {:done, run, step}} ->
         broadcast_step(step)
         broadcast_run(run)
-        if Run.finished?(run), do: admit(run.workflow_uuid)
+        if frees_slot?(run), do: admit(run.workflow_uuid)
         {:ok, step}
 
       {:ok, other} ->
@@ -739,20 +911,40 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  defp record_late(step, result, resolved) do
-    output =
-      case result do
-        {:ok, r} when r not in [:__resume__] -> json_safe(r)
-        _ -> nil
+  # A run that ended, or that now only waits for a person (this step, or
+  # one on another branch), frees its slot: the queue moves at once rather
+  # than at the next tick.
+  defp frees_slot?(run), do: Run.finished?(run) or waiting_for_person?(run)
+
+  # A step that finished after its run ended (another branch failed it, or
+  # it was cancelled) did its work: it is stored as cancelled with
+  # `finished_at` set, and, when it answered on one output, with that output
+  # and port, so a person who carries the run on (`reopen/1`) sends its item
+  # on instead of running it again (an HTTP POST, a paid AI call). What it
+  # cost is the run's.
+  defp record_late(ctx, step, result, resolved) do
+    spec = spec_of(ctx, step.node_id)
+    node = Graph.node(ctx.graph, step.node_id)
+
+    {output, ports, cost} =
+      case spec && normalize(result, spec) do
+        {:emit, port, value, cost} ->
+          {json_safe(place(step.input, value, spec, node, resolved)), [port], cost}
+
+        _ ->
+          {nil, [], nil}
       end
 
     update_step!(step, %{
       status: "cancelled",
       output: output,
-      settings: resolved,
+      ports: ports,
+      cost: cost || Decimal.new(0),
+      settings: json_safe(resolved),
       finished_at: now_usec()
     })
 
+    add_cost(ctx.run, cost)
     :late
   end
 
@@ -950,11 +1142,20 @@ defmodule PhoenixKitAutomation.Engine do
 
   # "Try failed items again": the item's trigger key is freed (its inbox
   # row deleted, the run's dedupe key cleared), so the trigger can start it
-  # again when it offers the item next.
+  # again when it offers the item next — up to `@max_item_failures` failed
+  # runs of one item. An item that fails the same way every time (an input
+  # no model takes, more than the run's budget) would otherwise start, pay
+  # for its first steps and fail again on every poll of a trigger that
+  # offers it again. The failed runs are counted while they are kept: a
+  # failed run deleted by "Keep finished runs for" no longer counts, so an
+  # item failing less often than that keeps being tried (the settings say so).
+  @max_item_failures 3
+
   defp rearm(%Run{dedupe_key: key, workflow_uuid: wf_uuid} = run) when is_binary(key) do
     settings = workflow_settings(run)
 
-    if is_map(settings) and settings["retry_failed_items"] == true do
+    if is_map(settings) and settings["retry_failed_items"] == true and
+         earlier_failures(run, key) < @max_item_failures - 1 do
       repo().delete_all(
         from(i in "phoenix_kit_automation_trigger_inbox",
           where: i.workflow_uuid == type(^wf_uuid, Ecto.UUID) and i.source_key == ^key
@@ -971,6 +1172,23 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp rearm(_run), do: %{}
+
+  # Failed runs of the item before this one: their keys were marked
+  # `failed:<12 characters of the run>:<key>` when they were freed.
+  defp earlier_failures(%Run{workflow_uuid: wf_uuid, uuid: uuid}, key) do
+    pattern = "failed:" <> String.duplicate("_", 12) <> ":" <> like_escape(key)
+
+    repo().aggregate(
+      from(r in Run,
+        where:
+          r.workflow_uuid == ^wf_uuid and r.uuid != ^uuid and
+            fragment("? LIKE ? ESCAPE '\\'", r.dedupe_key, ^pattern)
+      ),
+      :count
+    )
+  end
+
+  defp like_escape(text), do: String.replace(text, ~r/[\\%_]/, "\\\\\\0")
 
   # The random end of the UUIDv7. Its start is the time, the same for every
   # run made within about a minute, and the marked key must be unique.
@@ -1007,15 +1225,22 @@ defmodule PhoenixKitAutomation.Engine do
   defp reclaim_key(run), do: run
 
   # A failed run that a person carries on (retry, skip): back to running, and
-  # the steps its failure cancelled are ready again, so no branch is lost.
-  # (In a failed run every cancelled step was cancelled by the failure: a
-  # cancelled run can't be carried on.) A person's retry is admitted at once,
-  # even over the workflow's max_concurrency.
+  # the steps its failure cancelled before they ran are ready again, so no
+  # branch is lost. (In a failed run every cancelled step was cancelled by
+  # the failure: a cancelled run can't be carried on.) A step that was
+  # running then and finished late (`finished_at` set) is never run again:
+  # its stored answer goes on along its port, once; one whose answer was not
+  # a plain item on one output stays stopped, and the run's log says so. A
+  # person's retry is admitted at once, even over the workflow's
+  # max_concurrency.
   defp reopen(%Run{status: "failed"} = run) do
     run = reclaim_key(run)
 
     {_, revived} =
-      from(s in Step, where: s.run_uuid == ^run.uuid and s.status == "cancelled", select: s)
+      from(s in Step,
+        where: s.run_uuid == ^run.uuid and s.status == "cancelled" and is_nil(s.finished_at),
+        select: s
+      )
       |> repo().update_all(set: [status: "ready", updated_at: now_usec()])
 
     run =
@@ -1027,10 +1252,43 @@ defmodule PhoenixKitAutomation.Engine do
       })
 
     Enum.each(revived, &enqueue/1)
+    carry_late_steps(run)
     run
   end
 
   defp reopen(run), do: run
+
+  defp carry_late_step(ctx, run, %Step{ports: [port], output: %{} = output} = step) do
+    step = update_step!(step, %{status: "succeeded"})
+    event(run, step, "late_result_carried", nil, %{"node" => step.node_id, "port" => port})
+    emit(ctx, step, [{port, output}])
+  end
+
+  # Told once: a run carried on again does not log it again.
+  defp carry_late_step(_ctx, run, step) do
+    told? =
+      repo().exists?(
+        from(e in Event, where: e.step_uuid == ^step.uuid and e.kind == "late_result_left")
+      )
+
+    unless told?, do: event(run, step, "late_result_left", nil, %{"node" => step.node_id})
+  end
+
+  defp carry_late_steps(run) do
+    late =
+      repo().all(
+        from(s in Step,
+          where:
+            s.run_uuid == ^run.uuid and s.status == "cancelled" and not is_nil(s.finished_at),
+          order_by: [asc: s.finished_at]
+        )
+      )
+
+    if late != [] do
+      ctx = context(run)
+      Enum.each(late, &carry_late_step(ctx, run, &1))
+    end
+  end
 
   # A deadline that passed while the run lay failed starts over; otherwise
   # the next tick would fail the run a person just carried on.
@@ -1082,6 +1340,35 @@ defmodule PhoenixKitAutomation.Engine do
         "The address is missing or not valid"
     end
   end
+
+  # The engine's and the built-in nodes' own reasons, in words (they would
+  # otherwise reach the AI module's catalogue, or `inspect/1`).
+  defp error_message({:stopped, text}) when is_binary(text) and text != "", do: text
+  defp error_message({:stopped, _}), do: "Stopped by a Fail node"
+  defp error_message(:lease_expired), do: "The step stopped answering (its worker was lost)"
+  defp error_message(:workflow_not_found), do: "The workflow to run does not exist"
+  defp error_message(:duplicate), do: "This item already has a run"
+  defp error_message(:no_trigger), do: "The workflow has no trigger"
+  defp error_message(:no_run), do: "This node only starts runs; it has nothing to run"
+  defp error_message(:no_record_key), do: "The record's key came out empty"
+  defp error_message(:no_record_collection), do: "The record's collection came out empty"
+
+  defp error_message(:workflow_not_on),
+    do: "The workflow to run has never been switched on (or is archived)"
+
+  defp error_message(:too_deep),
+    do: "Workflows started each other more than #{@max_depth} deep; is one starting itself?"
+
+  defp error_message(:version_not_found), do: "The workflow's version is gone"
+  defp error_message(:unknown_node_type), do: "This kind of node is not installed"
+
+  defp error_message({:unknown_port, port}),
+    do: "The node answered on an output it does not have: #{port}"
+
+  defp error_message({:not_a_list, value}) when is_binary(value), do: "Not a list: " <> value
+  defp error_message({:not_a_list, value}), do: "Not a list: " <> inspect(value, limit: 10)
+  defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
+  defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
 
   defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
   defp error_message(:too_many_redirects), do: "The address redirected more than three times"
@@ -1283,16 +1570,29 @@ defmodule PhoenixKitAutomation.Engine do
 
       node["type"] == "automation.merge" ->
         inputs = Enum.map(incoming, fn e -> elem(by_edge[e["id"]], 1) end)
-        ready(ctx, node, occ, %{"inputs" => inputs})
+        ready(ctx, node, occ, merge_input(inputs))
 
       true ->
         ready(ctx, node, occ, Enum.reduce(live, %{}, &Map.merge(&2, &1 || %{})))
     end
   end
 
+  # What a Merge gets: its sources' items in the order of its connections.
+  # A lone source that hands over exactly such a list is taken as it is: that
+  # is a Merge run again from its stored input ("Run again from here"), which
+  # would otherwise be wrapped a second time.
+  defp merge_input([%{"inputs" => list} = only]) when is_list(list) and map_size(only) == 1,
+    do: only
+
+  defp merge_input(inputs), do: %{"inputs" => inputs}
+
+  # Called on every element's arrival: it counts the arrivals and reads only
+  # the scope's markers (no payloads), and reads the elements' items once,
+  # when all have arrived. Reading every payload on every arrival made a
+  # loop of n elements read n² items.
   defp check_collect(ctx, node, occ) do
     split_id = Graph.scopes(ctx.graph)[node["id"]]
-    rows = arrivals(ctx, node["id"], occ)
+    marks = arrival_marks(ctx, node["id"], occ)
 
     split_step =
       repo().one(
@@ -1301,16 +1601,17 @@ defmodule PhoenixKitAutomation.Engine do
         )
       )
 
-    item_rows = Enum.reject(rows, fn [_, so, _, _] -> so == "*" end)
-
     cond do
-      scope_skipped?(rows) ->
+      scope_skipped?(marks) ->
         skip(ctx, node, occ)
 
       not split_succeeded?(split_step) ->
         :wait
 
-      length(item_rows) == (split_step.output["count"] || 0) ->
+      element_arrivals(ctx, node["id"], occ) == (split_step.output["count"] || 0) ->
+        item_rows =
+          ctx |> arrivals(node["id"], occ) |> Enum.reject(fn [_, so, _, _] -> so == "*" end)
+
         field = get_in(node, ["settings", "field"]) |> blank_to("items")
         results = collect_results(item_rows, split_step, node)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
@@ -1318,6 +1619,34 @@ defmodule PhoenixKitAutomation.Engine do
       true ->
         :wait
     end
+  end
+
+  # The scope's markers (`source_occurrence = '*'`), without payloads.
+  defp arrival_marks(ctx, node_id, occ) do
+    repo().query!(
+      """
+      SELECT edge_id, source_occurrence, live, NULL
+      FROM #{table("phoenix_kit_automation_arrivals")}
+      WHERE run_uuid = $1 AND target_node = $2 AND target_occurrence = $3
+        AND source_occurrence = '*'
+      """,
+      [dump_uuid(ctx.run.uuid), node_id, occ]
+    ).rows
+  end
+
+  defp element_arrivals(ctx, node_id, occ) do
+    [[n]] =
+      repo().query!(
+        """
+        SELECT count(*)
+        FROM #{table("phoenix_kit_automation_arrivals")}
+        WHERE run_uuid = $1 AND target_node = $2 AND target_occurrence = $3
+          AND source_occurrence <> '*'
+        """,
+        [dump_uuid(ctx.run.uuid), node_id, occ]
+      ).rows
+
+    n
   end
 
   defp scope_skipped?(rows) do
@@ -1760,8 +2089,10 @@ defmodule PhoenixKitAutomation.Engine do
   def json_safe(%Date{} = d), do: Date.to_iso8601(d)
   def json_safe(%_{} = struct), do: struct |> Map.from_struct() |> json_safe()
 
+  # A key that is no text (a tuple, a map) or not UTF-8 would raise or fail the
+  # insert; it is written the way a value would be.
   def json_safe(%{} = map),
-    do: Map.new(map, fn {k, v} -> {to_string(k), json_safe(v)} end)
+    do: Map.new(map, fn {k, v} -> {json_key(k), json_safe(v)} end)
 
   def json_safe(list) when is_list(list), do: Enum.map(list, &json_safe/1)
   def json_safe(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> json_safe()
@@ -1775,10 +2106,23 @@ defmodule PhoenixKitAutomation.Engine do
       else: "<#{byte_size(bin)} bytes>"
   end
 
+  # A bitstring that is not whole bytes (`<<1::1>>`) is no binary and JSON
+  # cannot carry it: it would fail the run's insert, every poll, holding the
+  # trigger's cursor.
+  def json_safe(bits) when is_bitstring(bits), do: "<#{bit_size(bits)} bits>"
   def json_safe(f) when is_function(f), do: "<function>"
   def json_safe(pid) when is_pid(pid), do: "<process>"
   def json_safe(ref) when is_reference(ref), do: "<reference>"
+  def json_safe(port) when is_port(port), do: "<port>"
   def json_safe(other), do: other
+
+  # A key keeps the text form it has (a date, a decimal: `to_string/1`), and bytes
+  # that are not text are written in hex, so two such keys stay two keys.
+  defp json_key(k) when is_binary(k) do
+    if String.valid?(k), do: json_safe(k), else: "0x" <> Base.encode16(k, case: :lower)
+  end
+
+  defp json_key(k), do: k |> loose_text() |> json_key()
 
   # ── PubSub ──────────────────────────────────────────────────────────
 
