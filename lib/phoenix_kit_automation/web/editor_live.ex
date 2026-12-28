@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   alias Phoenix.LiveView.JS
   alias PhoenixKitAutomation.{Cron, Triggers}
-  alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
 
   import PhoenixKitAutomation.Web.Helpers
@@ -500,6 +500,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       {:error, message} when is_binary(message) ->
         {:noreply, assign(socket, when_form: Map.put(form, :error, message))}
 
+      # A draft that cannot be saved is a workflow that is gone.
+      {:error, %Ecto.Changeset{}} when form.activate ->
+        {:noreply,
+         socket
+         |> assign(when_form: nil)
+         |> put_flash(:error, switch_on_error(:not_found, socket.assigns.wf.uuid))}
+
       {:error, _} ->
         {:noreply,
          put_flash(
@@ -701,7 +708,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       {:error, reason} ->
         {:noreply,
-         assign(socket, test_error: "Couldn't start: " <> WorkflowsLive.reason_text(reason))}
+         assign(socket,
+           test_error:
+             "Couldn't start: " <>
+               WorkflowsLive.reason_text(reason, "a test run of #{socket.assigns.wf.uuid}")
+         )}
     end
   end
 
@@ -930,7 +941,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # not a sentence, is said in general words and goes to the log.
   defp trigger_error({:error, {kind, _}} = result, uuid)
        when kind in [:raised, :exit, :throw, :error] do
-    log_failure("the test fetch of #{uuid}", result)
+    Log.failure("the test fetch of #{uuid}", result)
     "The trigger failed: it crashed. The details are in the server log."
   end
 
@@ -944,7 +955,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp trigger_error(result, uuid), do: unexplained_trigger_error(result, uuid)
 
   defp unexplained_trigger_error(result, uuid) do
-    log_failure("the test fetch of #{uuid}", result)
+    Log.failure("the test fetch of #{uuid}", result)
     "The trigger failed. The details are in the server log."
   end
 
@@ -1174,10 +1185,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp clip_nodes(_), do: []
-
-  defp error_message(%{"error" => %{"message" => m}}) when is_binary(m), do: m
-  defp error_message(%{"error" => m}) when is_binary(m), do: m
-  defp error_message(_), do: nil
 
   @impl true
   def render(assigns) do
@@ -1618,7 +1625,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: "#{@step.duration_ms} ms"}</span>
         <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
       </div>
-      <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{@step.error["message"] || pretty(@step.error)}</div>
+      <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{error_words(@step.error)}</div>
       <.json_block label="Input" value={@step.input} open={false} />
       <.json_block :if={@step.output} label={"Output" <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
     </div>
@@ -1752,7 +1759,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </button>
         <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel">Cancel</button>
       </div>
-      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_message(@test_run.error) || pretty(@test_run.error)}</div>
+      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_words(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
         <li :for={{id, steps} <- in_run_order(@test_steps)} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
           <.run_badge status={List.last(steps).status} />
@@ -1888,7 +1895,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     "Ecto.ConstraintError" => "the database refused the run"
   }
 
-  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed: #{tag}")
+  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed; see the server log")
 
   attr(:form, :map, required: true)
   attr(:zone, :string, default: nil)

@@ -2,12 +2,10 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   @moduledoc false
   use Phoenix.Component
 
-  require Logger
-
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
-  alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.{Json, Log}
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -42,21 +40,32 @@ defmodule PhoenixKitAutomation.Web.Helpers do
       "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
 
   def switch_on_error(reason, uuid) do
-    log_failure("switching on #{uuid}", reason)
+    Log.failure("switching on #{uuid}", reason)
     "Couldn't switch it on. The details are in the server log."
   end
 
-  @doc "Writes a reason the screen does not show to the log."
-  def log_failure(what, reason) do
-    Logger.warning(
-      "[Automation] #{what} failed: " <>
-        inspect(loggable(reason), limit: 5, printable_limit: 500)
-    )
-  end
+  @unrecorded "The node failed. The reason was not recorded in words."
 
-  # A changeset carries the values it was given: only its errors are logged.
-  defp loggable(%Ecto.Changeset{errors: errors}), do: {:invalid, errors}
-  defp loggable(reason), do: reason
+  @doc """
+  The stored error of a step or a run, as the screen says it. Rows written by
+  earlier releases can hold `inspect/1` of the reason as the message.
+  """
+  def error_words(%{"error" => %{} = error}), do: error_words(error)
+
+  def error_words(%{"message" => message} = error) when is_binary(message),
+    do: if(stored_term?(message, error["kind"]), do: @unrecorded, else: message)
+
+  def error_words(%{"error" => message}) when is_binary(message), do: message
+  def error_words(error), do: pretty(error)
+
+  # A Fail node's text is the author's own, whatever it looks like.
+  defp stored_term?(_message, "stopped"), do: false
+
+  defp stored_term?(message, kind) do
+    message == ":#{kind}" or String.starts_with?(message, "{:#{kind},") or
+      (kind == "error" and message =~ ~r/\A(\{:|%[A-Z][\w.]*\{|%\{)/) or
+      message =~ ~r/\AUnexpected error: [:{%\["]/
+  end
 
   attr(:status, :string, required: true)
   attr(:class, :string, default: "")

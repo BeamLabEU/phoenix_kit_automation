@@ -43,13 +43,14 @@ defmodule PhoenixKitAutomation.Engine do
 
   require Logger
 
-  alias PhoenixKitAutomation.{Graph, Node, Registry, Template}
+  alias PhoenixKitAutomation.{Graph, Log, Node, Registry, Template}
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
 
   @topic "phoenix_kit_automation"
 
   # How many workflows may start one another in a row ("Run a workflow").
   @max_depth 10
+  @unexplained "The node failed. The details are in the server log."
 
   # ── public: starting ────────────────────────────────────────────────
 
@@ -748,9 +749,19 @@ defmodule PhoenixKitAutomation.Engine do
   defp next_number(nil), do: 1
   defp next_number(%Version{number: n}), do: n + 1
 
+  # The workflow can be deleted under an open editor: its foreign key then
+  # refuses the version, which is the workflow being gone.
   defp insert_numbered(v, number) do
-    case repo().insert(%{v | number: number}) do
+    changeset =
+      %{v | number: number}
+      |> Ecto.Changeset.change()
+      |> Ecto.Changeset.foreign_key_constraint(:workflow_uuid,
+        name: :phoenix_kit_automation_versions_workflow_uuid_fkey
+      )
+
+    case repo().insert(changeset) do
       {:ok, v} -> v
+      {:error, %{errors: [workflow_uuid: _]}} -> repo().rollback(:not_found)
       {:error, e} -> repo().rollback(e)
     end
   end
@@ -1004,7 +1015,7 @@ defmodule PhoenixKitAutomation.Engine do
         add_cost(ctx.run, cost)
 
       {:error, reason} ->
-        update_step!(step, Map.put(base, :error, describe_error(reason)))
+        update_step!(step, Map.put(base, :error, step_error(step, reason)))
 
       _ ->
         update_step!(step, base)
@@ -1147,7 +1158,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp fail(ctx, step, spec, reason, base) do
     max = (spec && spec.max_attempts) || 1
     fatal? = match?({:fatal, _}, reason)
-    error = describe_error(reason)
+    error = step_error(step, reason)
 
     cond do
       not fatal? and step.attempt < max ->
@@ -1377,6 +1388,18 @@ defmodule PhoenixKitAutomation.Engine do
     |> repo().update_all(set: [status: "cancelled", updated_at: now_usec()])
   end
 
+  # What the step stores; a reason with no words of its own goes to the log.
+  defp step_error(step, reason) do
+    case describe_error(reason) do
+      %{"message" => @unexplained} = error ->
+        Log.failure("step #{step.uuid} of run #{step.run_uuid}", reason)
+        error
+
+      error ->
+        error
+    end
+  end
+
   @doc false
   def describe_error({:fatal, reason}), do: describe_error(reason)
   def describe_error(:timeout), do: %{"kind" => "timeout", "message" => "The node took too long"}
@@ -1450,20 +1473,38 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp error_message({:http_error, text}) when is_binary(text), do: "The call failed: " <> text
 
+  defp error_message({:not_a_trigger, _}), do: "The workflow's version has no such trigger"
+
+  defp error_message({:bad_return, _}), do: "The node returned something that is not a result"
+
+  # A provider's own sentence. Bytes that are no text, or a NUL the database
+  # refuses, are not one.
+  defp error_message(text) when is_binary(text) do
+    if text != "" and String.valid?(text) and not String.contains?(text, <<0>>),
+      do: String.slice(text, 0, 500),
+      else: @unexplained
+  end
+
   defp error_message(reason) do
     errors = Module.concat(["PhoenixKitAI", "Errors"])
 
     if Code.ensure_loaded?(errors) and function_exported?(errors, :message, 1) do
       ai_error_message(errors, reason)
     else
-      inspect(reason, limit: 8) |> String.slice(0, 500)
+      @unexplained
     end
   end
 
+  # The AI module's catalogue answers a reason it does not know with the term
+  # itself.
   defp ai_error_message(errors, reason) do
-    errors.message(reason)
+    message = errors.message(reason)
+
+    if is_binary(message) and not String.contains?(message, inspect(reason)),
+      do: message,
+      else: @unexplained
   rescue
-    _ -> inspect(reason, limit: 8) |> String.slice(0, 500)
+    _ -> @unexplained
   end
 
   # ── passing items on ────────────────────────────────────────────────

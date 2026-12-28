@@ -28,6 +28,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
+      %{key: "test.refusing", name: "Refusing", run: {__MODULE__, :refuse}},
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
       %{
         key: "test.echo",
@@ -88,6 +89,10 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
   # A feed whose poll raises.
   def poll_raising(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+
+  # A node that fails with the reason in the app env `:refusal`.
+  def refuse(_input, _s, _ctx),
+    do: {:error, Application.fetch_env!(:phoenix_kit_automation, :refusal)}
 
   # A feed that answers with the reason in the app env `:refusal`.
   def poll_refusing(_settings, _cursor, _ctx),

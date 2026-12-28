@@ -47,9 +47,15 @@ defmodule PhoenixKitAutomation.Workflows do
     wf |> Workflow.changeset(attrs) |> repo().update() |> tap(&changed/1)
   end
 
-  @doc "Saves the draft graph (any shape the editor produces; checked on activation)."
+  @doc """
+  Saves the draft graph (any shape the editor produces; checked on
+  activation). A workflow deleted meanwhile is `{:error, changeset}`.
+  """
   def save_graph(%Workflow{} = wf, graph) do
-    wf |> Ecto.Changeset.change(graph: graph) |> repo().update() |> tap(&changed/1)
+    wf
+    |> Ecto.Changeset.change(graph: graph)
+    |> repo().update(stale_error_field: :uuid)
+    |> tap(&changed/1)
   end
 
   def update_settings(%Workflow{} = wf, settings) do

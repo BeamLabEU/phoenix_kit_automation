@@ -4,7 +4,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Graph, Templates, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, Log, Templates, Workflows}
   alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Schemas.Workflow
 
@@ -132,7 +132,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
         {:error, reason} ->
           {:noreply,
-           socket |> put_flash(:error, "Couldn't switch it off: #{reason_text(reason)}") |> load()}
+           socket
+           |> put_flash(
+             :error,
+             "Couldn't switch it off: #{reason_text(reason, "switching off #{wf.uuid}")}"
+           )
+           |> load()}
       end
     else
       _ -> {:noreply, socket}
@@ -149,7 +154,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
           {:noreply, push_navigate(socket, to: Paths.run(run))}
 
         {:error, reason} ->
-          {:noreply, put_flash(socket, :error, "Couldn't start a run: #{reason_text(reason)}")}
+          text = reason_text(reason, "starting a run of #{wf.uuid}")
+          {:noreply, put_flash(socket, :error, "Couldn't start a run: " <> text)}
       end
     else
       _ -> {:noreply, socket}
@@ -178,8 +184,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
           {:noreply, load(socket)}
 
         {:error, reason} ->
-          {:noreply,
-           socket |> put_flash(:error, "That didn't work: #{reason_text(reason)}") |> load()}
+          text = reason_text(reason, "archiving or restoring #{wf.uuid}")
+          {:noreply, socket |> put_flash(:error, "That didn't work: " <> text) |> load()}
       end
     else
       _ -> {:noreply, socket}
@@ -201,7 +207,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
            )}
 
         {:error, reason} ->
-          {:noreply, put_flash(socket, :error, "That didn't work: #{reason_text(reason)}")}
+          text = reason_text(reason, "deleting #{wf.uuid}")
+          {:noreply, put_flash(socket, :error, "That didn't work: " <> text)}
       end
     else
       _ -> {:noreply, socket}
@@ -214,11 +221,19 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     problems |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.take(3) |> Enum.join("; ")
   end
 
-  def reason_text(:no_trigger), do: "the workflow has no trigger"
-  def reason_text({:no_trigger, _}), do: "the workflow has no trigger"
-  def reason_text(r) when is_atom(r), do: r |> Atom.to_string() |> String.replace("_", " ")
-  def reason_text(%Ecto.Changeset{} = cs), do: first_error(cs)
-  def reason_text(r), do: inspect(r, limit: 4)
+  @doc "Why an operation on a workflow failed; `what` names it in the log."
+  def reason_text(:no_trigger, _what), do: "the workflow has no trigger"
+  def reason_text({:no_trigger, _}, _what), do: "the workflow has no trigger"
+  def reason_text(:not_found, _what), do: "the workflow no longer exists"
+  def reason_text(:version_not_found, _what), do: "the version it runs is gone"
+  def reason_text({:not_a_trigger, _}, _what), do: "its trigger is not in that version"
+  def reason_text(problems, _what) when is_list(problems), do: problems_text(problems)
+  def reason_text(%Ecto.Changeset{} = cs, _what), do: first_error(cs)
+
+  def reason_text(reason, what) do
+    Log.failure(what, reason)
+    "the details are in the server log"
+  end
 
   # The runs going, in the three parts the engine tells apart: working
   # (holding a slot), waiting for a person (no slot) and queued.

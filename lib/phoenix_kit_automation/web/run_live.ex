@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
-  alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Web.{Display, EditorLive, Redact}
 
@@ -272,7 +272,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   # A reason with no words of its own goes to the log.
   defp failure_text(reason, socket) do
     with nil <- error_text(reason) do
-      log_failure("an action on run #{socket.assigns.run.uuid}", reason)
+      Log.failure("an action on run #{socket.assigns.run.uuid}", reason)
       "That didn't work. The details are in the server log."
     end
   end
@@ -475,7 +475,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         <.icon name="hero-exclamation-triangle" class="w-5 h-5" />
         <span>
           <span :if={@run.error["node"]} class="font-mono">{@run.error["node"]}: </span>
-          {get_in(@run.error, ["error", "message"]) || @run.error["message"] || pretty(@run.error)}
+          {error_words(@run.error)}
         </span>
       </div>
 
@@ -594,7 +594,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         </p>
 
         <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">
-          {@step.error["message"] || pretty(@step.error)}
+          {error_words(@step.error)}
         </div>
 
         <div :if={@operate} class="flex flex-wrap gap-1">
