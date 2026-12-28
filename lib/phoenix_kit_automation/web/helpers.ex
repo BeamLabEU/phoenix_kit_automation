@@ -2,6 +2,8 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   @moduledoc false
   use Phoenix.Component
 
+  require Logger
+
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
@@ -27,6 +29,34 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   rescue
     _ -> nil
   end
+
+  @doc """
+  Why the workflow `uuid` could not be switched on, in words. A reason with
+  no words of its own goes to the log.
+  """
+  def switch_on_error(:not_found, _uuid),
+    do: "Couldn't switch it on: the workflow no longer exists."
+
+  def switch_on_error(:version_not_found, _uuid),
+    do:
+      "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+
+  def switch_on_error(reason, uuid) do
+    log_failure("switching on #{uuid}", reason)
+    "Couldn't switch it on. The details are in the server log."
+  end
+
+  @doc "Writes a reason the screen does not show to the log."
+  def log_failure(what, reason) do
+    Logger.warning(
+      "[Automation] #{what} failed: " <>
+        inspect(loggable(reason), limit: 5, printable_limit: 500)
+    )
+  end
+
+  # A changeset carries the values it was given: only its errors are logged.
+  defp loggable(%Ecto.Changeset{errors: errors}), do: {:invalid, errors}
+  defp loggable(reason), do: reason
 
   attr(:status, :string, required: true)
   attr(:class, :string, default: "")

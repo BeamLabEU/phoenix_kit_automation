@@ -54,6 +54,12 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       },
       %{key: "test.raw_feed", name: "Raw feed", kind: :trigger, poll: {__MODULE__, :poll_raw}},
       %{
+        key: "test.refusing_feed",
+        name: "Refusing feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_refusing}
+      },
+      %{
         key: "test.breaking_feed",
         name: "Breaking feed",
         kind: :trigger,
@@ -82,6 +88,10 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
   # A feed whose poll raises.
   def poll_raising(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+
+  # A feed that answers with the reason in the app env `:refusal`.
+  def poll_refusing(_settings, _cursor, _ctx),
+    do: {:error, Application.fetch_env!(:phoenix_kit_automation, :refusal)}
 
   # The items in the app env `:raw_items`, as they are, on every poll until
   # they all start (the cursor then moves to their count).

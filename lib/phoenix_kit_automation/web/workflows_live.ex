@@ -116,7 +116,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
            |> load()}
 
         {:error, other} ->
-          {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
+          {:noreply, put_flash(socket, :error, switch_on_error(other, wf.uuid))}
       end
     else
       _ -> {:noreply, socket}

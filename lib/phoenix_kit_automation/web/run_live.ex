@@ -252,13 +252,28 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp act(socket, fun) do
     if operate?(socket) do
       case fun.(actor(socket)) do
-        {:navigate, run} -> {:noreply, push_navigate(socket, to: Paths.run(run))}
-        {:ok, _} -> {:noreply, load(socket)}
-        {:error, reason} -> {:noreply, socket |> put_flash(:error, error_text(reason)) |> load()}
-        _ -> {:noreply, load(socket)}
+        {:navigate, run} ->
+          {:noreply, push_navigate(socket, to: Paths.run(run))}
+
+        {:ok, _} ->
+          {:noreply, load(socket)}
+
+        {:error, reason} ->
+          {:noreply, socket |> put_flash(:error, failure_text(reason, socket)) |> load()}
+
+        _ ->
+          {:noreply, load(socket)}
       end
     else
       {:noreply, put_flash(socket, :error, "You can watch runs but not operate them.")}
+    end
+  end
+
+  # A reason with no words of its own goes to the log.
+  defp failure_text(reason, socket) do
+    with nil <- error_text(reason) do
+      log_failure("an action on run #{socket.assigns.run.uuid}", reason)
+      "That didn't work. The details are in the server log."
     end
   end
 
@@ -281,7 +296,12 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     do: "This is where the run starts: use Run again, at the top, for the whole run."
 
   defp error_text(:no_such_node), do: "That node isn't in this run's version."
-  defp error_text(other), do: "That didn't work: #{inspect(other, limit: 4)}"
+  defp error_text(:version_not_found), do: "The version it ran is gone."
+
+  defp error_text({:not_a_trigger, _}),
+    do: "The trigger this run started from is not in that version."
+
+  defp error_text(_), do: nil
 
   defp blank(nil), do: nil
   defp blank(s), do: if(String.trim(s) == "", do: nil, else: s)
@@ -370,7 +390,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           {:noreply, push_navigate(socket, to: Paths.run(run))}
 
         {:error, reason} ->
-          {:noreply, socket |> assign(edit_error: edit_error(reason)) |> load()}
+          {:noreply, socket |> assign(edit_error: edit_error(reason, socket)) |> load()}
 
         _ ->
           {:noreply, socket |> assign(editing: nil, edit_error: nil) |> load()}
@@ -384,8 +404,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     end
   end
 
-  defp edit_error(reason) when is_binary(reason), do: reason
-  defp edit_error(reason), do: error_text(reason)
+  defp edit_error(reason, _socket) when is_binary(reason), do: reason
+  defp edit_error(reason, socket), do: failure_text(reason, socket)
 
   # A step of this run, or nil.
   defp own_step(socket, uuid) do

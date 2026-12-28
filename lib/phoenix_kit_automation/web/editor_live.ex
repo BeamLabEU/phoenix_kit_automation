@@ -426,7 +426,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            |> put_flash(:error, "Fix these first: " <> WorkflowsLive.problems_text(problems))}
 
         {:error, other} ->
-          {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
+          {:noreply, put_flash(socket, :error, switch_on_error(other, socket.assigns.wf.uuid))}
       end
     else
       {:noreply, socket}
@@ -569,7 +569,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
                 test: true
               })
             catch
-              kind, _ -> {:error, "The trigger failed (#{kind})"}
+              kind, _ -> {:error, {kind, nil}}
             end
 
           send(lv, {:sample, for_key, result})
@@ -923,8 +923,30 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          run_after_fetch: false,
          samples: [],
          sample_pick: nil,
-         test_error: "The trigger failed: #{inspect(other, limit: 4)}"
+         test_error: trigger_error(other, socket.assigns.wf.uuid)
        )}
+
+  # A trigger's own sentence is shown as it is. A crash, or a reason that is
+  # not a sentence, is said in general words and goes to the log.
+  defp trigger_error({:error, {kind, _}} = result, uuid)
+       when kind in [:raised, :exit, :throw, :error] do
+    log_failure("the test fetch of #{uuid}", result)
+    "The trigger failed: it crashed. The details are in the server log."
+  end
+
+  defp trigger_error({:error, message} = result, uuid)
+       when is_binary(message) and message != "" do
+    if String.valid?(message),
+      do: "The trigger failed: " <> String.slice(message, 0, 300),
+      else: unexplained_trigger_error(result, uuid)
+  end
+
+  defp trigger_error(result, uuid), do: unexplained_trigger_error(result, uuid)
+
+  defp unexplained_trigger_error(result, uuid) do
+    log_failure("the test fetch of #{uuid}", result)
+    "The trigger failed. The details are in the server log."
+  end
 
   # The picked item keeps its mark where it is in the new list, if it is.
   defp still_at(%{sample_pick: i, samples: [_ | _] = old}, samples) when is_integer(i) do
