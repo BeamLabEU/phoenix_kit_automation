@@ -11,8 +11,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   use PhoenixKitWeb, :live_view
 
   alias Phoenix.LiveView.JS
+  alias PhoenixKitAutomation.{Crash, Json, Log}
   alias PhoenixKitAutomation.{Cron, Triggers}
-  alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
 
   import PhoenixKitAutomation.Web.Helpers
@@ -960,9 +960,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     Log.failure(where, result)
 
     case kind do
-      :raised -> "The trigger failed: " <> text
-      :exit -> "The trigger failed: it crashed: " <> text
-      :throw -> "The trigger failed: it threw " <> text
+      :raised -> "The trigger failed: " <> Crash.clean(text)
+      :exit -> "The trigger failed: it crashed: " <> Crash.clean(text)
+      :throw -> "The trigger failed: it threw " <> Crash.clean(text)
     end
   end
 

@@ -49,6 +49,16 @@ defmodule PhoenixKitAutomation.Web.Redact do
   def settings(text) when is_binary(text), do: address(text)
   def settings(other), do: other
 
+  @doc """
+  A text that was cut off, masked. It can end inside an address, before the "@"
+  the mask looks for, so an address whose host does not end is masked too.
+  """
+  def cut_text(text) when is_binary(text),
+    do:
+      text
+      |> address()
+      |> String.replace(~r{(https?://)(?!#{@mask})[^/?#\s]*\z}i, "\\1#{@mask}")
+
   # `https://user:password@host/?api_key=…`; a parameter filled from the item
   # (`?key={{ id }}`) is no credential.
   defp address(text) do

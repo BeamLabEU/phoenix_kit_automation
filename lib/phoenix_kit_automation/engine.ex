@@ -1419,27 +1419,41 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   @doc false
-  # The words of a reason, for a log; nil when it has none, or they would be an
-  # item's value.
+  # The words of a reason, for a log, on one line; nil when it has none, or they
+  # would be an item's value.
   def log_words(reason) do
     case describe_error(reason)["message"] do
       @unexplained -> nil
       "Not a list: " <> _ -> nil
-      words -> words |> Redact.settings() |> String.slice(0, 500)
+      words -> words |> masked() |> String.replace(~r/[[:cntrl:]\s]+/u, " ")
     end
   end
+
+  # `error_message/1` cuts most texts at 500 already, so one that long may end
+  # inside an address.
+  defp masked(words) do
+    if String.length(words) >= 500,
+      do: words |> String.slice(0, 500) |> Redact.cut_text(),
+      else: Redact.settings(words)
+  end
+
+  @doc false
+  # What a step stores for a reason that has no words of its own.
+  def unexplained, do: @unexplained
 
   @doc false
   def describe_error({:fatal, reason}), do: describe_error(reason)
   def describe_error(:timeout), do: %{"kind" => "timeout", "message" => "The node took too long"}
 
-  def describe_error({:raised, text}),
-    do: %{"kind" => "raised", "message" => to_string(text)}
+  def describe_error({:raised, text}) when is_binary(text),
+    do: %{"kind" => "raised", "message" => Crash.clean(text)}
 
+  # The texts come from nodes and may be anything. One the database refuses would
+  # leave the step running, and the node would be called again for nothing.
   def describe_error(reason) do
     %{
       "kind" => reason |> error_kind() |> to_string(),
-      "message" => error_message(reason)
+      "message" => reason |> error_message() |> Crash.clean()
     }
   end
 
@@ -1486,7 +1500,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message(:version_not_found), do: "The workflow's version is gone"
   defp error_message(:unknown_node_type), do: "This kind of node is not installed"
 
-  defp error_message({:unknown_port, port}),
+  defp error_message({:unknown_port, port}) when is_binary(port),
     do: "The node answered on an output it does not have: #{port}"
 
   defp error_message({:not_a_list, value}) when is_binary(value),
@@ -1498,7 +1512,9 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
   defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
 
-  defp error_message({:http_status, status}), do: "The address answered with HTTP #{status}"
+  defp error_message({:http_status, status}) when is_integer(status),
+    do: "The address answered with HTTP #{status}"
+
   defp error_message(:too_many_redirects), do: "The address redirected more than three times"
 
   defp error_message(:redirect_downgrade),
