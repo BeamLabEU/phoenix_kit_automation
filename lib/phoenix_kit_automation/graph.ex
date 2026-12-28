@@ -19,6 +19,7 @@ defmodule PhoenixKitAutomation.Graph do
   """
 
   alias PhoenixKitAutomation.{Node, Registry, Template}
+  alias PhoenixKitAutomation.Schemas.StoredGraph
 
   @split "automation.for_each"
   @collect "automation.collect"
@@ -80,6 +81,13 @@ defmodule PhoenixKitAutomation.Graph do
   settings too; `registry:` a node map instead of the live one.
   """
   def validate(graph, opts \\ []) do
+    # A damaged value would otherwise read as a graph with no trigger.
+    if StoredGraph.damaged?(graph),
+      do: {:error, [{nil, "The saved graph is damaged"}]},
+      else: check(graph, opts)
+  end
+
+  defp check(graph, opts) do
     reg = opts[:registry] || Registry.all()
     nodes = nodes(graph)
     edges = edges(graph)

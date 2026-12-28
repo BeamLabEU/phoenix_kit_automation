@@ -44,7 +44,7 @@ defmodule PhoenixKitAutomation.Engine do
   require Logger
 
   alias PhoenixKitAutomation.{Graph, Log, Node, Registry, Template}
-  alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{Event, Run, Step, StoredGraph, Version, Workflow}
   alias PhoenixKitAutomation.Web.Redact
 
   @topic "phoenix_kit_automation"
@@ -75,6 +75,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   def start_run(%Workflow{} = wf, input, opts) do
     with {:ok, version} <- version_for(wf, opts),
+         :ok <- readable(version.graph),
          {:ok, trigger} <- trigger_for(version.graph, opts[:trigger]) do
       now = now()
 
@@ -102,6 +103,9 @@ defmodule PhoenixKitAutomation.Engine do
       end
     end
   end
+
+  defp readable(graph),
+    do: if(StoredGraph.damaged?(graph), do: {:error, :damaged_graph}, else: :ok)
 
   defp breakpoints(graph, extra) do
     marked = for n <- Graph.nodes(graph), n["breakpoint"] == true, do: n["id"]
@@ -208,7 +212,8 @@ defmodule PhoenixKitAutomation.Engine do
   when that is the same (graph, settings, note).
   """
   def freeze(%Workflow{} = wf, actor \\ nil, note \\ nil) do
-    with {:ok, _} <- Graph.validate(wf.graph) do
+    with :ok <- readable(wf.graph),
+         {:ok, _} <- Graph.validate(wf.graph) do
       insert_version(wf.uuid, %Version{
         workflow_uuid: wf.uuid,
         graph: wf.graph,
@@ -380,6 +385,14 @@ defmodule PhoenixKitAutomation.Engine do
   defp begin_run(%Run{} = run) do
     run = update_run!(run, %{status: "running", started_at: now()})
     version = repo().get!(Version, run.version_uuid)
+
+    # With no nodes to run it would end as succeeded.
+    if StoredGraph.damaged?(version.graph),
+      do: fail_run(run, %{"node" => run.trigger, "error" => describe_error(:damaged_graph)}),
+      else: start_at_trigger(run, version)
+  end
+
+  defp start_at_trigger(run, version) do
     ctx = %{run: run, graph: version.graph, registry: Registry.all()}
 
     {:ok, step} =
@@ -670,6 +683,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp rerun_allowed(%Version{graph: graph}, node_id) do
     cond do
+      StoredGraph.damaged?(graph) -> {:error, :damaged_graph}
       Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
       Enum.any?(Graph.triggers(graph), &(&1["id"] == node_id)) -> {:error, :is_trigger}
       Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
@@ -1024,7 +1038,7 @@ defmodule PhoenixKitAutomation.Engine do
     # A timer that woke resolved nothing now: what it ran with stays.
     base = if resolved, do: Map.put(base, :settings, json_safe(resolved)), else: base
 
-    case normalize(result, spec) do
+    case normalize(over_graph(ctx, result), spec) do
       {:emit, port, value, cost} ->
         output = place(step.input, value, spec, node, resolved)
 
@@ -1076,6 +1090,11 @@ defmodule PhoenixKitAutomation.Engine do
         fail(ctx, step, spec, reason, base)
     end
   end
+
+  # Over a graph that cannot be read a node has no kind, and nothing to send
+  # its answer to.
+  defp over_graph(ctx, result),
+    do: if(StoredGraph.damaged?(ctx.graph), do: {:error, {:fatal, :damaged_graph}}, else: result)
 
   defp after_step(ctx, step) do
     run = refresh_current(ctx.run)
@@ -1480,6 +1499,7 @@ defmodule PhoenixKitAutomation.Engine do
     do: "Workflows started each other more than #{@max_depth} deep; is one starting itself?"
 
   defp error_message(:version_not_found), do: "The workflow's version is gone"
+  defp error_message(:damaged_graph), do: "The workflow's saved graph is damaged"
   defp error_message(:unknown_node_type), do: "This kind of node is not installed"
 
   defp error_message({:unknown_port, port}),

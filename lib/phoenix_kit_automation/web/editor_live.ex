@@ -14,6 +14,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   alias PhoenixKitAutomation.{Cron, Triggers}
   alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
+  alias PhoenixKitAutomation.Schemas.StoredGraph
 
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
@@ -139,6 +140,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       commit_saved(socket, before, graph, Workflows.save_graph(socket.assigns.wf, graph))
     end
   end
+
+  defp commit_saved(socket, _before, _graph, {:error, :damaged_graph}),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "The change could not be saved: the workflow's saved graph is damaged."
+      )
 
   defp commit_saved(socket, _before, _graph, {:error, _}),
     do:
@@ -539,7 +548,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_event("restore_version", %{"uuid" => uuid}, socket) do
     case Workflows.get_version(uuid) do
       %{workflow_uuid: wid, graph: graph} when wid == socket.assigns.wf.uuid ->
-        change(socket, fn _ -> {:ok, normalize(graph)} end)
+        load_version(socket, graph)
 
       _ ->
         {:noreply, socket}
@@ -1803,6 +1812,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     """
   end
 
+  # A damaged version would replace the draft with an empty canvas.
+  defp load_version(socket, graph) do
+    if StoredGraph.damaged?(graph),
+      do:
+        {:noreply,
+         put_flash(socket, :error, "That version's saved graph is damaged: not loaded.")},
+      else: change(socket, fn _ -> {:ok, normalize(graph)} end)
+  end
+
   # The Settings panel lists versions: read when it opens and when the
   # workflow changes while it is open, not on every render.
   defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
@@ -1917,6 +1935,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # The hold keeps a tag, never the reason itself (it can carry item values).
   @held_reasons %{
     "version_not_found" => "the version the workflow runs is missing",
+    "damaged_graph" => "the workflow's saved graph is damaged",
     "workflow_not_found" => "the workflow is missing",
     "no_trigger" => "the running version has no trigger",
     "not_a_trigger" => "the trigger is not in the running version",

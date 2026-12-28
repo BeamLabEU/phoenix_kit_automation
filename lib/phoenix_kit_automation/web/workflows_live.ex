@@ -168,7 +168,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
          {:ok, copy} <- Workflows.duplicate(wf, actor(socket)) do
       {:noreply, push_navigate(socket, to: Paths.workflow(copy))}
     else
-      _ -> {:noreply, socket}
+      {:error, :damaged_graph = reason} ->
+        text = reason_text(reason, "copying a workflow")
+        {:noreply, put_flash(socket, :error, "That didn't work: " <> text)}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -226,6 +231,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text({:no_trigger, _}, _what), do: "the workflow has no trigger"
   def reason_text(:not_found, _what), do: "the workflow no longer exists"
   def reason_text(:version_not_found, _what), do: "the version it runs is gone"
+  def reason_text(:damaged_graph, _what), do: "its saved graph is damaged"
   def reason_text({:not_a_trigger, _}, _what), do: "its trigger is not in that version"
   def reason_text(problems, _what) when is_list(problems), do: problems_text(problems)
 

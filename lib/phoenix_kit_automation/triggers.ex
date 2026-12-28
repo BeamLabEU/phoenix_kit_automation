@@ -23,7 +23,7 @@ defmodule PhoenixKitAutomation.Triggers do
   require Logger
 
   alias PhoenixKitAutomation.{Cron, Engine, Graph, Log, Node, Registry}
-  alias PhoenixKitAutomation.Schemas.{Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{StoredGraph, Version, Workflow}
 
   @doc "Polls every active workflow (the minute tick)."
   def poll_all do
@@ -49,6 +49,7 @@ defmodule PhoenixKitAutomation.Triggers do
     with %Workflow{status: "active", active_version_uuid: v} = wf when not is_nil(v) <-
            Engine.repo().get(Workflow, workflow_uuid),
          %Version{graph: graph} <- Engine.repo().get(Version, v) do
+      if StoredGraph.damaged?(graph), do: StoredGraph.report(wf.uuid)
       reg = Registry.all()
 
       polled =
@@ -460,6 +461,8 @@ defmodule PhoenixKitAutomation.Triggers do
     )
     |> Engine.repo().all()
     |> Enum.flat_map(fn {uuid, graph} ->
+      if StoredGraph.damaged?(graph), do: StoredGraph.report(uuid)
+
       # The same triggers `poll/2` polls: a disabled one or one without a
       # poll wakes nothing, so its topic is not subscribed either.
       for n <- Graph.triggers(graph, reg),

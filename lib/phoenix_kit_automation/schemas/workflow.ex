@@ -28,7 +28,7 @@ defmodule PhoenixKitAutomation.Schemas.Workflow do
     field(:name, :string)
     field(:description, :string)
     field(:status, :string, default: "draft")
-    field(:graph, :map, default: %{})
+    field(:graph, PhoenixKitAutomation.Schemas.StoredGraph, default: %{})
     field(:settings, :map, default: %{})
     field(:active_version_uuid, UUIDv7)
     field(:trigger_state, :map, default: %{})

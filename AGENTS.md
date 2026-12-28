@@ -53,7 +53,7 @@ lib/phoenix_kit_automation/
   templates.ex                    ready-made workflows
   migrations.ex, expected_schema.ex   the chain / its generated manifest
   paths.ex                        every page's address
-  schemas/, workers/              Workflow, Version, Run, Step, Event, Record / Step, Tick (every minute), Poll
+  schemas/, workers/              Workflow, Version, Run, Step, Event, Record, StoredGraph (a graph column's type) / Step, Tick (every minute), Poll
   web/                            the pages, Display (the canvas), Fields (setting inputs), Redact, Helpers
 ```
 

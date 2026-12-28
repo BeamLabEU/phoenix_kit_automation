@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Workflows do
   import Ecto.Query, except: [update: 2, update: 3]
 
   alias PhoenixKitAutomation.{Engine, Graph, Triggers}
-  alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, StoredGraph, Version, Workflow}
 
   defp repo, do: Engine.repo()
 
@@ -63,6 +63,13 @@ defmodule PhoenixKitAutomation.Workflows do
   activation). A workflow deleted meanwhile is `{:error, changeset}`.
   """
   def save_graph(%Workflow{} = wf, graph) do
+    # What is stored there is kept for whoever repairs it.
+    if StoredGraph.damaged?(wf.graph),
+      do: {:error, :damaged_graph},
+      else: write_graph(wf, graph)
+  end
+
+  defp write_graph(wf, graph) do
     wf
     |> Ecto.Changeset.change(graph: graph)
     |> update_row()
@@ -220,6 +227,13 @@ defmodule PhoenixKitAutomation.Workflows do
   end
 
   def duplicate(%Workflow{} = wf, actor \\ nil) do
+    # A copy would hold the mark alone.
+    if StoredGraph.damaged?(wf.graph),
+      do: {:error, :damaged_graph},
+      else: create_copy(wf, actor)
+  end
+
+  defp create_copy(wf, actor) do
     create(
       %{
         name: "#{wf.name} (copy)",
