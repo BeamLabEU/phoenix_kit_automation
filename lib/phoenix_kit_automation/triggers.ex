@@ -22,7 +22,7 @@ defmodule PhoenixKitAutomation.Triggers do
   import Ecto.Query
   require Logger
 
-  alias PhoenixKitAutomation.{Cron, Engine, Graph, Node, Registry}
+  alias PhoenixKitAutomation.{Cron, Engine, Graph, Log, Node, Registry}
   alias PhoenixKitAutomation.Schemas.{Version, Workflow}
 
   @doc "Polls every active workflow (the minute tick)."
@@ -239,14 +239,12 @@ defmodule PhoenixKitAutomation.Triggers do
         result(detail?, started, why(items, started, failed?, cursor == new_cursor))
 
       {:error, reason} ->
-        Logger.warning(
-          "[Automation] trigger #{node["id"]} of #{wf.uuid} failed: #{inspect(reason, limit: 5)}"
-        )
+        Log.failure("trigger #{node["id"]} of #{wf.uuid}", reason)
 
         result(detail?, 0, :failed)
 
       other ->
-        Logger.warning("[Automation] trigger #{node["id"]} returned #{inspect(other, limit: 3)}")
+        Logger.warning("[Automation] trigger #{node["id"]} returned #{Log.kind_of(other)}")
         result(detail?, 0, :failed)
     end
   end
@@ -348,7 +346,7 @@ defmodule PhoenixKitAutomation.Triggers do
   end
 
   defp loggable(%{__exception__: true, __struct__: module}), do: inspect(module)
-  defp loggable(reason), do: inspect(reason, limit: 5)
+  defp loggable(reason), do: Log.kind_of(reason)
 
   defp not_started({:not_started, reason}), do: reason
   defp not_started(reason), do: reason

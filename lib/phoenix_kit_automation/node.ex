@@ -78,6 +78,8 @@ defmodule PhoenixKitAutomation.Node do
   tick only catches what a message missed.
   """
 
+  alias PhoenixKitAutomation.{Crash, Log}
+
   @enforce_keys [:key, :name]
   defstruct key: nil,
             name: nil,
@@ -162,25 +164,49 @@ defmodule PhoenixKitAutomation.Node do
 
   @doc "Calls the node's run function, turning a raise or exit into an error."
   def call(%__MODULE__{run: nil}, _input, _settings, _ctx), do: {:error, {:fatal, :no_run}}
-  def call(%__MODULE__{run: run}, input, settings, ctx), do: invoke(run, [input, settings, ctx])
+
+  def call(%__MODULE__{run: run} = spec, input, settings, ctx),
+    do: invoke(run, [input, settings, ctx], place(spec, ctx))
 
   @doc "Calls a trigger's poll function."
   def poll(%__MODULE__{poll: nil}, _settings, cursor, _ctx), do: {:ok, [], cursor}
 
-  def poll(%__MODULE__{poll: poll}, settings, cursor, ctx),
-    do: invoke(poll, [settings, cursor, ctx])
+  def poll(%__MODULE__{poll: poll} = spec, settings, cursor, ctx),
+    do: invoke(poll, [settings, cursor, ctx], place(spec, ctx))
 
-  defp invoke({mod, fun}, args), do: safe(fn -> apply(mod, fun, args) end)
-  defp invoke({mod, fun, extra}, args), do: safe(fn -> apply(mod, fun, args ++ extra) end)
-  defp invoke(fun, args) when is_function(fun), do: safe(fn -> apply(fun, args) end)
+  defp invoke({mod, fun}, args, place), do: safe(fn -> apply(mod, fun, args) end, place)
 
-  defp safe(fun) do
+  defp invoke({mod, fun, extra}, args, place),
+    do: safe(fn -> apply(mod, fun, args ++ extra) end, place)
+
+  defp invoke(fun, args, place) when is_function(fun),
+    do: safe(fn -> apply(fun, args) end, place)
+
+  # What a crash is stored as and what the log gets of it: `Crash`.
+  defp safe(fun, place) do
     fun.()
   rescue
-    e -> {:error, {:raised, Exception.format_banner(:error, e) |> String.slice(0, 500)}}
+    e ->
+      Log.crash(place, "** (#{inspect(e.__struct__)})", __STACKTRACE__)
+      {:error, {:raised, Crash.banner(e)}}
   catch
-    :exit, reason -> {:error, {:exit, inspect(reason, limit: 5) |> String.slice(0, 300)}}
-    :throw, value -> {:error, {:throw, inspect(value, limit: 5) |> String.slice(0, 300)}}
+    :exit, reason ->
+      Log.crash(place, "exit #{Crash.exit_class(reason)}", __STACKTRACE__)
+      {:error, {:exit, Crash.exit_text(reason)}}
+
+    :throw, value ->
+      Log.crash(place, "throw of #{Log.kind_of(value)}", __STACKTRACE__)
+      {:error, {:throw, Log.kind_of(value)}}
+  end
+
+  # Where the log says a crash happened.
+  defp place(%__MODULE__{key: key}, ctx) do
+    ids =
+      for {field, label} <- [step_uuid: "step", run_uuid: "run", workflow_uuid: "workflow"],
+          uuid = ctx[field],
+          do: ", #{label} #{uuid}"
+
+    "a node of type #{key}" <> Enum.join(ids)
   end
 
   @doc "Options of a select field: a list, or `{m, f, a}` called now."

@@ -11,6 +11,13 @@ defmodule PhoenixKitAutomation.Log do
   def failure(what, reason),
     do: Logger.warning("[Automation] #{what} failed: #{kind_of(reason)}")
 
+  @doc "Writes a crash: its class and where it happened, without any arguments."
+  def crash(what, class, stacktrace) do
+    Logger.warning(
+      "[Automation] #{what} crashed: #{class}\n" <> PhoenixKitAutomation.Crash.stack(stacktrace)
+    )
+  end
+
   @doc "The kind of a value, without anything it holds."
   # `{:error, reason}` and `{:fatal, reason}` are only the wrapping of a reason.
   def kind_of({wrap, reason}) when wrap in [:error, :fatal],

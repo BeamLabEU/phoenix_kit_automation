@@ -5,7 +5,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
-  alias PhoenixKitAutomation.{Json, Log}
+  alias PhoenixKitAutomation.{Crash, Json, Log}
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -54,6 +54,11 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   earlier releases can hold `inspect/1` of the reason as the message.
   """
   def error_words(%{"error" => %{} = error}), do: error_words(error)
+
+  # A crash stored by an earlier release carries the exception's whole text.
+  def error_words(%{"kind" => kind, "message" => message})
+      when kind in ["raised", "exit", "throw"] and is_binary(message),
+      do: Crash.stored(kind, message) || @unrecorded
 
   def error_words(%{"message" => message} = error) when is_binary(message),
     do: if(stored_term?(message, error["kind"]), do: @unrecorded, else: message)

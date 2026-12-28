@@ -257,13 +257,10 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
       assert html =~ "The trigger failed. The server log says what kind of failure it was."
     end
 
-    test "a crash is said in words and logged", %{conn: conn} do
+    test "a crash is said as a step's crash is, and logged without its text", %{conn: conn} do
       {html, log, wf} = test_panel(conn, "test.raising_feed")
 
-      assert html =~
-               "The trigger failed: it crashed. The server log says what kind of failure it was."
-
-      refute html =~ "RuntimeError"
+      assert html =~ "The trigger failed: ** (RuntimeError) a feed that breaks"
       assert log =~ "RuntimeError"
       # The exception's message can carry an item's values: not logged.
       refute log =~ "a feed that breaks"

@@ -43,7 +43,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   require Logger
 
-  alias PhoenixKitAutomation.{Graph, Log, Node, Registry, Template}
+  alias PhoenixKitAutomation.{Crash, Graph, Log, Node, Registry, Template}
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
 
   @topic "phoenix_kit_automation"
@@ -933,7 +933,7 @@ defmodule PhoenixKitAutomation.Engine do
 
     case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
-      {:exit, reason} -> {:error, {:exit, inspect(reason, limit: 5) |> String.slice(0, 300)}}
+      {:exit, reason} -> {:error, {:exit, Crash.exit_text(reason)}}
       nil -> {:error, :timeout}
     end
   end
@@ -964,7 +964,10 @@ defmodule PhoenixKitAutomation.Engine do
         other
 
       {:error, reason} ->
-        Logger.error("[Automation] completing step #{claimed.uuid} failed: #{inspect(reason)}")
+        Logger.error(
+          "[Automation] completing step #{claimed.uuid} failed: #{Log.kind_of(reason)}"
+        )
+
         {:error, reason}
     end
   end

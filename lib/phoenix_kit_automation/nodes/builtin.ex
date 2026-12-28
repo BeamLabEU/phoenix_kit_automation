@@ -8,7 +8,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
 
   import Ecto.Query
 
-  alias PhoenixKitAutomation.{Condition, Engine, Template}
+  alias PhoenixKitAutomation.{Condition, Crash, Engine, Log, Template}
   alias PhoenixKitAutomation.Json
   alias PhoenixKitAutomation.Schemas.{Record, Workflow}
 
@@ -519,10 +519,10 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         refused
 
       {:error, e} when is_exception(e) ->
-        {:error, {:http_error, Exception.message(e) |> String.slice(0, 200)}}
+        {:error, {:http_error, Crash.message(e) |> String.slice(0, 200)}}
 
       {:error, other} ->
-        {:error, {:http_error, inspect(other, limit: 5) |> String.slice(0, 200)}}
+        {:error, {:http_error, Log.kind_of(other)}}
     end
   end
 

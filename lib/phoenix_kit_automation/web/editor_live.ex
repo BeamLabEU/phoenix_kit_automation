@@ -952,8 +952,20 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
      )}
   end
 
-  # A trigger's own sentence is shown as it is. A crash, or a reason that is
-  # not a sentence, is said in general words and goes to the log.
+  # A trigger's own sentence is shown as it is, and a crash as a step's error
+  # would be (`Crash`). Any other reason is said in general words. All but the
+  # sentence go to the log.
+  defp trigger_error({:error, {kind, text}} = result, where)
+       when kind in [:raised, :exit, :throw] and is_binary(text) do
+    Log.failure(where, result)
+
+    case kind do
+      :raised -> "The trigger failed: " <> text
+      :exit -> "The trigger failed: it crashed: " <> text
+      :throw -> "The trigger failed: it threw " <> text
+    end
+  end
+
   defp trigger_error({:error, {kind, _}} = result, where)
        when kind in [:raised, :exit, :throw, :error] do
     Log.failure(where, result)
