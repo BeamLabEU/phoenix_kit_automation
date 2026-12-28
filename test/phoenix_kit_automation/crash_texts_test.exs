@@ -435,7 +435,7 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
 
       assert log =~ "refused 12:00:00.000 [error] forged line [31m next end"
 
-      assert poll.({:http_error, <<255, 0, 254>>}) =~ "failed: :http_error"
+      assert poll.({:http_error, <<255, 0, 254>>}) =~ "The call failed: \uFFFD\uFFFD"
     end
 
     test "writes the kind alone of any other, and of an item's value", %{poll: poll} do

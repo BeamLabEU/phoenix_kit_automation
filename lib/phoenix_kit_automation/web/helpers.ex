@@ -5,7 +5,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
-  alias PhoenixKitAutomation.{Crash, Json, Log}
+  alias PhoenixKitAutomation.{Crash, Engine, Json, Log}
   alias PhoenixKitAutomation.Web.Redact
 
   def can?(socket_or_assigns, sub) do
@@ -67,27 +67,30 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   """
   def error_words(%{"error" => %{} = error}), do: error_words(error)
 
+  def error_words(%{"message" => message} = error) when is_binary(message),
+    do: if(message == Engine.unexplained(), do: message, else: stored_words(error))
+
+  def error_words(%{"error" => message}) when is_binary(message), do: message
+  def error_words(error), do: pretty(error)
+
   # A crash stored by an earlier release carries the exception's whole text.
-  def error_words(%{"kind" => kind, "message" => message})
-      when kind in ["raised", "exit", "throw"] and is_binary(message),
-      do: Crash.stored(kind, message) || @unrecorded
+  defp stored_words(%{"kind" => kind, "message" => message})
+       when kind in ["raised", "exit", "throw"],
+       do: Crash.stored(kind, message) || @unrecorded
 
   # Earlier releases kept the client's whole text here, or `inspect/1` of the
   # reason (cut at 200 characters).
-  def error_words(%{"kind" => "http_error", "message" => @call <> text}) do
+  defp stored_words(%{"kind" => "http_error", "message" => @call <> text}) do
     if String.contains?(text, @quotes_the_request) or stored_value?(text, 200),
       do: @unrecorded,
       else: @call <> Redact.settings(text)
   end
 
-  def error_words(%{"kind" => "unknown_port", "message" => @port <> port}),
+  defp stored_words(%{"kind" => "unknown_port", "message" => @port <> port}),
     do: if(stored_value?(port, 500), do: @unrecorded, else: @port <> port)
 
-  def error_words(%{"message" => message} = error) when is_binary(message),
+  defp stored_words(%{"message" => message} = error),
     do: if(stored_term?(message, error["kind"]), do: @unrecorded, else: message)
-
-  def error_words(%{"error" => message}) when is_binary(message), do: message
-  def error_words(error), do: pretty(error)
 
   # A term holding values, as opposed to the kind of one.
   defp stored_value?(text, cut), do: term?(text, cut) and not Log.kind?(text)

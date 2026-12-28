@@ -30,6 +30,13 @@ defmodule PhoenixKitAutomation.Crash do
     end
   end
 
+  @doc """
+  A text without what neither the database nor a page can take: bytes that are
+  no UTF-8 are replaced, a NUL is dropped.
+  """
+  def clean(text) when is_binary(text),
+    do: text |> String.replace_invalid() |> String.replace(<<0>>, "")
+
   @doc "The text of a transport's exception; of another, its class."
   def message(%module{} = exception), do: words(exception) || inspect(module)
 
@@ -84,14 +91,11 @@ defmodule PhoenixKitAutomation.Crash do
     end
   end
 
-  # A text an earlier release cut off (at 500 characters) can end inside an
-  # address, before the "@" the mask looks for.
+  # An earlier release cut the text off at 500 characters.
   defp masked(rest, message) do
-    shown = Redact.settings(rest)
-
     if String.length(message) >= @max,
-      do: String.replace(shown, ~r{(https?://)(?!••••)[^/?#\s]*\z}i, "\\1••••"),
-      else: shown
+      do: Redact.cut_text(rest),
+      else: Redact.settings(rest)
   end
 
   # An earlier release stored `inspect/1` of the exit reason.
@@ -107,7 +111,7 @@ defmodule PhoenixKitAutomation.Crash do
   end
 
   defp words(%module{} = exception) when module in @own_words,
-    do: exception |> Exception.message() |> Redact.settings()
+    do: exception |> Exception.message() |> clean() |> Redact.settings()
 
   defp words(_), do: nil
 
