@@ -42,6 +42,28 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         kind: :trigger,
         poll: {__MODULE__, :poll_leaking}
       },
+      %{key: "test.linked", name: "Linked", run: {__MODULE__, :linked}},
+      %{
+        key: "test.linked_retry",
+        name: "Linked retry",
+        run: {__MODULE__, :linked},
+        max_attempts: 3
+      },
+      %{
+        key: "test.linked_trapping",
+        name: "Linked trapping",
+        run: {__MODULE__, :linked_trapping}
+      },
+      %{key: "test.linked_raise", name: "Linked raise", run: {__MODULE__, :linked_raise}},
+      %{key: "test.sleeping", name: "Sleeping", run: {__MODULE__, :sleeping}},
+      %{key: "test.sleeping_briefly", name: "Dozing", run: {__MODULE__, :sleeping}, timeout: 200},
+      %{key: "test.gated", name: "Gated", run: {__MODULE__, :gated}},
+      %{
+        key: "test.linked_feed",
+        name: "Linked feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_linked}
+      },
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
       %{
         key: "test.echo",
@@ -130,6 +152,48 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   def throw_map(_input, _s, _ctx), do: throw(held())
 
   def poll_leaking(_settings, _cursor, _ctx), do: {:ok, [Map.fetch!(held(), "missing")], 1}
+
+  # Tells the test (app env `:probe`) which process it runs in.
+  defp probe do
+    if pid = Application.get_env(:phoenix_kit_automation, :probe), do: send(pid, {:ran, self()})
+  end
+
+  # Does its work in a linked process of its own, which raises over what it holds.
+  def linked(_input, _s, _ctx) do
+    probe()
+    {:ok, Task.async(fn -> Map.fetch!(held(), "missing") end) |> Task.await()}
+  end
+
+  def linked_raise(_input, _s, _ctx),
+    do: {:ok, Task.async(fn -> raise "with " <> held()["api_key"] end) |> Task.await()}
+
+  def poll_linked(_settings, _cursor, _ctx),
+    do: {:ok, [Task.async(fn -> Map.fetch!(held(), "missing") end) |> Task.await()], 1}
+
+  # Traps exits and hears of its own process's end as a message.
+  def linked_trapping(_input, _s, _ctx) do
+    Process.flag(:trap_exit, true)
+    child = spawn_link(fn -> exit(:gone) end)
+
+    receive do
+      {:EXIT, ^child, :gone} -> {:ok, "survived"}
+    end
+  end
+
+  def sleeping(_input, settings, _ctx) do
+    if settings["trap"], do: Process.flag(:trap_exit, true)
+    probe()
+    Process.sleep(:infinity)
+  end
+
+  # Waits for the test to let it answer.
+  def gated(_input, _s, _ctx) do
+    probe()
+
+    receive do
+      :go -> {:ok, "done"}
+    end
+  end
 
   # A feed that answers with the reason in the app env `:refusal`.
   def poll_refusing(_settings, _cursor, _ctx),

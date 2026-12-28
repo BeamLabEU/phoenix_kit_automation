@@ -43,7 +43,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   require Logger
 
-  alias PhoenixKitAutomation.{Crash, Graph, Log, Node, Registry, Template}
+  alias PhoenixKitAutomation.{Graph, Log, Node, Registry, Template}
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
   alias PhoenixKitAutomation.Web.Redact
 
@@ -914,7 +914,10 @@ defmodule PhoenixKitAutomation.Engine do
         }
 
         Process.put({__MODULE__, :resolved_settings}, settings)
-        run_with_timeout(fn -> Node.call(spec, step.input, settings, node_ctx) end, spec.timeout)
+
+        Node.isolated(spec, node_ctx, spec.timeout, fn ->
+          Node.call(spec, step.input, settings, node_ctx)
+        end)
     end
   end
 
@@ -922,22 +925,6 @@ defmodule PhoenixKitAutomation.Engine do
     do: DateTime.from_naive!(NaiveDateTime.truncate(at, :second), "Etc/UTC")
 
   defp run_started_at(_run), do: nil
-
-  defp run_with_timeout(fun, timeout) do
-    caller_callers = [self() | Process.get(:"$callers", [])]
-
-    task =
-      Task.async(fn ->
-        Process.put(:"$callers", caller_callers)
-        fun.()
-      end)
-
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      {:exit, reason} -> {:error, {:exit, Crash.exit_text(reason)}}
-      nil -> {:error, :timeout}
-    end
-  end
 
   defp complete(%Step{} = claimed, result) do
     resolved = Process.delete({__MODULE__, :resolved_settings})
