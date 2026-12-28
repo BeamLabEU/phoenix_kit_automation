@@ -9,6 +9,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
@@ -196,7 +197,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
           <div class="card-body p-4 gap-2">
             <div class="flex items-start gap-2">
               <div class="flex-1 min-w-0">
-                <.link navigate={run_path(run)} class="link link-hover font-semibold block truncate">
+                <.link navigate={Paths.run(run)} class="link link-hover font-semibold block truncate">
                   {run.title || "Run " <> String.slice(run.uuid, -6, 6)}
                 </.link>
                 <p class="text-xs opacity-60 truncate">
@@ -219,7 +220,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
             </div>
 
             <div class="flex flex-wrap gap-1">
-              <.link navigate={run_path(run)} class="btn btn-xs btn-ghost">
+              <.link navigate={Paths.run(run)} class="btn btn-xs btn-ghost">
                 <.icon name="hero-magnifying-glass" class="w-3.5 h-3.5" /> Inspect
               </.link>
               <div class="flex-1"></div>
@@ -244,7 +245,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
       <div :if={@recent != []} class="space-y-2">
         <p class="text-sm font-semibold opacity-70">Just finished</p>
         <div class="flex flex-wrap gap-2">
-          <.link :for={r <- @recent} navigate={run_path(r)} class="badge badge-lg gap-2 hover:badge-outline">
+          <.link :for={r <- @recent} navigate={Paths.run(r)} class="badge badge-lg gap-2 hover:badge-outline">
             <span class={["w-2 h-2 rounded-full", r.status == "succeeded" && "bg-success", r.status == "failed" && "bg-error", r.status == "cancelled" && "bg-neutral"]}></span>
             <span class="text-sm truncate max-w-48">{r.title || (@workflows[r.workflow_uuid] || %{name: "Run"}).name}</span>
             <span class="text-xs opacity-60">{ago(r.finished_at)}</span>

@@ -29,6 +29,11 @@ defmodule PhoenixKitAutomation.MixProject do
     [extra_applications: [:logger, :phoenix_kit]]
   end
 
+  # The test repo is compiled only in :test, so the aliases that name it run there.
+  def cli do
+    [preferred_envs: ["test.setup": :test, "test.reset": :test]]
+  end
+
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
@@ -43,19 +48,41 @@ defmodule PhoenixKitAutomation.MixProject do
         # process: the hex.* archive tasks aren't resolvable via Mix.Task.run
         # inside an alias.
         "cmd mix hex.audit",
-        "quality.ci"
-      ]
+        "quality.ci",
+        # `mix hex.publish` builds the docs: a broken reference fails here,
+        # not in the middle of a release.
+        "docs --warnings-as-errors"
+      ],
+      "test.setup": ["ecto.create --quiet -r PhoenixKitAutomation.Test.Repo"],
+      "test.reset": ["ecto.drop --quiet -r PhoenixKitAutomation.Test.Repo", "test.setup"]
     ]
   end
 
   # PhoenixKit and the canvas resolve from Hex by default; export
   # PHOENIX_KIT_PATH=../phoenix_kit / PHOENIX_LIVE_FLOW_PATH=../phoenix_live_flow
   # to work against local checkouts.
+  #
+  # mix.lock holds core at the floor of its requirement, so the suite proves the
+  # code against the oldest core it admits. A plain `mix deps.update --all` moves
+  # it off; PHOENIX_KIT_FLOOR=1 asks for exactly the floor instead
+  # (test/core_pin_conformance_test.exs fails on a lock that is off it).
   defp pk_dep(app, requirement, opts \\ []) do
-    case System.get_env(String.upcase(Atom.to_string(app)) <> "_PATH") do
+    prefix = String.upcase(Atom.to_string(app))
+
+    requirement =
+      if System.get_env(prefix <> "_FLOOR"), do: floor_of(requirement), else: requirement
+
+    case System.get_env(prefix <> "_PATH") do
       nil when opts == [] -> {app, requirement}
       nil -> {app, requirement, opts}
       path -> {app, [path: path, override: true] ++ opts}
+    end
+  end
+
+  defp floor_of(requirement) do
+    case Regex.run(~r/>=\s*(\d+\.\d+\.\d+)/, requirement) do
+      [_match, floor] -> "== " <> floor
+      nil -> requirement
     end
   end
 

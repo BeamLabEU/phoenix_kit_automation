@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Workflows}
+  alias PhoenixKitAutomation.Paths
 
   @statuses ~w(queued running paused succeeded failed cancelled)
   @page 100
@@ -91,7 +92,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
       |> Enum.reject(fn {_, v} -> not is_binary(v) or v == "" end)
       |> Map.new()
 
-    {:noreply, push_patch(socket, to: runs_path(clean))}
+    {:noreply, push_patch(socket, to: Paths.runs(clean))}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -132,7 +133,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
         <.table_default_body>
           <.table_default_row :for={r <- @runs}>
             <.table_default_cell lead>
-              <.link navigate={run_path(r)} class="link link-hover font-medium block truncate max-w-xs">
+              <.link navigate={Paths.run(r)} class="link link-hover font-medium block truncate max-w-xs">
                 {r.title || "Run " <> String.slice(r.uuid, -6, 6)}
               </.link>
               <span class="text-xs opacity-60">{r.trigger}</span>

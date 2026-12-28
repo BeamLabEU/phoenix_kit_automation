@@ -13,6 +13,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   alias Phoenix.LiveView.JS
   alias PhoenixKitAutomation.{Cron, Triggers}
   alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.Paths
 
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
@@ -28,7 +29,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         {:ok,
          socket
          |> put_flash(:error, "That workflow doesn't exist.")
-         |> push_navigate(to: workflows_path())}
+         |> push_navigate(to: Paths.index())}
 
       wf ->
         if connected?(socket), do: Engine.subscribe()
@@ -382,7 +383,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if edit?(socket) do
       settings =
         %{
-          "max_concurrency" => int(params["max_concurrency"], 4),
+          "max_concurrency" => min(int(params["max_concurrency"], 4), Engine.max_runs()),
           "max_waiting" => int(params["max_waiting"], nil),
           "budget" => budget(params["budget"]),
           "deadline_minutes" => int(params["deadline_minutes"], nil),
@@ -852,7 +853,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_info({:automation_workflow_changed, uuid}, socket) do
     if uuid == socket.assigns.wf.uuid do
       case Workflows.get(uuid) do
-        nil -> {:noreply, push_navigate(socket, to: workflows_path())}
+        nil -> {:noreply, push_navigate(socket, to: Paths.index())}
         wf -> {:noreply, socket |> take_saved(wf) |> load_versions()}
       end
     else
@@ -893,7 +894,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     socket =
       socket
-      |> assign(fetching_sample: false, run_after_fetch: false, samples: samples)
+      |> assign(
+        fetching_sample: false,
+        run_after_fetch: false,
+        samples: samples,
+        sample_pick: still_at(a, samples)
+      )
       |> then(&if(take_first?, do: pick_sample(&1, 0), else: &1))
 
     if run?, do: start_test_run(socket), else: {:noreply, socket}
@@ -919,6 +925,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          sample_pick: nil,
          test_error: "The trigger failed: #{inspect(other, limit: 4)}"
        )}
+
+  # The picked item keeps its mark where it is in the new list, if it is.
+  defp still_at(%{sample_pick: i, samples: [_ | _] = old}, samples) when is_integer(i) do
+    with %{data: data} <- Enum.at(old, i), do: Enum.find_index(samples, &(&1.data == data))
+  end
+
+  defp still_at(_assigns, _samples), do: nil
 
   defp schedule(socket) do
     if socket.assigns[:reload_timer],
@@ -1156,7 +1169,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ~H"""
     <div class="px-4 py-4 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        <.link navigate={workflows_path()} class="btn btn-ghost btn-sm btn-square" aria-label="Back to workflows">
+        <.link navigate={Paths.index()} class="btn btn-ghost btn-sm btn-square" aria-label="Back to workflows">
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <h1 class="text-lg font-semibold truncate max-w-xs">{@wf.name}</h1>
@@ -1703,7 +1716,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <div class="flex items-center gap-2">
         <.run_badge status={@test_run.status} />
         <span class="text-xs opacity-60">{money(@test_run.cost)}</span>
-        <.link navigate={run_path(@test_run)} class="link text-xs ml-auto">Open in inspector</.link>
+        <.link navigate={Paths.run(@test_run)} class="link text-xs ml-auto">Open in inspector</.link>
       </div>
       <div :if={@operate and @test_run.status in ["queued", "running", "paused"]} class="join">
         <button :if={@test_run.status != "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="pause">
@@ -1745,7 +1758,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
-        <input type="number" min="1" name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <input type="number" min="1" max={Engine.max_runs()} name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
       </label>
       <label class="flex flex-col gap-1">

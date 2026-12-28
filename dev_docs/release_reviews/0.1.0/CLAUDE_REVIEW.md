@@ -79,3 +79,35 @@ README sections on installing from Hex and on security.
   does not run that day.
 - **NITPICK: list pages query in `mount`**, so they load twice.
 - **NITPICK: the pages are in English only.**
+
+## Second pass, 2026-12-28: the fixes of `6d1870e`
+
+Read the second reviewer's diff against the code. Its two bugs of lost or crashed work
+(the `failed:` key, the long collection) are real and fixed. Four of its changes needed
+correcting; each has a test in `test/phoenix_kit_automation/followup_review_test.exs` that
+fails on `6d1870e`.
+
+### BUG - MEDIUM: an unfinished rule row vanished while it was being filled in
+`web/fields.ex`. Rows without a field were dropped when the form was read, and the form is
+read on every change: picking the operator first, or clearing the field to retype it, took
+the row away. It is kept now. The run-time skip and the check before switching on, both from
+the same commit, are what protect a run.
+
+### IMPROVEMENT - MEDIUM: "Hold the queue" above 100 held it at 100
+`engine.ex`. The cap put on `max_waiting` stopped admission earlier than the person had set,
+with the page still showing their number. A large value is harmless there, so it is not capped.
+"Runs at once" keeps its cap of 100, and the editor now saves no more than that.
+
+### NITPICK
+- A key shaped like another run's mark (`failed:` and twelve hex characters) was still split.
+  The mark is compared with the run's own now.
+- Fetching samples again kept the mark on the picked position, which may hold another item.
+
+### Brought over from the sibling modules
+A full `AGENTS.md` (with `CLAUDE.md` linked to it), `Paths`, the `expected_schema/0` manifest,
+docs in the `precommit` gate, `test.setup` / `test.reset`, core locked at its floor, a database
+preflight, tests for the shared conventions, and README sections on requirements, writing a
+node, troubleshooting, removal and development. Not brought over: translations and core's
+Activity log. Both are listed under "Open points" in `AGENTS.md`.
+
+The fixes are in the commit that adds this section.

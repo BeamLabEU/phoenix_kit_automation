@@ -355,13 +355,19 @@ defmodule PhoenixKitAutomation.Engine do
   # the way the deadline and the retention days are.
   @max_runs 100
 
+  @doc false
+  # The most "Runs at once" allows; the editor saves no more than this.
+  def max_runs, do: @max_runs
+
   defp max_concurrency(%{"max_concurrency" => n}) when is_integer(n) and n > 0,
     do: min(n, @max_runs)
 
   defp max_concurrency(_), do: 4
 
   @doc false
-  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: min(n, @max_runs)
+  # Not capped: it only ever holds runs back, so a large number is no danger,
+  # and a lower one than the person set would hold the queue too early.
+  def max_waiting(%{"max_waiting" => n}) when is_integer(n) and n > 0, do: n
   def max_waiting(_), do: nil
 
   # The workflow's lock, held to the end of the transaction: runs are
@@ -1256,21 +1262,16 @@ defmodule PhoenixKitAutomation.Engine do
   # A run whose item was freed for the trigger ("Try failed items again")
   # takes its key back before it goes on; if the trigger already started
   # the item again, the retry is refused (the newer run is the item's).
-  # Only a key with the mark's exact shape (`failed:` + the run's last 12
-  # hex characters + `:` + the key) is taken back: an item's own key may
-  # start with "failed:" too, and splitting that would crash the retry or
-  # hand the run another item's key.
-  defp reclaim_key(%Run{dedupe_key: "failed:" <> rest} = run) do
-    case rest do
-      <<tag::binary-size(12), ?:, key::binary>> when key != "" ->
-        if String.match?(tag, ~r/^[0-9a-f]{12}$/), do: reclaim_marked_key(run, key), else: run
+  # Only this run's own mark (`failed:<run_tag>:`) is taken off: an item's own
+  # key may start with "failed:" too, and splitting that would crash the retry
+  # or hand the run another item's key.
+  defp reclaim_key(%Run{dedupe_key: key} = run) do
+    mark = "failed:" <> run_tag(run) <> ":"
 
-      _ ->
-        run
-    end
+    if is_binary(key) and String.starts_with?(key, mark),
+      do: reclaim_marked_key(run, String.replace_prefix(key, mark, "")),
+      else: run
   end
-
-  defp reclaim_key(run), do: run
 
   defp reclaim_marked_key(run, key) do
     inbox =

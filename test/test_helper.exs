@@ -16,6 +16,17 @@ end
 
 alias PhoenixKitAutomation.Test.Repo
 
+# A wrong role or a missing database otherwise shows up minutes later as pool
+# timeouts that look like flaky tests. There is no unit-only mode.
+case PhoenixKit.TestSupport.PostgresPreflight.check(Repo) do
+  :ok ->
+    :ok
+
+  {:error, _reason, message} ->
+    IO.puts(:stderr, "\n" <> message)
+    raise "The test database cannot be used (see above). Create it with `mix test.setup`."
+end
+
 {:ok, _} = Repo.start_link()
 PhoenixKit.Migration.ensure_current(Repo, log: false)
 

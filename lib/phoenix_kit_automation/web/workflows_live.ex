@@ -5,6 +5,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   import PhoenixKitAutomation.Web.Helpers
 
   alias PhoenixKitAutomation.{Engine, Graph, Templates, Workflows}
+  alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Schemas.Workflow
 
   @impl true
@@ -71,7 +72,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
       with {:ok, wf} <- Workflows.create(%{name: name, description: desc}, actor(socket)),
            {:ok, wf} <- maybe_template(wf, template) do
-        {:noreply, push_navigate(socket, to: workflow_path(wf))}
+        {:noreply, push_navigate(socket, to: Paths.workflow(wf))}
       else
         {:error, cs} -> {:noreply, assign(socket, create_error: first_error(cs))}
       end
@@ -92,7 +93,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
       case wf.active_version_uuid && Workflows.reactivate(wf, actor(socket)) do
         nil ->
-          {:noreply, push_navigate(socket, to: workflow_path(wf) <> "?switch_on=1")}
+          {:noreply, push_navigate(socket, to: Paths.workflow(wf) <> "?switch_on=1")}
 
         {:ok, _} ->
           {:noreply,
@@ -145,7 +146,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       # workflow never switched on, which has no other.
       case Workflows.run_now(wf, %{}, actor: actor(socket), draft: is_nil(wf.active_version_uuid)) do
         {:ok, run} ->
-          {:noreply, push_navigate(socket, to: run_path(run))}
+          {:noreply, push_navigate(socket, to: Paths.run(run))}
 
         {:error, reason} ->
           {:noreply, put_flash(socket, :error, "Couldn't start a run: #{reason_text(reason)}")}
@@ -159,7 +160,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     with true <- edit?(socket),
          %{} = wf <- Workflows.get(uuid),
          {:ok, copy} <- Workflows.duplicate(wf, actor(socket)) do
-      {:noreply, push_navigate(socket, to: workflow_path(copy))}
+      {:noreply, push_navigate(socket, to: Paths.workflow(copy))}
     else
       _ -> {:noreply, socket}
     end
@@ -380,7 +381,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                 <div class="min-w-0 space-y-0.5 sm:space-y-1">
                   <div class="flex items-start gap-2">
                     <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-semibold text-base-content wrap-anywhere line-clamp-2" title={wf.name}>
-                      <.link navigate={workflow_path(wf)} class="hover:text-primary transition-colors">{wf.name}</.link>
+                      <.link navigate={Paths.workflow(wf)} class="hover:text-primary transition-colors">{wf.name}</.link>
                     </h3>
                     <%!-- The status is its own menu, as on Projects' tasks:
                           the choices with a dot, the current one checked. --%>
@@ -436,11 +437,11 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       far end; below 24rem the buttons show their icons only. --%>
                 <div class="@container flex flex-nowrap items-center gap-1.5 mt-auto min-w-0">
                   <%= if @view_mode == "active" do %>
-                    <.button navigate={workflow_path(wf)} variant="primary" size="xs" class="shrink min-w-0" aria-label="Edit">
+                    <.button navigate={Paths.workflow(wf)} variant="primary" size="xs" class="shrink min-w-0" aria-label="Edit">
                       <.icon name="hero-pencil-square" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Edit</span>
                     </.button>
-                    <.button navigate={runs_path(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Runs</span>
                     </.button>
@@ -486,7 +487,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       <.icon name="hero-arrow-uturn-left" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Restore</span>
                     </.button>
-                    <.button navigate={runs_path(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
                       <span class="hidden @[24rem]:inline truncate">Runs</span>
                     </.button>

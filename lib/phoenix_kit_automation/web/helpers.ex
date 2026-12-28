@@ -4,7 +4,6 @@ defmodule PhoenixKitAutomation.Web.Helpers do
 
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
-  alias PhoenixKit.Utils.Routes
   alias PhoenixKit.Utils.TimeZone
   alias PhoenixKitAutomation.Json
 
@@ -28,26 +27,6 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   rescue
     _ -> nil
   end
-
-  def workflows_path, do: Routes.path("/admin/automation")
-  def workflow_path(%{uuid: uuid}), do: Routes.path("/admin/automation/workflows/#{uuid}")
-  def workflow_path(uuid), do: Routes.path("/admin/automation/workflows/#{uuid}")
-  def live_path, do: Routes.path("/admin/automation/live")
-
-  def runs_path(params \\ %{}) do
-    q = URI.encode_query(params)
-    Routes.path(if(q == "", do: "/admin/automation/runs", else: "/admin/automation/runs?" <> q))
-  end
-
-  def run_path(%{uuid: uuid}), do: Routes.path("/admin/automation/runs/#{uuid}")
-  def run_path(uuid), do: Routes.path("/admin/automation/runs/#{uuid}")
-
-  def records_path(collection \\ nil),
-    do:
-      Routes.path(
-        "/admin/automation/records" <>
-          if(collection, do: "?c=" <> URI.encode_www_form(collection), else: "")
-      )
 
   attr(:status, :string, required: true)
   attr(:class, :string, default: "")

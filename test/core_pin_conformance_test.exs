@@ -17,17 +17,29 @@ defmodule PhoenixKitAutomation.CorePinConformanceTest do
         do: refute(Version.match?(version, requirement), "#{requirement} admits #{version}")
   end
 
+  # "The core floor is what the code may use" holds only while the suite runs on
+  # it: on a newer core a call into a newer API passes here and crashes a host
+  # that runs the floor.
+  test "mix.lock holds core at the floor of the requirement" do
+    unless System.get_env("PHOENIX_KIT_PATH") do
+      [_, floor] = Regex.run(~r/>=\s*(\d+\.\d+\.\d+)/, File.read!("mix.exs"))
+      {lock, _} = Code.eval_file("mix.lock")
+
+      assert lock |> Map.fetch!(:phoenix_kit) |> elem(2) == floor,
+             "re-pin it with `PHOENIX_KIT_FLOOR=1 mix deps.get`"
+    end
+  end
+
   test "the module reports the package's version" do
     assert PhoenixKitAutomation.version() == Mix.Project.config()[:version]
   end
 
-  # A local checkout (`PHOENIX_KIT_PATH`) has no requirement to check.
+  # Read from the file: PHOENIX_KIT_PATH and PHOENIX_KIT_FLOOR rewrite the
+  # resolved one. A committed `path:` dependency leaves nothing to find.
   defp core_requirement do
-    Mix.Project.config()
-    |> Keyword.fetch!(:deps)
-    |> Enum.find_value(fn
-      {:phoenix_kit, requirement} when is_binary(requirement) -> requirement
-      _ -> nil
-    end) || flunk("mix.exs has no version requirement for :phoenix_kit (a path override?)")
+    case Regex.run(~r/:phoenix_kit,\s*"([^"]+)"/, File.read!("mix.exs")) do
+      [_, requirement] -> requirement
+      _ -> flunk("mix.exs has no version requirement for :phoenix_kit (a path dependency?)")
+    end
   end
 end

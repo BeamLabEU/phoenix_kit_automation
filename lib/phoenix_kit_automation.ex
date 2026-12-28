@@ -46,6 +46,9 @@ defmodule PhoenixKitAutomation do
   def migration_module, do: PhoenixKitAutomation.Migrations
 
   @impl PhoenixKit.Module
+  def expected_schema, do: PhoenixKitAutomation.ExpectedSchema
+
+  @impl PhoenixKit.Module
   def permission_metadata do
     %{
       key: module_key(),

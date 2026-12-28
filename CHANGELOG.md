@@ -34,6 +34,9 @@ The first release on Hex.
   and Records, under the permissions `automation`, `automation.edit` and
   `automation.operate`.
 
+- `mix phoenix_kit.doctor` and `mix phoenix_kit.repair` check the module's tables
+  (`expected_schema/0`).
+
 ### Good to know
 
 - Nothing is deleted by default: finished runs are kept unless a workflow's
@@ -54,8 +57,8 @@ The first release on Hex.
   start alike are no longer one. An item with such a key, if its trigger offers it
   again, starts once more; a record with one is saved as a new record.
 - Credentials in node settings are masked for people who may not edit.
-- A rule row left without a field is dropped when the form is read, skipped at
-  run time, and flagged before switch-on; before, one such row sent every item
+- A rule row left without a field is skipped at run time and flagged before
+  switch-on; before, one such row sent every item
   out of the If's wrong port.
 - A "Save record" collection longer than 100 characters ends in a hash, like a
   long key; before, it failed the insert on every run.
@@ -67,7 +70,6 @@ The first release on Hex.
   editor does; editors see them there too.
 - A node of a module switched off under Settings → Modules stays known to runs
   but is no longer offered in the palette.
-- "Runs at once" and the waiting-for-a-person limit are capped at 100, and a
-  Wait at ten years; before, a typo'd huge number was honored or failed the step.
+- "Runs at once" is capped at 100, and a Wait at ten years; before, a typo'd huge number was honored or failed the step.
 - A gzip answer over a megabyte answers with its first megabyte on older OTPs
   too, instead of spinning until the step timed out.

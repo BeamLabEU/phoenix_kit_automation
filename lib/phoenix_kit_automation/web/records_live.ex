@@ -4,6 +4,7 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
 
   import PhoenixKitAutomation.Web.Helpers
 
+  alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Workflows
 
   @impl true
@@ -63,7 +64,7 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
         :if={@collections != []}
         variant={:border}
         active_tab={@current}
-        tabs={for {c, n} <- @collections, do: %{id: c, label: c, badge: n, patch: records_path(c)}}
+        tabs={for {c, n} <- @collections, do: %{id: c, label: c, badge: n, patch: Paths.records(c)}}
       />
       <div :if={@records != []} class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
         <table class="table table-sm">
@@ -88,7 +89,7 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
               <tr :if={@open == r.uuid}>
                 <td colspan={length(@columns) + 3} class="bg-base-200/50">
                   <.json_block label="Record" value={r.data} />
-                  <.link :if={r.run_uuid} navigate={run_path(r.run_uuid)} class="link text-xs">The run that wrote it</.link>
+                  <.link :if={r.run_uuid} navigate={Paths.run(r.run_uuid)} class="link text-xs">The run that wrote it</.link>
                 </td>
               </tr>
             <% end %>

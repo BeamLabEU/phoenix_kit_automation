@@ -65,18 +65,22 @@ defmodule PhoenixKitAutomation.MistralReviewTest do
       refute Condition.match?(%{"not" => "a list"}, "all", %{})
     end
 
-    test "is dropped when a form is read" do
+    test "is kept when a form is read, so it can still be filled in" do
       field = %{key: "rules", type: :conditions}
 
       params = %{
         "rules" => %{
-          "0" => %{"path" => "", "op" => "eq", "value" => ""},
+          "0" => %{"path" => "", "op" => "gt", "value" => ""},
           "1" => %{"path" => "a", "op" => "eq", "value" => "1"}
         }
       }
 
       {settings, _errors} = Fields.parse(params, [field], %{})
-      assert settings["rules"] == [%{"path" => "a", "op" => "eq", "value" => "1"}]
+
+      assert settings["rules"] == [
+               %{"path" => "", "op" => "gt", "value" => ""},
+               %{"path" => "a", "op" => "eq", "value" => "1"}
+             ]
     end
 
     test "is flagged before switch-on" do

@@ -13,6 +13,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
   alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Web.{Display, EditorLive, Redact}
 
   @impl true
@@ -20,7 +21,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     case Workflows.get_run(uuid) do
       nil ->
         {:ok,
-         socket |> put_flash(:error, "That run doesn't exist.") |> push_navigate(to: runs_path())}
+         socket |> put_flash(:error, "That run doesn't exist.") |> push_navigate(to: Paths.runs())}
 
       run ->
         if connected?(socket) do
@@ -62,7 +63,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp load(socket) do
     case Workflows.get_run(socket.assigns.run.uuid) do
       nil ->
-        socket |> put_flash(:error, "That run was deleted.") |> push_navigate(to: runs_path())
+        socket |> put_flash(:error, "That run was deleted.") |> push_navigate(to: Paths.runs())
 
       run ->
         load(socket, run)
@@ -251,7 +252,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp act(socket, fun) do
     if operate?(socket) do
       case fun.(actor(socket)) do
-        {:navigate, run} -> {:noreply, push_navigate(socket, to: run_path(run))}
+        {:navigate, run} -> {:noreply, push_navigate(socket, to: Paths.run(run))}
         {:ok, _} -> {:noreply, load(socket)}
         {:error, reason} -> {:noreply, socket |> put_flash(:error, error_text(reason)) |> load()}
         _ -> {:noreply, load(socket)}
@@ -366,7 +367,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
          true <- operate?(socket) || {:error, :not_operator} do
       case save_edit(socket.assigns.run, uuid, then, opened_on, input, override, actor(socket)) do
         {:navigate, run} ->
-          {:noreply, push_navigate(socket, to: run_path(run))}
+          {:noreply, push_navigate(socket, to: Paths.run(run))}
 
         {:error, reason} ->
           {:noreply, socket |> assign(edit_error: edit_error(reason)) |> load()}
@@ -415,17 +416,17 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     ~H"""
     <div class="px-4 py-4 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        <.link navigate={runs_path(if(@wf, do: %{"workflow" => @wf.uuid}, else: %{}))} class="btn btn-ghost btn-sm btn-square" aria-label="Back to runs">
+        <.link navigate={Paths.runs(if(@wf, do: %{"workflow" => @wf.uuid}, else: %{}))} class="btn btn-ghost btn-sm btn-square" aria-label="Back to runs">
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <div class="min-w-0">
           <h1 class="text-lg font-semibold truncate">{@run.title || (@wf && @wf.name) || "Run"}</h1>
           <p class="text-xs opacity-60">
-            <.link :if={@wf} navigate={workflow_path(@wf)} class="link link-hover">{@wf.name}</.link>
+            <.link :if={@wf} navigate={Paths.workflow(@wf)} class="link link-hover">{@wf.name}</.link>
             <span :if={@version}> · v{@version.number}</span>
             · started {ago(@run.started_at || @run.inserted_at)} · {duration(@run.started_at, @run.finished_at)}
             · {money(@run.cost)}
-            <.link :if={@run.parent_run_uuid} navigate={run_path(@run.parent_run_uuid)} class="link">· re-run of an earlier run</.link>
+            <.link :if={@run.parent_run_uuid} navigate={Paths.run(@run.parent_run_uuid)} class="link">· re-run of an earlier run</.link>
           </p>
         </div>
         <.run_badge status={@run.status} class="ml-1" />

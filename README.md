@@ -1,5 +1,9 @@
 # PhoenixKit Automation
 
+[![Hex.pm](https://img.shields.io/hexpm/v/phoenix_kit_automation.svg)](https://hex.pm/packages/phoenix_kit_automation)
+[![HexDocs](https://img.shields.io/badge/hex-docs-blue.svg)](https://hexdocs.pm/phoenix_kit_automation)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Workflows for PhoenixKit, in the spirit of n8n, Zapier and Make: a node
 canvas, triggers, AI and logic nodes, durable runs on Oban, and pages to
 watch, pause, step through, inspect and correct running work.
@@ -46,6 +50,18 @@ watch, pause, step through, inspect and correct running work.
   the indexing pipeline). Both need `phoenix_kit_ai` and
   `phoenix_kit_instagram`.
 
+## Requirements
+
+| Dependency | Version |
+|---|---|
+| Elixir | `~> 1.18` |
+| PhoenixKit | `>= 3.14.1 and < 4.0.0` |
+| Phoenix LiveView | `~> 1.1` |
+| Oban | `~> 2.20`, the host's own instance (queue `automation`, one cron) |
+| PostgreSQL | the host's, through PhoenixKit |
+
+AI nodes come with `phoenix_kit_ai`; everything else works without it.
+
 ## Nodes come from modules
 
 Automation ships the trigger, logic and data nodes (Start by hand, On a
@@ -60,6 +76,50 @@ dependency on this module): see `PhoenixKitAutomation.Node`.
   Transcribe audio, Video frames and sound (ffmpeg on the server).
 - `phoenix_kit_instagram` (not on Hex yet): New Instagram media, New Instagram post
   (triggers), Get Instagram post.
+
+A host's own node is one map and one function:
+
+```elixir
+defmodule MyApp.AutomationNodes do
+  def automation_nodes do
+    [
+      %{
+        key: "my_app.price",
+        name: "Look up the price",
+        category: "My app",
+        settings: [%{key: "sku", label: "SKU", type: :template, default: "{{ sku }}"}],
+        run: {__MODULE__, :price}
+      }
+    ]
+  end
+
+  # The item, the settings with their templates filled in, and the run's context.
+  def price(_item, %{"sku" => sku}, _ctx) do
+    case MyApp.Catalogue.price(sku) do
+      nil -> {:error, {:fatal, "no such SKU"}}
+      price -> {:ok, %{"price" => price}}
+    end
+  end
+end
+```
+
+```elixir
+config :phoenix_kit_automation, node_providers: [MyApp.AutomationNodes]
+```
+
+A node may run more than once for the same item (a retry, a lost worker), so
+one with an outside effect needs a key of its own to recognise a repeat:
+`ctx.step_uuid` stays the same across the tries of a step.
+
+A run can also be started from code:
+
+```elixir
+{:ok, run} =
+  PhoenixKitAutomation.Engine.start_run(workflow_uuid, %{"sku" => "A-17"},
+    dedupe_key: "order-17",   # a second start with this key is {:error, :duplicate}
+    actor: user.uuid
+  )
+```
 
 ## Admin pages
 
@@ -122,3 +182,39 @@ finished runs automatically" (off by default, see "Run history is kept").
   not caught: where it matters, limit outgoing traffic on the network as well.
 - **An HTTP request may be sent more than once**: a timeout or a 5xx answer is
   tried again, up to three times, whatever the method.
+
+## Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| Runs stay queued, "Held: the workflow is switched off" | Runs that start by themselves wait until their workflow is on | Switch the workflow on |
+| Runs stay queued, "Waiting for a free slot" | "Runs at once" is reached; a run at a Wait keeps its slot | Raise it, or finish or cancel the runs going |
+| Runs stay queued, "Held: N waiting for a person" | "Hold the queue when this many wait for a person" is reached | Answer some of them, or raise the limit |
+| A run is running but no step moves | The host's Oban does not run the `automation` queue | Add the queue (see "Installing in a host") |
+| Schedules, Waits and polling triggers never fire | The `Tick` cron is missing. Schedules and triggers also stop while the module is switched off; Waits do not | Add the cron; check Settings → Modules |
+| "Trigger held back" in the editor | A run for one item could not be started; the trigger holds its place rather than lose the item | The badge names the item and the reason |
+| An item does not start again | Each item's key starts one run | Tick "Try failed items again", or run it by hand |
+| A node is missing from the palette | Its module is not installed, or is switched off | Settings → Modules |
+| The HTTP node refuses an address | It is internal, or does not resolve | `allow_internal_urls: true`, if you mean it |
+
+## Removing this module
+
+Taking the dependency out leaves the tables and their rows. The migration that
+`mix phoenix_kit.update` wrote drops all eight, with every workflow, run and
+record, when it is rolled back. The `automation_enabled` setting belongs to core
+and stays, and so do the queue and the cron in the host's Oban config.
+
+## Development
+
+```bash
+mix deps.get
+mix test.setup   # once: creates phoenix_kit_automation_test
+mix test         # PGHOST, PGUSER, PGPASSWORD, PGDATABASE, PGPOOL are read
+mix precommit    # compile, unused deps, hex.audit, format, credo, dialyzer, docs
+```
+
+`AGENTS.md` has the architecture, the conventions and what is easy to break.
+
+## License
+
+MIT
