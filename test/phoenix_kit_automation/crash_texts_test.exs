@@ -10,6 +10,7 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
   alias PhoenixKitAutomation.Nodes.Builtin
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step}
   alias PhoenixKitAutomation.Test.Repo
+  alias PhoenixKitAutomation.Triggers.Listener
   alias PhoenixKitAutomation.Web.Helpers
   alias PhoenixKitAutomation.Workers
 
@@ -148,6 +149,29 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
 
     assert log =~ "trigger start"
     assert log =~ "KeyError"
+    refute log =~ @leak
+  end
+
+  test "topics the listener cannot read leave only the class in the log" do
+    wf =
+      workflow(
+        graph([{"start", "automation.manual", %{}}, {"d1", "test.double", %{}}], [
+          {"start", "out", "d1"}
+        ])
+      )
+
+    # A stored graph that is no object: loading it fails and quotes all of it.
+    Repo.query!(
+      "UPDATE phoenix_kit_automation_versions SET graph = $1 WHERE uuid = $2",
+      [[%{"settings" => %{"api_key" => @leak}}], Ecto.UUID.dump!(wf.active_version_uuid)]
+    )
+
+    Logger.put_module_level(Listener, :debug)
+    on_exit(fn -> Logger.delete_module_level(Listener) end)
+
+    log = capture_log(fn -> Listener.handle_info(:refresh, %{topics: %{}}) end)
+
+    assert log =~ "trigger topics not read: ArgumentError"
     refute log =~ @leak
   end
 
