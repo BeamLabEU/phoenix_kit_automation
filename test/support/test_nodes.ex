@@ -55,6 +55,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :linked_trapping}
       },
       %{key: "test.linked_raise", name: "Linked raise", run: {__MODULE__, :linked_raise}},
+      %{key: "test.napping", name: "Napping", run: {__MODULE__, :napping}},
       %{key: "test.sleeping", name: "Sleeping", run: {__MODULE__, :sleeping}},
       %{key: "test.sleeping_briefly", name: "Dozing", run: {__MODULE__, :sleeping}, timeout: 200},
       %{key: "test.gated", name: "Gated", run: {__MODULE__, :gated}},
@@ -185,6 +186,9 @@ defmodule PhoenixKitAutomation.Test.Nodes do
     probe()
     Process.sleep(:infinity)
   end
+
+  # Asks to be woken in an hour.
+  def napping(_input, _s, _ctx), do: {:wait, DateTime.add(DateTime.utc_now(), 3600)}
 
   # Waits for the test to let it answer.
   def gated(_input, _s, _ctx) do

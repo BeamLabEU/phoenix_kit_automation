@@ -70,7 +70,9 @@ defmodule PhoenixKitAutomation.Node do
   A raise, an exit or a throw is caught and fails the step. Its text is kept
   only for a `RuntimeError` and for connection and transport errors; of
   anything else only the class is stored, since many exceptions print the
-  whole term they failed on.
+  whole term they failed on. A process your code links to (`Task.async` and
+  the like) that crashes fails the step the same way, with the class alone;
+  its own crash report in the log is that process's and keeps its text.
 
   With `output: :put` (actions) the result is placed in the item under the
   node's output key (its `output_key` setting, else the node id) and the rest

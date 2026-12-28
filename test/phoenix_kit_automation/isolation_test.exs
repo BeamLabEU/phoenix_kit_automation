@@ -102,6 +102,25 @@ defmodule PhoenixKitAutomation.IsolationTest do
     end
   end
 
+  test "a node that waits is left waiting, on its first attempt, and wakes" do
+    wf = one("test.napping")
+    {:ok, run} = Engine.start_run(wf, %{"n" => 1})
+    for _ <- 1..2, do: Oban.drain_queue(queue: :automation)
+
+    step = Repo.get_by!(Step, run_uuid: run.uuid, node_id: "x")
+    assert {step.status, step.attempt} == {"waiting", 1}
+    assert step.wake_at
+
+    past = NaiveDateTime.add(NaiveDateTime.utc_now(:second), -1)
+    step |> Ecto.Changeset.change(wake_at: past) |> Repo.update!()
+    {:ok, _} = Engine.execute(step.uuid)
+    drain()
+
+    step = Repo.get!(Step, step.uuid)
+    assert {step.status, step.attempt} == {"succeeded", 1}
+    assert Repo.get!(Run, run.uuid).status == "succeeded"
+  end
+
   test "a node that traps exits still hears of its own process" do
     {run, step} = run_to_end(one("test.linked_trapping"))
 

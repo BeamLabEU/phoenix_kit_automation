@@ -49,6 +49,7 @@ lib/phoenix_kit_automation/
   template.ex, condition.ex       {{ placeholders }} / the rules of If and Filter
   cron.ex, url_guard.ex, json.ex  schedules in the site's clock / which addresses HTTP may call / JSON that answers instead of raising
   log.ex, crash.ex                what the log may say of a reason (its kind) / what may be said of a raise, exit or throw
+  isolate.ex                      runs a node or a trigger where a process it linked to cannot end the job
   templates.ex                    ready-made workflows
   migrations.ex, expected_schema.ex   the chain / its generated manifest
   paths.ex                        every page's address
