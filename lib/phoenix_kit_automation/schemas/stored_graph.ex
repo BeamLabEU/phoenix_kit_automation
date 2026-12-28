@@ -3,6 +3,9 @@ defmodule PhoenixKitAutomation.Schemas.StoredGraph do
   The type of a graph column. A value that is no object (edited by hand) does
   not fail to load, since Ecto's error would quote all of it, node settings
   included: it loads as a graph with nothing in it, marked as damaged.
+
+  A stored JSON `null` is damaged too. Ecto loads it as `nil` without asking
+  the type, and the columns are `NOT NULL`, so a loaded `nil` is that value.
   """
   use Ecto.Type
 
@@ -11,7 +14,7 @@ defmodule PhoenixKitAutomation.Schemas.StoredGraph do
   @damaged %{"damaged" => true}
 
   @doc "Whether a loaded graph stands for a damaged value."
-  def damaged?(graph), do: graph == @damaged
+  def damaged?(graph), do: is_nil(graph) or graph == @damaged
 
   @doc "Writes to the log that a workflow's stored graph is damaged."
   def report(workflow_uuid),

@@ -626,11 +626,22 @@ defmodule PhoenixKitAutomation.Engine do
       if run.status in ["cancelled", "succeeded"],
         do: repo().rollback({:not_allowed, run.status})
 
+      # With no graph the item would be sent nowhere and the run would end as
+      # a success: the person's action waits until the version is repaired.
+      if damaged_version?(run), do: repo().rollback(:damaged_graph)
+
       {run, step} = fun.(run, step)
       event(run, step, kind, actor, %{"node" => step.node_id})
       {run, step}
     else
       nil -> repo().rollback(:not_found)
+    end
+  end
+
+  defp damaged_version?(%Run{version_uuid: uuid}) do
+    case repo().one(from(v in Version, where: v.uuid == ^uuid, select: %{graph: v.graph})) do
+      %{graph: graph} -> StoredGraph.damaged?(graph)
+      nil -> false
     end
   end
 

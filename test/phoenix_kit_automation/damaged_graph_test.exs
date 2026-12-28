@@ -99,8 +99,179 @@ defmodule PhoenixKitAutomation.DamagedGraphTest do
     assert Repo.all(Run) == []
   end
 
-  test "only the mark itself stands for a damaged value" do
+  # What the run, its steps, its log and the queue hold, to see that a
+  # refused action wrote nothing.
+  defp written,
+    do:
+      for(
+        schema <- [Run, Step, Event, Oban.Job],
+        do: Repo.all(schema) |> Enum.sort_by(&inspect/1)
+      )
+
+  defp asking do
+    workflow(
+      graph(
+        [
+          {"start", "automation.manual", %{}},
+          {"ask", "automation.approval", %{}},
+          {"yes", "test.double", %{}}
+        ],
+        [{"start", "out", "ask"}, {"ask", "approved", "yes"}]
+      )
+    )
+  end
+
+  defp broken_line do
+    workflow(
+      graph(
+        [{"start", "automation.manual", %{}}, {"b", "test.boom", %{}}, {"d", "test.double", %{}}],
+        [{"start", "out", "b"}, {"b", "out", "d"}]
+      )
+    )
+  end
+
+  for {name, make, node, action} <- [
+        {"Approve", :asking, "ask", quote(do: &Engine.decide(&1, "approved"))},
+        {"Pass on", :asking, "ask", quote(do: &Engine.skip_step(&1, nil, pass: true))},
+        {"Skip", :broken_line, "b", quote(do: &Engine.skip_step(&1))},
+        {"Retry", :broken_line, "b", quote(do: &Engine.retry_step(&1))}
+      ] do
+    test "#{name} on a damaged version is refused, and works once it is repaired" do
+      wf = unquote(make)()
+      {:ok, run} = Engine.start_run(wf, %{"n" => 1})
+      capture_log(fn -> drain() end)
+      step = Repo.get_by!(Step, run_uuid: run.uuid, node_id: unquote(node))
+      good = Workflows.get_version(wf.active_version_uuid).graph
+      damage_version(wf)
+      before = written()
+
+      assert unquote(action).(step.uuid) == {:error, :damaged_graph}
+      assert written() == before
+
+      damage("versions", wf.active_version_uuid, good)
+      assert {:ok, _} = unquote(action).(step.uuid)
+    end
+  end
+
+  test "a run on a damaged version can still be cancelled" do
+    wf = asking()
+    {:ok, run} = Engine.start_run(wf, %{"n" => 1})
+    drain()
+    damage_version(wf)
+
+    assert {:ok, %{status: "cancelled"}} = Engine.cancel(run)
+  end
+
+  test "the editor says when only the running version is damaged", %{conn: conn} do
+    said = "saved graph is damaged: nothing starts from it"
+    wf = line()
+    path = Routes.path("/admin/automation/workflows/" <> wf.uuid)
+
+    {:ok, view, html} = live(conn, path)
+    refute html =~ "Running version damaged"
+    refute render_hook(view, "panel", %{"panel" => "problems"}) =~ said
+
+    damage_version(wf)
+
+    {:ok, view, html} = live(conn, path)
+    assert html =~ "Running version damaged"
+    panel = render_hook(view, "panel", %{"panel" => "problems"})
+    assert panel =~ said
+    refute panel =~ "Nothing: the workflow is ready."
+    refute panel =~ @leak
+
+    # Publishing the draft replaces it, and the warning goes.
+    published = render_click(view, "activate", %{})
+    refute published =~ "Running version damaged"
+    refute published =~ said
+  end
+
+  test "a page opened before the damage does not write over it" do
+    wf = line()
+    open = Workflows.get(wf.uuid)
+    damage("workflows", wf.uuid)
+
+    assert Workflows.save_graph(open, Map.put(open.graph, "nodes", [])) ==
+             {:error, :damaged_graph}
+
+    assert stored(wf) == @damaged
+  end
+
+  test "an editor opened before the damage says it could not save", %{conn: conn} do
+    wf = line()
+    {:ok, view, _} = live(conn, Routes.path("/admin/automation/workflows/" <> wf.uuid))
+
+    render_hook(view, "flow:move", %{"moves" => [%{"id" => "d1", "x" => 500, "y" => 500}]})
+
+    damage("workflows", wf.uuid)
+
+    render_hook(view, "undo", %{})
+
+    assert flash_error(view) =~ "saved graph is damaged"
+    assert stored(wf) == @damaged
+  end
+
+  test "an update of the workflow's other fields never takes a graph" do
+    wf = line()
+    open = Workflows.get(wf.uuid)
+    damage("workflows", wf.uuid)
+
+    assert {:ok, %{name: "Renamed"}} =
+             Workflows.update(open, %{name: "Renamed", graph: %{"nodes" => []}})
+
+    assert stored(wf) == @damaged
+  end
+
+  test "a stored JSON null is damaged too" do
+    wf = line()
+
+    for table <- ["versions", "workflows"] do
+      uuid = if table == "versions", do: wf.active_version_uuid, else: wf.uuid
+
+      Repo.query!(
+        "UPDATE phoenix_kit_automation_#{table} SET graph = 'null'::jsonb WHERE uuid = $1",
+        [Ecto.UUID.dump!(uuid)]
+      )
+    end
+
+    assert Engine.start_run(Workflows.get(wf.uuid), %{}) == {:error, :damaged_graph}
+    assert Workflows.save_graph(Workflows.get(wf.uuid), %{}) == {:error, :damaged_graph}
+    assert Workflows.duplicate(Workflows.get(wf.uuid)) == {:error, :damaged_graph}
+    assert capture_log(fn -> Triggers.poll(wf.uuid) end) =~ "the saved graph is damaged"
+  end
+
+  test "a damaged version keeps the holds of its triggers" do
+    wf =
+      workflow(
+        graph([{"start", "test.feed", %{}}, {"d1", "test.double", %{}}], [{"start", "out", "d1"}])
+      )
+
+    hold = %{"start" => %{"stuck" => %{"key" => "k1", "reason" => "error"}}}
+
+    wf.uuid
+    |> Workflows.get()
+    |> Ecto.Changeset.change(trigger_state: hold)
+    |> Repo.update!()
+
+    damage_version(wf)
+    capture_log(fn -> Triggers.poll(wf.uuid) end)
+
+    assert Workflows.get(wf.uuid).trigger_state == hold
+  end
+
+  defp stored(wf) do
+    %{rows: [[stored]]} =
+      Repo.query!("SELECT graph FROM phoenix_kit_automation_workflows WHERE uuid = $1", [
+        Ecto.UUID.dump!(wf.uuid)
+      ])
+
+    stored
+  end
+
+  test "only the mark itself and a loaded null stand for a damaged value" do
     assert StoredGraph.damaged?(%{"damaged" => true})
+    assert StoredGraph.damaged?(nil)
+    refute StoredGraph.damaged?(%{})
     refute StoredGraph.damaged?(%{"damaged" => true, "nodes" => [], "edges" => []})
   end
 
@@ -214,9 +385,19 @@ defmodule PhoenixKitAutomation.DamagedGraphTest do
     damage_version(wf)
     damage("workflows", wf.uuid)
 
-    for rest <- ["", "/workflows/" <> wf.uuid, "/runs/" <> run.uuid] do
+    pages = ["", "/workflows/" <> wf.uuid, "/runs/" <> run.uuid]
+
+    for rest <- pages do
       {:ok, _view, html} = live(conn, Routes.path("/admin/automation" <> rest))
       refute html =~ @leak
+    end
+
+    for table <- ["versions", "workflows"] do
+      Repo.query!("UPDATE phoenix_kit_automation_#{table} SET graph = 'null'::jsonb")
+    end
+
+    for rest <- pages do
+      assert {:ok, _view, _html} = live(conn, Routes.path("/admin/automation" <> rest))
     end
 
     assert Repo.get!(Workflow, wf.uuid).status == "active"

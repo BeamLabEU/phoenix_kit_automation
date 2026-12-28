@@ -49,22 +49,31 @@ defmodule PhoenixKitAutomation.Triggers do
     with %Workflow{status: "active", active_version_uuid: v} = wf when not is_nil(v) <-
            Engine.repo().get(Workflow, workflow_uuid),
          %Version{graph: graph} <- Engine.repo().get(Version, v) do
-      if StoredGraph.damaged?(graph), do: StoredGraph.report(wf.uuid)
-      reg = Registry.all()
-
-      polled =
-        graph
-        |> Graph.triggers(reg)
-        |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
-
-      drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
-
-      polled
-      |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
-      |> Enum.sum()
+      # Nothing is known of its triggers, so their holds are left as they are.
+      if StoredGraph.damaged?(graph) do
+        StoredGraph.report(wf.uuid)
+        0
+      else
+        poll_graph(wf, graph, source)
+      end
     else
       _ -> 0
     end
+  end
+
+  defp poll_graph(wf, graph, source) do
+    reg = Registry.all()
+
+    polled =
+      graph
+      |> Graph.triggers(reg)
+      |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+
+    drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
+
+    polled
+    |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
+    |> Enum.sum()
   end
 
   # A hold is cleared by a later poll of its trigger. A trigger that was switched

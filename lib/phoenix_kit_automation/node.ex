@@ -87,6 +87,9 @@ defmodule PhoenixKitAutomation.Node do
   again frees a failed item's key, up to three failed runs). `wake: topic` (a PubSub
   topic) makes the poll run as soon as anything is broadcast there, so the
   tick only catches what a message missed.
+
+  The poll runs in a process of its own: it does not see the caller's process
+  dictionary, the locale among it.
   """
 
   require Logger
