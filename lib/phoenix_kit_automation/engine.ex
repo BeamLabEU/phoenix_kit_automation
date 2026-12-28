@@ -1412,8 +1412,17 @@ defmodule PhoenixKitAutomation.Engine do
     case describe_error(reason)["message"] do
       @unexplained -> nil
       "Not a list: " <> _ -> nil
-      words -> words |> Redact.settings() |> String.slice(0, 500)
+      words -> if String.valid?(words), do: one_line(words)
     end
+  end
+
+  # A service's words are its own: a line break or a control character in them
+  # must not read as another entry of the log.
+  defp one_line(words) do
+    words
+    |> Redact.settings()
+    |> String.replace(~r/[\p{Cc}\p{Zl}\p{Zp}]+/u, " ")
+    |> String.slice(0, 500)
   end
 
   @doc false

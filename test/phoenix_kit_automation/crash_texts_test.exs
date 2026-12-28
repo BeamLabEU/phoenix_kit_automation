@@ -437,6 +437,15 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
       refute log =~ String.duplicate("y", 501)
     end
 
+    test "keeps a service's words on their own line of the log", %{poll: poll} do
+      log =
+        poll.("refused\r\n12:00:00.000 [error] forged\tline\e[31m\u2028next\u0085end" <> <<0x7F>>)
+
+      assert log =~ "refused 12:00:00.000 [error] forged line [31m next end"
+
+      assert poll.({:http_error, <<255, 0, 254>>}) =~ "failed: :http_error"
+    end
+
     test "writes the kind alone of any other, and of an item's value", %{poll: poll} do
       for {refusal, kind} <- [
             {{:error, @leak}, "{:error, a string}"},
