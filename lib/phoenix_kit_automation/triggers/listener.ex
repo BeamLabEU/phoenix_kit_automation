@@ -65,7 +65,9 @@ defmodule PhoenixKitAutomation.Triggers.Listener do
         Triggers.wake_topics()
       rescue
         e ->
-          Logger.debug("[Automation] trigger topics not read: #{Exception.message(e)}")
+          # The class alone: a graph that does not load is quoted whole by the
+          # message, its nodes' settings included.
+          Logger.debug("[Automation] trigger topics not read: #{inspect(e.__struct__)}")
           state.topics
       end
 

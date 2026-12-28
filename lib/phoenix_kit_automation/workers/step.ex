@@ -5,8 +5,12 @@ defmodule PhoenixKitAutomation.Workers.Step do
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"step" => uuid} = args}) do
     case PhoenixKitAutomation.Engine.execute(uuid, force: args["force"] == true) do
-      {:error, reason} when reason not in [:not_found] -> {:error, inspect(reason, limit: 5)}
-      _ -> :ok
+      # The job keeps the text (`oban_jobs.errors`): the kind of the reason only.
+      {:error, reason} when reason not in [:not_found] ->
+        {:error, PhoenixKitAutomation.Log.kind_of(reason)}
+
+      _ ->
+        :ok
     end
   end
 

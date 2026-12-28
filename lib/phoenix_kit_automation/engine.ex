@@ -43,13 +43,15 @@ defmodule PhoenixKitAutomation.Engine do
 
   require Logger
 
-  alias PhoenixKitAutomation.{Graph, Node, Registry, Template}
+  alias PhoenixKitAutomation.{Crash, Graph, Log, Node, Registry, Template}
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Web.Redact
 
   @topic "phoenix_kit_automation"
 
   # How many workflows may start one another in a row ("Run a workflow").
   @max_depth 10
+  @unexplained "The node failed. The server log says what kind of failure it was."
 
   # ── public: starting ────────────────────────────────────────────────
 
@@ -748,9 +750,19 @@ defmodule PhoenixKitAutomation.Engine do
   defp next_number(nil), do: 1
   defp next_number(%Version{number: n}), do: n + 1
 
+  # The workflow can be deleted under an open editor: its foreign key then
+  # refuses the version, which is the workflow being gone.
   defp insert_numbered(v, number) do
-    case repo().insert(%{v | number: number}) do
+    changeset =
+      %{v | number: number}
+      |> Ecto.Changeset.change()
+      |> Ecto.Changeset.foreign_key_constraint(:workflow_uuid,
+        name: :phoenix_kit_automation_versions_workflow_uuid_fkey
+      )
+
+    case repo().insert(changeset) do
       {:ok, v} -> v
+      {:error, %{errors: [workflow_uuid: _]}} -> repo().rollback(:not_found)
       {:error, e} -> repo().rollback(e)
     end
   end
@@ -922,7 +934,7 @@ defmodule PhoenixKitAutomation.Engine do
 
     case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
-      {:exit, reason} -> {:error, {:exit, inspect(reason, limit: 5) |> String.slice(0, 300)}}
+      {:exit, reason} -> {:error, {:exit, Crash.exit_text(reason)}}
       nil -> {:error, :timeout}
     end
   end
@@ -953,7 +965,10 @@ defmodule PhoenixKitAutomation.Engine do
         other
 
       {:error, reason} ->
-        Logger.error("[Automation] completing step #{claimed.uuid} failed: #{inspect(reason)}")
+        Logger.error(
+          "[Automation] completing step #{claimed.uuid} failed: #{Log.kind_of(reason)}"
+        )
+
         {:error, reason}
     end
   end
@@ -1004,7 +1019,7 @@ defmodule PhoenixKitAutomation.Engine do
         add_cost(ctx.run, cost)
 
       {:error, reason} ->
-        update_step!(step, Map.put(base, :error, describe_error(reason)))
+        update_step!(step, Map.put(base, :error, step_error(ctx, step, reason)))
 
       _ ->
         update_step!(step, base)
@@ -1116,7 +1131,9 @@ defmodule PhoenixKitAutomation.Engine do
     do: {:wait, NaiveDateTime.truncate(dt, :second)}
 
   defp normalize({:error, reason}, _spec), do: {:error, reason}
-  defp normalize(other, _spec), do: {:error, {:fatal, {:bad_return, inspect(other, limit: 3)}}}
+  # Only the kind of what it answered is kept: it can be an item's contents.
+  defp normalize(other, _spec),
+    do: {:error, {:fatal, {:bad_return, {__MODULE__, Log.kind_of(other)}}}}
 
   defp normalize_port(port, value, spec) when is_binary(port) do
     if port in spec.outputs,
@@ -1124,7 +1141,8 @@ defmodule PhoenixKitAutomation.Engine do
       else: {:error, {:fatal, {:unknown_port, port}}}
   end
 
-  defp normalize_port(port, _value, _spec), do: {:error, {:fatal, {:unknown_port, inspect(port)}}}
+  defp normalize_port(port, _value, _spec),
+    do: {:error, {:fatal, {:unknown_port, Log.kind_of(port)}}}
 
   # The item that leaves the node.
   defp place(input, :__resume__, _spec, _node, _settings), do: input
@@ -1147,7 +1165,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp fail(ctx, step, spec, reason, base) do
     max = (spec && spec.max_attempts) || 1
     fatal? = match?({:fatal, _}, reason)
-    error = describe_error(reason)
+    error = step_error(ctx, step, reason)
 
     cond do
       not fatal? and step.attempt < max ->
@@ -1377,6 +1395,40 @@ defmodule PhoenixKitAutomation.Engine do
     |> repo().update_all(set: [status: "cancelled", updated_at: now_usec()])
   end
 
+  # What the step stores; a reason with no words of its own goes to the log,
+  # and so does the kind of an answer that was no result.
+  defp step_error(ctx, step, reason) do
+    error = describe_error(reason)
+
+    case reason do
+      {:fatal, {:bad_return, {__MODULE__, returned}}} ->
+        Log.failure("#{step_place(ctx, step)}, which returned #{returned},", reason)
+
+      _ ->
+        if error["message"] == @unexplained, do: Log.failure(step_place(ctx, step), reason)
+    end
+
+    error
+  end
+
+  defp step_place(ctx, step) do
+    node = Graph.node(ctx.graph, step.node_id)
+
+    "step #{step.uuid} of run #{step.run_uuid} of workflow " <>
+      "#{ctx.run.workflow_uuid} (node type #{node["type"]})"
+  end
+
+  @doc false
+  # The words of a reason, for a log; nil when it has none, or they would be an
+  # item's value.
+  def log_words(reason) do
+    case describe_error(reason)["message"] do
+      @unexplained -> nil
+      "Not a list: " <> _ -> nil
+      words -> words |> Redact.settings() |> String.slice(0, 500)
+    end
+  end
+
   @doc false
   def describe_error({:fatal, reason}), do: describe_error(reason)
   def describe_error(:timeout), do: %{"kind" => "timeout", "message" => "The node took too long"}
@@ -1437,8 +1489,12 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message({:unknown_port, port}),
     do: "The node answered on an output it does not have: #{port}"
 
-  defp error_message({:not_a_list, value}) when is_binary(value), do: "Not a list: " <> value
-  defp error_message({:not_a_list, value}), do: "Not a list: " <> inspect(value, limit: 10)
+  defp error_message({:not_a_list, value}) when is_binary(value),
+    do: "Not a list: " <> String.slice(value, 0, 500)
+
+  defp error_message({:not_a_list, value}),
+    do: "Not a list: " <> String.slice(inspect(value, limit: 10), 0, 500)
+
   defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
   defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
 
@@ -1450,20 +1506,38 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp error_message({:http_error, text}) when is_binary(text), do: "The call failed: " <> text
 
+  defp error_message({:not_a_trigger, _}), do: "The workflow's version has no such trigger"
+
+  defp error_message({:bad_return, _}), do: "The node returned something that is not a result"
+
+  # A provider's own sentence. Bytes that are no text, or a NUL the database
+  # refuses, are not one.
+  defp error_message(text) when is_binary(text) do
+    if text != "" and String.valid?(text) and not String.contains?(text, <<0>>),
+      do: String.slice(text, 0, 500),
+      else: @unexplained
+  end
+
   defp error_message(reason) do
     errors = Module.concat(["PhoenixKitAI", "Errors"])
 
     if Code.ensure_loaded?(errors) and function_exported?(errors, :message, 1) do
       ai_error_message(errors, reason)
     else
-      inspect(reason, limit: 8) |> String.slice(0, 500)
+      @unexplained
     end
   end
 
+  # The AI module's catalogue answers a reason it does not know with the term
+  # itself.
   defp ai_error_message(errors, reason) do
-    errors.message(reason)
+    message = errors.message(reason)
+
+    if is_binary(message) and not String.contains?(message, inspect(reason)),
+      do: message,
+      else: @unexplained
   rescue
-    _ -> inspect(reason, limit: 8) |> String.slice(0, 500)
+    _ -> @unexplained
   end
 
   # ── passing items on ────────────────────────────────────────────────

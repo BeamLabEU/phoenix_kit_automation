@@ -61,7 +61,16 @@ defmodule PhoenixKitAutomation.Node do
     * `{:wait, :decision}` — wait for a person (approve / reject ports);
     * `{:error, reason}` — failed; retried while `max_attempts` allows and
       the reason is not `{:fatal, _}`; then the `error` port when wired,
-      else the run fails.
+      else the run fails. To say something to the person, give the reason as
+      a string: it is stored and shown (cut at 500 characters). The engine's
+      and the built-in nodes' own reasons have words, and so may those the AI
+      module knows; any other term, an unknown atom included, is stored and
+      shown as a general sentence.
+
+  A raise, an exit or a throw is caught and fails the step. Its text is kept
+  only for a `RuntimeError` and for connection and transport errors; of
+  anything else only the class is stored, since many exceptions print the
+  whole term they failed on.
 
   With `output: :put` (actions) the result is placed in the item under the
   node's output key (its `output_key` setting, else the node id) and the rest
@@ -77,6 +86,8 @@ defmodule PhoenixKitAutomation.Node do
   topic) makes the poll run as soon as anything is broadcast there, so the
   tick only catches what a message missed.
   """
+
+  alias PhoenixKitAutomation.{Crash, Log}
 
   @enforce_keys [:key, :name]
   defstruct key: nil,
@@ -162,25 +173,49 @@ defmodule PhoenixKitAutomation.Node do
 
   @doc "Calls the node's run function, turning a raise or exit into an error."
   def call(%__MODULE__{run: nil}, _input, _settings, _ctx), do: {:error, {:fatal, :no_run}}
-  def call(%__MODULE__{run: run}, input, settings, ctx), do: invoke(run, [input, settings, ctx])
+
+  def call(%__MODULE__{run: run} = spec, input, settings, ctx),
+    do: invoke(run, [input, settings, ctx], place(spec, ctx))
 
   @doc "Calls a trigger's poll function."
   def poll(%__MODULE__{poll: nil}, _settings, cursor, _ctx), do: {:ok, [], cursor}
 
-  def poll(%__MODULE__{poll: poll}, settings, cursor, ctx),
-    do: invoke(poll, [settings, cursor, ctx])
+  def poll(%__MODULE__{poll: poll} = spec, settings, cursor, ctx),
+    do: invoke(poll, [settings, cursor, ctx], place(spec, ctx))
 
-  defp invoke({mod, fun}, args), do: safe(fn -> apply(mod, fun, args) end)
-  defp invoke({mod, fun, extra}, args), do: safe(fn -> apply(mod, fun, args ++ extra) end)
-  defp invoke(fun, args) when is_function(fun), do: safe(fn -> apply(fun, args) end)
+  defp invoke({mod, fun}, args, place), do: safe(fn -> apply(mod, fun, args) end, place)
 
-  defp safe(fun) do
+  defp invoke({mod, fun, extra}, args, place),
+    do: safe(fn -> apply(mod, fun, args ++ extra) end, place)
+
+  defp invoke(fun, args, place) when is_function(fun),
+    do: safe(fn -> apply(fun, args) end, place)
+
+  # What a crash is stored as and what the log gets of it: `Crash`.
+  defp safe(fun, place) do
     fun.()
   rescue
-    e -> {:error, {:raised, Exception.format_banner(:error, e) |> String.slice(0, 500)}}
+    e ->
+      Log.crash(place, "** (#{inspect(e.__struct__)})", __STACKTRACE__)
+      {:error, {:raised, Crash.banner(e)}}
   catch
-    :exit, reason -> {:error, {:exit, inspect(reason, limit: 5) |> String.slice(0, 300)}}
-    :throw, value -> {:error, {:throw, inspect(value, limit: 5) |> String.slice(0, 300)}}
+    :exit, reason ->
+      Log.crash(place, "exit #{Crash.exit_class(reason)}", __STACKTRACE__)
+      {:error, {:exit, Crash.exit_text(reason)}}
+
+    :throw, value ->
+      Log.crash(place, "throw of #{Log.kind_of(value)}", __STACKTRACE__)
+      {:error, {:throw, Log.kind_of(value)}}
+  end
+
+  # Where the log says a crash happened.
+  defp place(%__MODULE__{key: key}, ctx) do
+    ids =
+      for {field, label} <- [step_uuid: "step", run_uuid: "run", workflow_uuid: "workflow"],
+          uuid = ctx[field],
+          do: ", #{label} #{uuid}"
+
+    "a node of type #{key}" <> Enum.join(ids)
   end
 
   @doc "Options of a select field: a list, or `{m, f, a}` called now."

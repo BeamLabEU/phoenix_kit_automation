@@ -28,6 +28,20 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
+      %{key: "test.refusing", name: "Refusing", run: {__MODULE__, :refuse}},
+      %{key: "test.answering", name: "Answering", run: {__MODULE__, :answer}},
+      %{key: "test.leaking", name: "Leaking", run: {__MODULE__, :leak}},
+      %{key: "test.addressed", name: "Addressed", run: {__MODULE__, :raise_address}},
+      %{key: "test.clause", name: "Clause", run: {__MODULE__, :no_clause}},
+      %{key: "test.exiting", name: "Exiting", run: {__MODULE__, :exit_boom}},
+      %{key: "test.exiting_raise", name: "Exiting raise", run: {__MODULE__, :exit_raise}},
+      %{key: "test.throwing", name: "Throwing", run: {__MODULE__, :throw_map}},
+      %{
+        key: "test.leaking_feed",
+        name: "Leaking feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_leaking}
+      },
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
       %{
         key: "test.echo",
@@ -53,6 +67,12 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         poll: {__MODULE__, :poll_raising}
       },
       %{key: "test.raw_feed", name: "Raw feed", kind: :trigger, poll: {__MODULE__, :poll_raw}},
+      %{
+        key: "test.refusing_feed",
+        name: "Refusing feed",
+        kind: :trigger,
+        poll: {__MODULE__, :poll_refusing}
+      },
       %{
         key: "test.breaking_feed",
         name: "Breaking feed",
@@ -82,6 +102,38 @@ defmodule PhoenixKitAutomation.Test.Nodes do
 
   # A feed whose poll raises.
   def poll_raising(_settings, _cursor, _ctx), do: raise("a feed that breaks")
+
+  # A node that fails with the reason in the app env `:refusal`.
+  def refuse(_input, _s, _ctx),
+    do: {:error, Application.fetch_env!(:phoenix_kit_automation, :refusal)}
+
+  # A node that returns the app env `:answer`, whatever it is.
+  def answer(_input, _s, _ctx), do: Application.fetch_env!(:phoenix_kit_automation, :answer)
+
+  # Stands for a node's settings, a credential among them.
+  defp held, do: %{"api_key" => "sk-leak-77f"}
+
+  # A KeyError prints the whole map it looked in.
+  def leak(_input, _s, _ctx), do: {:ok, Map.fetch!(held(), "missing")}
+
+  def raise_address(_input, _s, _ctx),
+    do: raise("call https://user:sk-leak-77f@example.test/a?api_key=sk-leak-77f failed")
+
+  # A FunctionClauseError keeps the arguments in its stack.
+  def no_clause(_input, _s, _ctx), do: {:ok, String.upcase(held())}
+
+  def exit_boom(_input, _s, _ctx), do: exit({:boom, held()})
+
+  def exit_raise(_input, _s, _ctx),
+    do: exit({%KeyError{key: "missing", term: held()}, []})
+
+  def throw_map(_input, _s, _ctx), do: throw(held())
+
+  def poll_leaking(_settings, _cursor, _ctx), do: {:ok, [Map.fetch!(held(), "missing")], 1}
+
+  # A feed that answers with the reason in the app env `:refusal`.
+  def poll_refusing(_settings, _cursor, _ctx),
+    do: {:error, Application.fetch_env!(:phoenix_kit_automation, :refusal)}
 
   # The items in the app env `:raw_items`, as they are, on every poll until
   # they all start (the cursor then moves to their count).

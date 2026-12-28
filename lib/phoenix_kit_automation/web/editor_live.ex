@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   alias Phoenix.LiveView.JS
   alias PhoenixKitAutomation.{Cron, Triggers}
-  alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
 
   import PhoenixKitAutomation.Web.Helpers
@@ -403,7 +403,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            {:ok, wf} <- Workflows.update_settings(wf, settings) do
         {:noreply, assign(socket, wf: wf, page_title: wf.name)}
       else
-        _ -> {:noreply, put_flash(socket, :error, "Couldn't save: the name can't be empty.")}
+        {:error, changeset} ->
+          {:noreply, put_flash(socket, :error, meta_error(changeset))}
       end
     else
       {:noreply, socket}
@@ -426,7 +427,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            |> put_flash(:error, "Fix these first: " <> WorkflowsLive.problems_text(problems))}
 
         {:error, other} ->
-          {:noreply, put_flash(socket, :error, "Couldn't switch it on: #{inspect(other)}")}
+          {:noreply, put_flash(socket, :error, switch_on_error(other, socket.assigns.wf.uuid))}
       end
     else
       {:noreply, socket}
@@ -500,6 +501,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       {:error, message} when is_binary(message) ->
         {:noreply, assign(socket, when_form: Map.put(form, :error, message))}
 
+      # A draft that cannot be saved is a workflow that is gone.
+      {:error, %Ecto.Changeset{}} when form.activate ->
+        {:noreply,
+         socket
+         |> assign(when_form: nil)
+         |> put_flash(:error, switch_on_error(:not_found, socket.assigns.wf.uuid))}
+
       {:error, _} ->
         {:noreply,
          put_flash(
@@ -518,7 +526,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          {:ok, wf} <- Workflows.deactivate(socket.assigns.wf, actor(socket)) do
       {:noreply, assign(socket, wf: wf)}
     else
-      _ -> {:noreply, socket}
+      # Nothing to check in this change: only a deleted row refuses it.
+      {:error, _} ->
+        {:noreply,
+         put_flash(socket, :error, "Couldn't switch it off: the workflow no longer exists.")}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -569,7 +583,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
                 test: true
               })
             catch
-              kind, _ -> {:error, "The trigger failed (#{kind})"}
+              kind, _ -> {:error, {kind, nil}}
             end
 
           send(lv, {:sample, for_key, result})
@@ -650,6 +664,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp budget(_), do: nil
 
+  defp meta_error(changeset) do
+    if gone?(changeset),
+      do: "Couldn't save: the workflow no longer exists.",
+      else: "Couldn't save: the name can't be empty."
+  end
+
   # The trigger the "When it runs" dialog edits: the one asked for, else the first.
   defp trigger_for_dialog(socket, id) when is_binary(id) do
     reg = socket.assigns.registry
@@ -701,7 +721,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       {:error, reason} ->
         {:noreply,
-         assign(socket, test_error: "Couldn't start: " <> WorkflowsLive.reason_text(reason))}
+         assign(socket,
+           test_error:
+             "Couldn't start: " <>
+               WorkflowsLive.reason_text(reason, "a test run of #{socket.assigns.wf.uuid}")
+         )}
     end
   end
 
@@ -915,16 +939,52 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          sample_pick: nil
        )}
 
-  defp sample_arrived({:sample, _, other}, socket),
-    do:
-      {:noreply,
-       assign(socket,
-         fetching_sample: false,
-         run_after_fetch: false,
-         samples: [],
-         sample_pick: nil,
-         test_error: "The trigger failed: #{inspect(other, limit: 4)}"
-       )}
+  defp sample_arrived({:sample, {_, type, _}, other}, socket) do
+    where = "the test fetch of workflow #{socket.assigns.wf.uuid} (node type #{type})"
+
+    {:noreply,
+     assign(socket,
+       fetching_sample: false,
+       run_after_fetch: false,
+       samples: [],
+       sample_pick: nil,
+       test_error: trigger_error(other, where)
+     )}
+  end
+
+  # A trigger's own sentence is shown as it is, and a crash as a step's error
+  # would be (`Crash`). Any other reason is said in general words. All but the
+  # sentence go to the log.
+  defp trigger_error({:error, {kind, text}} = result, where)
+       when kind in [:raised, :exit, :throw] and is_binary(text) do
+    Log.failure(where, result)
+
+    case kind do
+      :raised -> "The trigger failed: " <> text
+      :exit -> "The trigger failed: it crashed: " <> text
+      :throw -> "The trigger failed: it threw " <> text
+    end
+  end
+
+  defp trigger_error({:error, {kind, _}} = result, where)
+       when kind in [:raised, :exit, :throw, :error] do
+    Log.failure(where, result)
+    "The trigger failed: it crashed. The server log says what kind of failure it was."
+  end
+
+  defp trigger_error({:error, message} = result, where)
+       when is_binary(message) and message != "" do
+    if String.valid?(message),
+      do: "The trigger failed: " <> String.slice(message, 0, 300),
+      else: unexplained_trigger_error(result, where)
+  end
+
+  defp trigger_error(result, where), do: unexplained_trigger_error(result, where)
+
+  defp unexplained_trigger_error(result, where) do
+    Log.failure(where, result)
+    "The trigger failed. The server log says what kind of failure it was."
+  end
 
   # The picked item keeps its mark where it is in the new list, if it is.
   defp still_at(%{sample_pick: i, samples: [_ | _] = old}, samples) when is_integer(i) do
@@ -1009,7 +1069,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
        |> clean_selection()
        |> assign_display()}
     else
-      _ -> {:noreply, socket}
+      {:error, %Ecto.Changeset{}} = refused ->
+        {:noreply, commit_saved(socket, socket.assigns.graph, socket.assigns.graph, refused)}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -1152,10 +1216,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp clip_nodes(_), do: []
-
-  defp error_message(%{"error" => %{"message" => m}}) when is_binary(m), do: m
-  defp error_message(%{"error" => m}) when is_binary(m), do: m
-  defp error_message(_), do: nil
 
   @impl true
   def render(assigns) do
@@ -1596,7 +1656,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: "#{@step.duration_ms} ms"}</span>
         <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
       </div>
-      <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{@step.error["message"] || pretty(@step.error)}</div>
+      <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{error_words(@step.error)}</div>
       <.json_block label="Input" value={@step.input} open={false} />
       <.json_block :if={@step.output} label={"Output" <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
     </div>
@@ -1730,7 +1790,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </button>
         <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel">Cancel</button>
       </div>
-      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_message(@test_run.error) || pretty(@test_run.error)}</div>
+      <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_words(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
         <li :for={{id, steps} <- in_run_order(@test_steps)} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
           <.run_badge status={List.last(steps).status} />
@@ -1866,7 +1926,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     "Ecto.ConstraintError" => "the database refused the run"
   }
 
-  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed: #{tag}")
+  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed; see the server log")
 
   attr(:form, :map, required: true)
   attr(:zone, :string, default: nil)

@@ -16,6 +16,9 @@ defmodule PhoenixKitAutomation.Workflows do
 
   defp repo, do: Engine.repo()
 
+  # A row deleted meanwhile is an error on the changeset, not a raise.
+  defp update_row(changeset), do: repo().update(changeset, stale_error_field: :uuid)
+
   # ── workflows ──
 
   def list(opts \\ []) do
@@ -42,20 +45,34 @@ defmodule PhoenixKitAutomation.Workflows do
     |> tap(&changed/1)
   end
 
+  @doc "Changes the workflow. One deleted meanwhile is `{:error, changeset}`."
   def update(%Workflow{} = wf, attrs) do
     attrs = Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
-    wf |> Workflow.changeset(attrs) |> repo().update() |> tap(&changed/1)
+    changeset = Workflow.changeset(wf, attrs)
+
+    # An update with nothing to change writes nothing and does not look for the
+    # row, so it is not announced either: an open editor of a deleted workflow
+    # would leave the page on that news.
+    changeset
+    |> update_row()
+    |> tap(&if(changeset.changes != %{}, do: changed(&1)))
   end
 
-  @doc "Saves the draft graph (any shape the editor produces; checked on activation)."
+  @doc """
+  Saves the draft graph (any shape the editor produces; checked on
+  activation). A workflow deleted meanwhile is `{:error, changeset}`.
+  """
   def save_graph(%Workflow{} = wf, graph) do
-    wf |> Ecto.Changeset.change(graph: graph) |> repo().update() |> tap(&changed/1)
+    wf
+    |> Ecto.Changeset.change(graph: graph)
+    |> update_row()
+    |> tap(&changed/1)
   end
 
   def update_settings(%Workflow{} = wf, settings) do
     wf
     |> Ecto.Changeset.change(settings: Map.merge(wf.settings || %{}, settings))
-    |> repo().update()
+    |> update_row()
     |> tap(&changed/1)
   end
 
@@ -166,7 +183,7 @@ defmodule PhoenixKitAutomation.Workflows do
   def deactivate(%Workflow{} = wf, actor \\ nil) do
     wf
     |> Ecto.Changeset.change(status: "paused")
-    |> repo().update()
+    |> update_row()
     |> tap(&changed/1)
     |> tap(fn
       {:ok, _} -> log(wf, "deactivated", actor, %{})

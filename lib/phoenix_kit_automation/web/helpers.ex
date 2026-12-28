@@ -5,7 +5,8 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
-  alias PhoenixKitAutomation.Json
+  alias PhoenixKitAutomation.{Crash, Json, Log}
+  alias PhoenixKitAutomation.Web.Redact
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -27,6 +28,117 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   rescue
     _ -> nil
   end
+
+  @doc """
+  Why the workflow `uuid` could not be switched on, in words. A reason with
+  no words of its own goes to the log.
+  """
+  def switch_on_error(:not_found, _uuid),
+    do: "Couldn't switch it on: the workflow no longer exists."
+
+  def switch_on_error(:version_not_found, _uuid),
+    do:
+      "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+
+  def switch_on_error(reason, uuid) do
+    Log.failure("switching on workflow #{uuid}", reason)
+    "Couldn't switch it on. The server log says what kind of failure it was."
+  end
+
+  @doc "Whether a write was refused because the row had been deleted."
+  def gone?(%Ecto.Changeset{errors: errors}), do: match?({_, [stale: true]}, errors[:uuid])
+
+  @unrecorded "The node failed. The reason was not recorded in words."
+
+  @call "The call failed: "
+  @port "The node answered on an output it does not have: "
+
+  # What an HTTP client says when it refuses a request, quoting what was sent.
+  @quotes_the_request [
+    "invalid value for header",
+    "invalid header name",
+    "invalid request target",
+    " for url: "
+  ]
+
+  @doc """
+  The stored error of a step or a run, as the screen says it. Rows written by
+  earlier releases can hold `inspect/1` of the reason as the message.
+  """
+  def error_words(%{"error" => %{} = error}), do: error_words(error)
+
+  # A crash stored by an earlier release carries the exception's whole text.
+  def error_words(%{"kind" => kind, "message" => message})
+      when kind in ["raised", "exit", "throw"] and is_binary(message),
+      do: Crash.stored(kind, message) || @unrecorded
+
+  # Earlier releases kept the client's whole text here, or `inspect/1` of the
+  # reason (cut at 200 characters).
+  def error_words(%{"kind" => "http_error", "message" => @call <> text}) do
+    if String.contains?(text, @quotes_the_request) or stored_value?(text, 200),
+      do: @unrecorded,
+      else: @call <> Redact.settings(text)
+  end
+
+  def error_words(%{"kind" => "unknown_port", "message" => @port <> port}),
+    do: if(stored_value?(port, 500), do: @unrecorded, else: @port <> port)
+
+  def error_words(%{"message" => message} = error) when is_binary(message),
+    do: if(stored_term?(message, error["kind"]), do: @unrecorded, else: message)
+
+  def error_words(%{"error" => message}) when is_binary(message), do: message
+  def error_words(error), do: pretty(error)
+
+  # A term holding values, as opposed to the kind of one.
+  defp stored_value?(text, cut), do: term?(text, cut) and not Log.kind?(text)
+
+  # A Fail node's text is the author's own, whatever it looks like.
+  defp stored_term?(_message, "stopped"), do: false
+
+  # Earlier releases stored `inspect/1` of the reason, and the AI module's
+  # catalogue puts the same after "Unexpected error: ".
+  defp stored_term?("Unexpected error: " <> rest, _kind),
+    do: term?(rest, 500) or rest =~ ~r/\A:[\w?!]+\z/
+
+  defp stored_term?(message, kind) do
+    # An atom is stored as its own name, a module without the "Elixir." part.
+    message == ":#{kind}" or "Elixir." <> message == "#{kind}" or term?(message, 500)
+  end
+
+  # Whether the whole message is one term as `inspect/1` writes it, or one cut
+  # off where the text was (`cut` characters). A sentence that only starts
+  # with a bracket ("{name} is missing") is not.
+  defp term?("#" <> _ = message, cut) do
+    message =~ ~r/\A#[A-Z][\w.]*</ and
+      (String.ends_with?(message, ">") or String.length(message) >= cut)
+  end
+
+  defp term?("<<" <> _ = message, cut),
+    do: String.ends_with?(message, ">>") or String.length(message) >= cut
+
+  defp term?(message, cut) do
+    # A JSON object, as a service answers, is no term of ours: `inspect/1`
+    # never writes `{"key":`.
+    if message =~ ~r/\A(\{|\[|%([A-Z][\w.]*)?\{|MapSet\.new\()/ and
+         not (message =~ ~r/\A(\[\s*)?\{\s*"(?:[^"\\]|\\.)*"\s*:/) do
+      # Brackets inside a string do not count.
+      bare = String.replace(message, ~r/"(?:\\.|[^"\\])*(?:"|\z)/s, ~s(""))
+
+      case closed_at(String.to_charlist(bare), 0) do
+        :open -> String.length(message) >= cut
+        rest -> rest == []
+      end
+    else
+      false
+    end
+  end
+
+  # What follows the bracket that closes the first one opened, or `:open`.
+  defp closed_at([], _depth), do: :open
+  defp closed_at([c | rest], depth) when c in ~c"{[(", do: closed_at(rest, depth + 1)
+  defp closed_at([c | rest], 1) when c in ~c"}])", do: rest
+  defp closed_at([c | rest], depth) when c in ~c"}])", do: closed_at(rest, depth - 1)
+  defp closed_at([_ | rest], depth), do: closed_at(rest, depth)
 
   attr(:status, :string, required: true)
   attr(:class, :string, default: "")

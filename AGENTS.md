@@ -48,6 +48,7 @@ lib/phoenix_kit_automation/
   nodes/builtin.ex                Automation's own nodes
   template.ex, condition.ex       {{ placeholders }} / the rules of If and Filter
   cron.ex, url_guard.ex, json.ex  schedules in the site's clock / which addresses HTTP may call / JSON that answers instead of raising
+  log.ex, crash.ex                what the log may say of a reason (its kind) / what may be said of a raise, exit or throw
   templates.ex                    ready-made workflows
   migrations.ex, expected_schema.ex   the chain / its generated manifest
   paths.ex                        every page's address
