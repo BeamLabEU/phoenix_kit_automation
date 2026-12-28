@@ -643,7 +643,11 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
             {"error", ~s(Unexpected error: "model" is not available)},
             {"error", "{:name} is not filled in"},
             {"error", "%{name} is missing"},
-            {"error", "[1/3] the step failed [retry]"}
+            {"error", "[1/3] the step failed [retry]"},
+            {"error", ~s({"error": "rate limited"})},
+            {"error", ~s({"error":{"code":429}})},
+            {"error", ~s([{"code": 429}])},
+            {"error", ~s(Unexpected error: {"error": "rate limited"})}
           ] do
         assert Helpers.error_words(%{"kind" => kind, "message" => message}) == message
       end

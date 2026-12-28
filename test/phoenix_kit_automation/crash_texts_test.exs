@@ -6,7 +6,7 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
   import ExUnit.CaptureLog
 
   alias PhoenixKit.Utils.Routes
-  alias PhoenixKitAutomation.{Engine, Triggers, Workflows}
+  alias PhoenixKitAutomation.{Crash, Engine, Log, Triggers, Workflows}
   alias PhoenixKitAutomation.Nodes.Builtin
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step}
   alias PhoenixKitAutomation.Test.Repo
@@ -207,6 +207,23 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
 
     assert call.(%Req.HTTPError{protocol: :http1, reason: {:invalid_header_value, "a", @leak}}) ==
              {:error, {:http_error, "Req.HTTPError"}}
+  end
+
+  test "what is stored today is shown as it is" do
+    for reason <- [:killed, :ok?, URI, self(), make_ref(), {self(), 1}, "s", 42, %{}, [1]] do
+      for {kind, message} <- [
+            {"exit", "The node crashed: " <> Crash.exit_text(reason)},
+            {"throw", "The node threw: " <> Log.kind_of(reason)}
+          ] do
+        assert Helpers.error_words(%{"kind" => kind, "message" => message}) == message
+      end
+    end
+
+    for exception <- [%RuntimeError{message: "see https://u:p@h.test/?token=t"}, %KeyError{}] do
+      message = Crash.banner(exception)
+
+      assert Helpers.error_words(%{"kind" => "raised", "message" => message}) == message
+    end
   end
 
   describe "a crash an earlier release stored" do

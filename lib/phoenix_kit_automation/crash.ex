@@ -22,6 +22,9 @@ defmodule PhoenixKitAutomation.Crash do
 
   @max 500
 
+  # What `Log.kind_of/1` calls a value that has no name of its own.
+  @kinds ["a string", "a map", "a list", "a number", "a tuple", "a value of another type"]
+
   @doc "An exception as it is stored and shown: its class, and its text if it may be."
   def banner(%module{} = exception) do
     case words(exception) do
@@ -70,10 +73,9 @@ defmodule PhoenixKitAutomation.Crash do
   end
 
   def stored("throw", "The node threw: " <> rest) do
-    kinds =
-      ~r/\A(a string|a map|a list|a number|a tuple|a value of another type|:[\w?!.]+|nil|true|false|[A-Z][\w.]*)\z/
-
-    if rest =~ kinds, do: "The node threw: " <> rest
+    # A kind, an atom or a module: never the value itself.
+    if rest in @kinds or rest =~ ~r/\A(:[\w?!.@]+|nil|true|false|[A-Z][\w.]*)\z/,
+      do: "The node threw: " <> rest
   end
 
   def stored(_kind, _message), do: nil
@@ -91,8 +93,7 @@ defmodule PhoenixKitAutomation.Crash do
 
   defp stored_exit(rest) do
     cond do
-      rest =~ ~r/\A:?[a-z_]\w*\z/i -> rest
-      rest in ["a string", "a map", "a list", "a number", "a tuple"] -> rest
+      rest in @kinds or rest =~ ~r/\A:?[a-z_][\w.?!@]*\z/i -> rest
       found = Regex.run(~r/\A\{*%([A-Z][\w.]*)\{/, rest) -> "** (#{Enum.at(found, 1)})"
       found = Regex.run(~r/\A\{+:([a-z_]\w*)[,}]/, rest) -> Enum.at(found, 1)
       true -> nil

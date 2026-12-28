@@ -89,7 +89,10 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   defp term?("<<" <> _ = message), do: String.ends_with?(message, ">>") or cut?(message)
 
   defp term?(message) do
-    if message =~ ~r/\A(\{|\[|%([A-Z][\w.]*)?\{|MapSet\.new\()/ do
+    # A JSON object, as a service answers, is no term of ours: `inspect/1`
+    # never writes `{"key":`.
+    if message =~ ~r/\A(\{|\[|%([A-Z][\w.]*)?\{|MapSet\.new\()/ and
+         not (message =~ ~r/\A(\[\s*)?\{\s*"(?:[^"\\]|\\.)*"\s*:/) do
       # Brackets inside a string do not count.
       bare = String.replace(message, ~r/"(?:\\.|[^"\\])*(?:"|\z)/s, ~s(""))
 
