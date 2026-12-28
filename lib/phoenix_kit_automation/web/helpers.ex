@@ -6,6 +6,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.TimeZone
   alias PhoenixKitAutomation.{Crash, Json, Log}
+  alias PhoenixKitAutomation.Web.Redact
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -49,6 +50,17 @@ defmodule PhoenixKitAutomation.Web.Helpers do
 
   @unrecorded "The node failed. The reason was not recorded in words."
 
+  @call "The call failed: "
+  @port "The node answered on an output it does not have: "
+
+  # What an HTTP client says when it refuses a request, quoting what was sent.
+  @quotes_the_request [
+    "invalid value for header",
+    "invalid header name",
+    "invalid request target",
+    " for url: "
+  ]
+
   @doc """
   The stored error of a step or a run, as the screen says it. Rows written by
   earlier releases can hold `inspect/1` of the reason as the message.
@@ -60,11 +72,25 @@ defmodule PhoenixKitAutomation.Web.Helpers do
       when kind in ["raised", "exit", "throw"] and is_binary(message),
       do: Crash.stored(kind, message) || @unrecorded
 
+  # Earlier releases kept the client's whole text here, or `inspect/1` of the
+  # reason (cut at 200 characters).
+  def error_words(%{"kind" => "http_error", "message" => @call <> text}) do
+    if String.contains?(text, @quotes_the_request) or stored_value?(text, 200),
+      do: @unrecorded,
+      else: @call <> Redact.settings(text)
+  end
+
+  def error_words(%{"kind" => "unknown_port", "message" => @port <> port}),
+    do: if(stored_value?(port, 500), do: @unrecorded, else: @port <> port)
+
   def error_words(%{"message" => message} = error) when is_binary(message),
     do: if(stored_term?(message, error["kind"]), do: @unrecorded, else: message)
 
   def error_words(%{"error" => message}) when is_binary(message), do: message
   def error_words(error), do: pretty(error)
+
+  # A term holding values, as opposed to the kind of one.
+  defp stored_value?(text, cut), do: term?(text, cut) and not Log.kind?(text)
 
   # A Fail node's text is the author's own, whatever it looks like.
   defp stored_term?(_message, "stopped"), do: false
@@ -72,23 +98,25 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   # Earlier releases stored `inspect/1` of the reason, and the AI module's
   # catalogue puts the same after "Unexpected error: ".
   defp stored_term?("Unexpected error: " <> rest, _kind),
-    do: term?(rest) or rest =~ ~r/\A:[\w?!]+\z/
+    do: term?(rest, 500) or rest =~ ~r/\A:[\w?!]+\z/
 
   defp stored_term?(message, kind) do
     # An atom is stored as its own name, a module without the "Elixir." part.
-    message == ":#{kind}" or "Elixir." <> message == "#{kind}" or term?(message)
+    message == ":#{kind}" or "Elixir." <> message == "#{kind}" or term?(message, 500)
   end
 
   # Whether the whole message is one term as `inspect/1` writes it, or one cut
-  # off where the message was (500 characters). A sentence that only starts
+  # off where the text was (`cut` characters). A sentence that only starts
   # with a bracket ("{name} is missing") is not.
-  defp term?("#" <> _ = message) do
-    message =~ ~r/\A#[A-Z][\w.]*</ and (String.ends_with?(message, ">") or cut?(message))
+  defp term?("#" <> _ = message, cut) do
+    message =~ ~r/\A#[A-Z][\w.]*</ and
+      (String.ends_with?(message, ">") or String.length(message) >= cut)
   end
 
-  defp term?("<<" <> _ = message), do: String.ends_with?(message, ">>") or cut?(message)
+  defp term?("<<" <> _ = message, cut),
+    do: String.ends_with?(message, ">>") or String.length(message) >= cut
 
-  defp term?(message) do
+  defp term?(message, cut) do
     # A JSON object, as a service answers, is no term of ours: `inspect/1`
     # never writes `{"key":`.
     if message =~ ~r/\A(\{|\[|%([A-Z][\w.]*)?\{|MapSet\.new\()/ and
@@ -97,15 +125,13 @@ defmodule PhoenixKitAutomation.Web.Helpers do
       bare = String.replace(message, ~r/"(?:\\.|[^"\\])*(?:"|\z)/s, ~s(""))
 
       case closed_at(String.to_charlist(bare), 0) do
-        :open -> cut?(message)
+        :open -> String.length(message) >= cut
         rest -> rest == []
       end
     else
       false
     end
   end
-
-  defp cut?(message), do: String.length(message) >= 500
 
   # What follows the bracket that closes the first one opened, or `:open`.
   defp closed_at([], _depth), do: :open

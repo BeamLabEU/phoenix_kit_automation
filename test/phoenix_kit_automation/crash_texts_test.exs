@@ -233,20 +233,66 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
              {:error, {:http_error, "Req.HTTPError"}}
   end
 
-  test "what is stored today is shown as it is" do
-    for reason <- [:killed, :ok?, URI, self(), make_ref(), {self(), 1}, "s", 42, %{}, [1]] do
-      for {kind, message} <- [
-            {"exit", "The node crashed: " <> Crash.exit_text(reason)},
-            {"throw", "The node threw: " <> Log.kind_of(reason)}
-          ] do
-        assert Helpers.error_words(%{"kind" => kind, "message" => message}) == message
-      end
+  test "whatever is stored today is shown as it is" do
+    reasons = [
+      :killed,
+      :enoent,
+      :exit,
+      :ok?,
+      :done!,
+      :"two words",
+      :"a.b",
+      :+,
+      :&&,
+      :{},
+      :%{},
+      :<<>>,
+      :node@host,
+      nil,
+      true,
+      URI,
+      :"Elixir.a b",
+      {:error, :enoent},
+      {:error, :exit},
+      {:error, :"two words"},
+      {:fatal, {:error, "x"}},
+      {:error, %{}},
+      {:error, URI},
+      {:raised, "** (KeyError) x"},
+      {:raised, 1},
+      {:a, 1},
+      {:a, 1, 2},
+      {"x", 1},
+      {self(), 1},
+      {},
+      "s",
+      <<255>>,
+      %{},
+      [1],
+      [1 | 2],
+      42,
+      1.5,
+      <<1::3>>,
+      MapSet.new(),
+      self(),
+      make_ref(),
+      &is_atom/1
+    ]
+
+    for reason <- reasons,
+        stored <- [
+          Engine.describe_error({:exit, Crash.exit_text(reason)}),
+          Engine.describe_error({:throw, Log.kind_of(reason)}),
+          Engine.describe_error({:http_error, Log.kind_of(reason)}),
+          Engine.describe_error({:unknown_port, Log.kind_of(reason)})
+        ] do
+      assert Helpers.error_words(stored) == stored["message"]
     end
 
     for exception <- [%RuntimeError{message: "see https://u:p@h.test/?token=t"}, %KeyError{}] do
-      message = Crash.banner(exception)
+      stored = Engine.describe_error({:raised, Crash.banner(exception)})
 
-      assert Helpers.error_words(%{"kind" => "raised", "message" => message}) == message
+      assert Helpers.error_words(stored) == stored["message"]
     end
   end
 
@@ -288,6 +334,119 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
             {"throw", ~s|The node threw: %{"k" => "#{@leak}"}|}
           ] do
         assert Helpers.error_words(%{"kind" => kind, "message" => message}) == @unrecorded
+      end
+    end
+  end
+
+  describe "an HTTP or port failure an earlier release stored" do
+    @http "The call failed: "
+    @port "The node answered on an output it does not have: "
+
+    test "hides a client's text that quotes what was sent" do
+      for text <- [
+            ~s|invalid value for header (only printable ASCII characters are allowed) "authorization": "Bearer #{@leak}\\n"|,
+            ~s|invalid value for header "authorization": "Bearer #{@leak}"|,
+            ~s|invalid header name: "#{@leak}:"|,
+            ~s|invalid request target: "/x?api_key=#{@leak}"|,
+            "scheme is required for url: //u:#{@leak}@h.test"
+          ] do
+        stored = %{"kind" => "http_error", "message" => @http <> text}
+
+        assert Helpers.error_words(stored) == @unrecorded
+      end
+    end
+
+    test "hides a term" do
+      cut = String.slice(inspect({:weird, @leak <> String.duplicate("z", 300)}), 0, 200)
+
+      for {kind, message} <- [
+            {"http_error", @http <> ~s|{:weird, "#{@leak}"}|},
+            {"http_error", @http <> cut},
+            {"http_error", @http <> ~s|%{"token" => "#{@leak}"}|},
+            {"unknown_port", @port <> ~s|{:a, "#{@leak}"}|},
+            {"unknown_port", @port <> ~s|%{"k" => "#{@leak}"}|}
+          ] do
+        assert Helpers.error_words(%{"kind" => kind, "message" => message}) == @unrecorded
+      end
+    end
+
+    test "keeps the ordinary texts and a port's name, addresses masked" do
+      for {kind, message} <- [
+            {"http_error", @http <> "timeout"},
+            {"http_error", @http <> "the answer says it is br but can't be read as that"},
+            {"http_error", @http <> "TLS client: received SERVER ALERT: Fatal - Bad Certificate"},
+            {"http_error", @http <> "{name} is missing"},
+            {"unknown_port", @port <> "done"},
+            {"unknown_port", @port <> ":done"}
+          ] do
+        assert Helpers.error_words(%{"kind" => kind, "message" => message}) == message
+      end
+
+      stored = %{"kind" => "http_error", "message" => @http <> "no route to https://u:p@h.test/"}
+
+      assert Helpers.error_words(stored) == @http <> "no route to https://••••@h.test/"
+    end
+  end
+
+  test "an old text cut inside an address does not show what stood after the host" do
+    head = "** (RuntimeError) "
+    tail = " https://user:" <> @leak
+    message = head <> String.duplicate("a", 500 - String.length(head <> tail)) <> tail
+    assert String.length(message) == 500
+
+    shown = Helpers.error_words(%{"kind" => "raised", "message" => message})
+
+    refute shown =~ @leak
+    assert String.ends_with?(shown, " https://••••")
+
+    whole = "** (RuntimeError) no answer from https://example.test"
+    assert Helpers.error_words(%{"kind" => "raised", "message" => whole}) == whole
+  end
+
+  describe "an ordinary poll that fails" do
+    setup do
+      on_exit(fn -> Application.delete_env(:phoenix_kit_automation, :refusal) end)
+
+      wf =
+        workflow(
+          graph([{"start", "test.refusing_feed", %{}}, {"d1", "test.double", %{}}], [
+            {"start", "out", "d1"}
+          ])
+        )
+
+      poll = fn refusal ->
+        Application.put_env(:phoenix_kit_automation, :refusal, refusal)
+        capture_log(fn -> Triggers.poll(wf.uuid, :tick) end)
+      end
+
+      %{wf: wf, poll: poll}
+    end
+
+    test "says in the log a reason it has words for", %{wf: wf, poll: poll} do
+      log = poll.({:http_status, 401})
+      assert log =~ "The address answered with HTTP 401"
+      assert log =~ wf.uuid
+      assert log =~ "trigger start"
+
+      log = poll.("the mailbox at https://u:#{@leak}@h.test/ is closed")
+      assert log =~ "the mailbox at https://••••@h.test/ is closed"
+      refute log =~ @leak
+
+      log = poll.(String.duplicate("y", 600))
+      assert log =~ String.duplicate("y", 500)
+      refute log =~ String.duplicate("y", 501)
+    end
+
+    test "writes the kind alone of any other, and of an item's value", %{poll: poll} do
+      for {refusal, kind} <- [
+            {{:error, @leak}, "{:error, a string}"},
+            {{:weird, %{"k" => @leak}}, ":weird"},
+            {{:not_a_list, @leak}, ":not_a_list"},
+            {{:fatal, {:not_a_list, %{"k" => @leak}}}, "{:fatal, :not_a_list}"}
+          ] do
+        log = poll.(refusal)
+        assert log =~ "failed: " <> kind
+        refute log =~ @leak
       end
     end
   end

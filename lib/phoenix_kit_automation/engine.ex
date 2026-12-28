@@ -45,6 +45,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   alias PhoenixKitAutomation.{Crash, Graph, Log, Node, Registry, Template}
   alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Web.Redact
 
   @topic "phoenix_kit_automation"
 
@@ -1415,6 +1416,17 @@ defmodule PhoenixKitAutomation.Engine do
 
     "step #{step.uuid} of run #{step.run_uuid} of workflow " <>
       "#{ctx.run.workflow_uuid} (node type #{node["type"]})"
+  end
+
+  @doc false
+  # The words of a reason, for a log; nil when it has none, or they would be an
+  # item's value.
+  def log_words(reason) do
+    case describe_error(reason)["message"] do
+      @unexplained -> nil
+      "Not a list: " <> _ -> nil
+      words -> words |> Redact.settings() |> String.slice(0, 500)
+    end
   end
 
   @doc false

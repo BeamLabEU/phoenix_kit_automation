@@ -22,9 +22,6 @@ defmodule PhoenixKitAutomation.Crash do
 
   @max 500
 
-  # What `Log.kind_of/1` calls a value that has no name of its own.
-  @kinds ["a string", "a map", "a list", "a number", "a tuple", "a value of another type"]
-
   @doc "An exception as it is stored and shown: its class, and its text if it may be."
   def banner(%module{} = exception) do
     case words(exception) do
@@ -74,18 +71,27 @@ defmodule PhoenixKitAutomation.Crash do
 
   def stored("throw", "The node threw: " <> rest) do
     # A kind, an atom or a module: never the value itself.
-    if rest in @kinds or rest =~ ~r/\A(:[\w?!.@]+|nil|true|false|[A-Z][\w.]*)\z/,
-      do: "The node threw: " <> rest
+    if Log.kind?(rest), do: "The node threw: " <> rest
   end
 
   def stored(_kind, _message), do: nil
 
   defp stored_banner(message) do
     case Regex.run(~r/\A\*\* \(([A-Z][\w.]*)\)(.*)\z/s, message) do
-      [_, name, rest] when name in @own_names -> "** (#{name})" <> Redact.settings(rest)
+      [_, name, rest] when name in @own_names -> "** (#{name})" <> masked(rest, message)
       [_, name, _] -> "** (#{name})"
       nil -> nil
     end
+  end
+
+  # A text an earlier release cut off (at 500 characters) can end inside an
+  # address, before the "@" the mask looks for.
+  defp masked(rest, message) do
+    shown = Redact.settings(rest)
+
+    if String.length(message) >= @max,
+      do: String.replace(shown, ~r{(https?://)(?!••••)[^/?#\s]*\z}i, "\\1••••"),
+      else: shown
   end
 
   # An earlier release stored `inspect/1` of the exit reason.
@@ -93,7 +99,7 @@ defmodule PhoenixKitAutomation.Crash do
 
   defp stored_exit(rest) do
     cond do
-      rest in @kinds or rest =~ ~r/\A:?[a-z_][\w.?!@]*\z/i -> rest
+      Log.kind?(rest) or rest =~ ~r/\A[a-z_]\w*[?!]?\z/i -> rest
       found = Regex.run(~r/\A\{*%([A-Z][\w.]*)\{/, rest) -> "** (#{Enum.at(found, 1)})"
       found = Regex.run(~r/\A\{+:([a-z_]\w*)[,}]/, rest) -> Enum.at(found, 1)
       true -> nil
@@ -105,5 +111,11 @@ defmodule PhoenixKitAutomation.Crash do
 
   defp words(_), do: nil
 
-  defp name(atom), do: atom |> inspect() |> String.trim_leading(":")
+  # A plain name stands without its colon. Any other atom keeps it, so it is
+  # told from a string an earlier release stored.
+  defp name(atom) do
+    full = inspect(atom)
+    plain = String.trim_leading(full, ":")
+    if plain =~ ~r/\A[A-Za-z_]\w*[?!]?\z/, do: plain, else: full
+  end
 end

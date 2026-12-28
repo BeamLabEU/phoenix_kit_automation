@@ -239,13 +239,22 @@ defmodule PhoenixKitAutomation.Triggers do
         result(detail?, started, why(items, started, failed?, cursor == new_cursor))
 
       {:error, reason} ->
-        Log.failure("trigger #{node["id"]} of #{wf.uuid}", reason)
+        log_poll_failure("trigger #{node["id"]} of #{wf.uuid}", reason)
 
         result(detail?, 0, :failed)
 
       other ->
         Logger.warning("[Automation] trigger #{node["id"]} returned #{Log.kind_of(other)}")
         result(detail?, 0, :failed)
+    end
+  end
+
+  # Nothing else shows why a poll failed: a reason with words is written in
+  # them, of any other its kind.
+  defp log_poll_failure(what, reason) do
+    case Engine.log_words(reason) do
+      nil -> Log.failure(what, reason)
+      words -> Logger.warning("[Automation] #{what} failed: #{words}")
     end
   end
 

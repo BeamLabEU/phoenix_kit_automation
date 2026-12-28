@@ -3,6 +3,9 @@ defmodule PhoenixKitAutomation.Log do
 
   require Logger
 
+  # What `kind_of/1` calls a value that has no name of its own.
+  @nameless ["a string", "a map", "a list", "a number", "a tuple", "a value of another type"]
+
   @doc """
   Writes to the log that something failed for a reason the screen does not
   show. `what` says where; of the reason only its kind is written, never what
@@ -40,6 +43,20 @@ defmodule PhoenixKitAutomation.Log do
   def kind_of(list) when is_list(list), do: "a list"
   def kind_of(number) when is_number(number), do: "a number"
   def kind_of(_), do: "a value of another type"
+
+  @doc "Whether a text is one `kind_of/1` writes: it holds no value."
+  def kind?("{:error, " <> rest), do: wrapped?(rest)
+  def kind?("{:fatal, " <> rest), do: wrapped?(rest)
+  def kind?("{:raised, " <> rest), do: rest =~ ~r/\A([A-Z][\w.]*|unnamed)\}\z/
+
+  def kind?(text) when text in @nameless, do: true
+
+  # `inspect/1` of an atom: `:name`, `:"two words"`, `nil`, a module's name.
+  def kind?(text),
+    do: text =~ ~r/\A(:[^\s"]+|:"(\\.|[^"\\])*"|nil|true|false|[A-Z][\w.]*)\z/
+
+  defp wrapped?(rest),
+    do: String.ends_with?(rest, "}") and kind?(binary_part(rest, 0, byte_size(rest) - 1))
 
   defp exception_name(text) do
     case is_binary(text) && Regex.run(~r/\A\*\* \(([A-Z][\w.]*)\)/, text) do

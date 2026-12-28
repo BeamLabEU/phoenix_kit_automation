@@ -627,6 +627,7 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
             {"Elixir.MyMod", ~s({MyMod, :x})},
             {"Elixir.MyMod", ~s(MyMod)},
             {"error", ~s({"a}", %{"b" => "{"}})},
+            {"http_error", "The call failed: %Mint.TransportError{reason: :econnrefused}"},
             {"error", "{:api_error, 500, \"" <> String.duplicate("x", 481)}
           ] do
         assert Helpers.error_words(%{"kind" => kind, "message" => message}) ==
@@ -637,7 +638,6 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
       for {kind, message} <- [
             {"stopped", "{rejected} by hand"},
             {"raised", "** (RuntimeError) kaboom"},
-            {"http_error", "The call failed: %Mint.TransportError{reason: :econnrefused}"},
             {"error", "[ollama] the model is not there"},
             {"error", "the mailbox is closed"},
             {"error", ~s(Unexpected error: "model" is not available)},
