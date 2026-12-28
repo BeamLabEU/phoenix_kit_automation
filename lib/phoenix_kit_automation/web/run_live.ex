@@ -272,8 +272,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   # A reason with no words of its own goes to the log.
   defp failure_text(reason, socket) do
     with nil <- error_text(reason) do
-      Log.failure("an action on run #{socket.assigns.run.uuid}", reason)
-      "That didn't work. The details are in the server log."
+      run = socket.assigns.run
+      Log.failure("an action on run #{run.uuid} of workflow #{run.workflow_uuid}", reason)
+      "That didn't work. The server log says what kind of failure it was."
     end
   end
 

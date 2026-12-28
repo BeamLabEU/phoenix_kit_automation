@@ -29,6 +29,7 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
       %{key: "test.refusing", name: "Refusing", run: {__MODULE__, :refuse}},
+      %{key: "test.answering", name: "Answering", run: {__MODULE__, :answer}},
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
       %{
         key: "test.echo",
@@ -93,6 +94,9 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   # A node that fails with the reason in the app env `:refusal`.
   def refuse(_input, _s, _ctx),
     do: {:error, Application.fetch_env!(:phoenix_kit_automation, :refusal)}
+
+  # A node that returns the app env `:answer`, whatever it is.
+  def answer(_input, _s, _ctx), do: Application.fetch_env!(:phoenix_kit_automation, :answer)
 
   # A feed that answers with the reason in the app env `:refusal`.
   def poll_refusing(_settings, _cursor, _ctx),

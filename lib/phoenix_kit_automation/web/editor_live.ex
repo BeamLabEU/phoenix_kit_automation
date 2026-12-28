@@ -403,7 +403,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            {:ok, wf} <- Workflows.update_settings(wf, settings) do
         {:noreply, assign(socket, wf: wf, page_title: wf.name)}
       else
-        _ -> {:noreply, put_flash(socket, :error, "Couldn't save: the name can't be empty.")}
+        {:error, changeset} ->
+          {:noreply, put_flash(socket, :error, meta_error(changeset))}
       end
     else
       {:noreply, socket}
@@ -525,7 +526,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          {:ok, wf} <- Workflows.deactivate(socket.assigns.wf, actor(socket)) do
       {:noreply, assign(socket, wf: wf)}
     else
-      _ -> {:noreply, socket}
+      # Nothing to check in this change: only a deleted row refuses it.
+      {:error, _} ->
+        {:noreply,
+         put_flash(socket, :error, "Couldn't switch it off: the workflow no longer exists.")}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -656,6 +663,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp budget(_), do: nil
+
+  defp meta_error(changeset) do
+    if gone?(changeset),
+      do: "Couldn't save: the workflow no longer exists.",
+      else: "Couldn't save: the name can't be empty."
+  end
 
   # The trigger the "When it runs" dialog edits: the one asked for, else the first.
   defp trigger_for_dialog(socket, id) when is_binary(id) do
@@ -926,37 +939,39 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          sample_pick: nil
        )}
 
-  defp sample_arrived({:sample, _, other}, socket),
-    do:
-      {:noreply,
-       assign(socket,
-         fetching_sample: false,
-         run_after_fetch: false,
-         samples: [],
-         sample_pick: nil,
-         test_error: trigger_error(other, socket.assigns.wf.uuid)
-       )}
+  defp sample_arrived({:sample, {_, type, _}, other}, socket) do
+    where = "the test fetch of workflow #{socket.assigns.wf.uuid} (node type #{type})"
+
+    {:noreply,
+     assign(socket,
+       fetching_sample: false,
+       run_after_fetch: false,
+       samples: [],
+       sample_pick: nil,
+       test_error: trigger_error(other, where)
+     )}
+  end
 
   # A trigger's own sentence is shown as it is. A crash, or a reason that is
   # not a sentence, is said in general words and goes to the log.
-  defp trigger_error({:error, {kind, _}} = result, uuid)
+  defp trigger_error({:error, {kind, _}} = result, where)
        when kind in [:raised, :exit, :throw, :error] do
-    Log.failure("the test fetch of #{uuid}", result)
-    "The trigger failed: it crashed. The details are in the server log."
+    Log.failure(where, result)
+    "The trigger failed: it crashed. The server log says what kind of failure it was."
   end
 
-  defp trigger_error({:error, message} = result, uuid)
+  defp trigger_error({:error, message} = result, where)
        when is_binary(message) and message != "" do
     if String.valid?(message),
       do: "The trigger failed: " <> String.slice(message, 0, 300),
-      else: unexplained_trigger_error(result, uuid)
+      else: unexplained_trigger_error(result, where)
   end
 
-  defp trigger_error(result, uuid), do: unexplained_trigger_error(result, uuid)
+  defp trigger_error(result, where), do: unexplained_trigger_error(result, where)
 
-  defp unexplained_trigger_error(result, uuid) do
-    Log.failure("the test fetch of #{uuid}", result)
-    "The trigger failed. The details are in the server log."
+  defp unexplained_trigger_error(result, where) do
+    Log.failure(where, result)
+    "The trigger failed. The server log says what kind of failure it was."
   end
 
   # The picked item keeps its mark where it is in the new list, if it is.
@@ -1042,7 +1057,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
        |> clean_selection()
        |> assign_display()}
     else
-      _ -> {:noreply, socket}
+      {:error, %Ecto.Changeset{}} = refused ->
+        {:noreply, commit_saved(socket, socket.assigns.graph, socket.assigns.graph, refused)}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 

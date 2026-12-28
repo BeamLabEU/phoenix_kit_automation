@@ -228,11 +228,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   def reason_text(:version_not_found, _what), do: "the version it runs is gone"
   def reason_text({:not_a_trigger, _}, _what), do: "its trigger is not in that version"
   def reason_text(problems, _what) when is_list(problems), do: problems_text(problems)
-  def reason_text(%Ecto.Changeset{} = cs, _what), do: first_error(cs)
+
+  def reason_text(%Ecto.Changeset{} = cs, what),
+    do: if(gone?(cs), do: reason_text(:not_found, what), else: first_error(cs))
 
   def reason_text(reason, what) do
     Log.failure(what, reason)
-    "the details are in the server log"
+    "the server log says what kind of failure it was"
   end
 
   # The runs going, in the three parts the engine tells apart: working

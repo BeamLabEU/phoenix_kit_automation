@@ -50,7 +50,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   # How many workflows may start one another in a row ("Run a workflow").
   @max_depth 10
-  @unexplained "The node failed. The details are in the server log."
+  @unexplained "The node failed. The server log says what kind of failure it was."
 
   # ── public: starting ────────────────────────────────────────────────
 
@@ -1015,7 +1015,7 @@ defmodule PhoenixKitAutomation.Engine do
         add_cost(ctx.run, cost)
 
       {:error, reason} ->
-        update_step!(step, Map.put(base, :error, step_error(step, reason)))
+        update_step!(step, Map.put(base, :error, step_error(ctx, step, reason)))
 
       _ ->
         update_step!(step, base)
@@ -1127,7 +1127,9 @@ defmodule PhoenixKitAutomation.Engine do
     do: {:wait, NaiveDateTime.truncate(dt, :second)}
 
   defp normalize({:error, reason}, _spec), do: {:error, reason}
-  defp normalize(other, _spec), do: {:error, {:fatal, {:bad_return, inspect(other, limit: 3)}}}
+  # Only the kind of what it answered is kept: it can be an item's contents.
+  defp normalize(other, _spec),
+    do: {:error, {:fatal, {:bad_return, {__MODULE__, Log.kind_of(other)}}}}
 
   defp normalize_port(port, value, spec) when is_binary(port) do
     if port in spec.outputs,
@@ -1135,7 +1137,8 @@ defmodule PhoenixKitAutomation.Engine do
       else: {:error, {:fatal, {:unknown_port, port}}}
   end
 
-  defp normalize_port(port, _value, _spec), do: {:error, {:fatal, {:unknown_port, inspect(port)}}}
+  defp normalize_port(port, _value, _spec),
+    do: {:error, {:fatal, {:unknown_port, Log.kind_of(port)}}}
 
   # The item that leaves the node.
   defp place(input, :__resume__, _spec, _node, _settings), do: input
@@ -1158,7 +1161,7 @@ defmodule PhoenixKitAutomation.Engine do
   defp fail(ctx, step, spec, reason, base) do
     max = (spec && spec.max_attempts) || 1
     fatal? = match?({:fatal, _}, reason)
-    error = step_error(step, reason)
+    error = step_error(ctx, step, reason)
 
     cond do
       not fatal? and step.attempt < max ->
@@ -1388,16 +1391,27 @@ defmodule PhoenixKitAutomation.Engine do
     |> repo().update_all(set: [status: "cancelled", updated_at: now_usec()])
   end
 
-  # What the step stores; a reason with no words of its own goes to the log.
-  defp step_error(step, reason) do
-    case describe_error(reason) do
-      %{"message" => @unexplained} = error ->
-        Log.failure("step #{step.uuid} of run #{step.run_uuid}", reason)
-        error
+  # What the step stores; a reason with no words of its own goes to the log,
+  # and so does the kind of an answer that was no result.
+  defp step_error(ctx, step, reason) do
+    error = describe_error(reason)
 
-      error ->
-        error
+    case reason do
+      {:fatal, {:bad_return, {__MODULE__, returned}}} ->
+        Log.failure("#{step_place(ctx, step)}, which returned #{returned},", reason)
+
+      _ ->
+        if error["message"] == @unexplained, do: Log.failure(step_place(ctx, step), reason)
     end
+
+    error
+  end
+
+  defp step_place(ctx, step) do
+    node = Graph.node(ctx.graph, step.node_id)
+
+    "step #{step.uuid} of run #{step.run_uuid} of workflow " <>
+      "#{ctx.run.workflow_uuid} (node type #{node["type"]})"
   end
 
   @doc false
@@ -1460,8 +1474,12 @@ defmodule PhoenixKitAutomation.Engine do
   defp error_message({:unknown_port, port}),
     do: "The node answered on an output it does not have: #{port}"
 
-  defp error_message({:not_a_list, value}) when is_binary(value), do: "Not a list: " <> value
-  defp error_message({:not_a_list, value}), do: "Not a list: " <> inspect(value, limit: 10)
+  defp error_message({:not_a_list, value}) when is_binary(value),
+    do: "Not a list: " <> String.slice(value, 0, 500)
+
+  defp error_message({:not_a_list, value}),
+    do: "Not a list: " <> String.slice(inspect(value, limit: 10), 0, 500)
+
   defp error_message({:exit, text}) when is_binary(text), do: "The node crashed: " <> text
   defp error_message({:throw, text}) when is_binary(text), do: "The node threw: " <> text
 

@@ -40,9 +40,12 @@ defmodule PhoenixKitAutomation.Web.Helpers do
       "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
 
   def switch_on_error(reason, uuid) do
-    Log.failure("switching on #{uuid}", reason)
-    "Couldn't switch it on. The details are in the server log."
+    Log.failure("switching on workflow #{uuid}", reason)
+    "Couldn't switch it on. The server log says what kind of failure it was."
   end
+
+  @doc "Whether a write was refused because the row had been deleted."
+  def gone?(%Ecto.Changeset{errors: errors}), do: match?({_, [stale: true]}, errors[:uuid])
 
   @unrecorded "The node failed. The reason was not recorded in words."
 
@@ -61,11 +64,47 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   # A Fail node's text is the author's own, whatever it looks like.
   defp stored_term?(_message, "stopped"), do: false
 
+  # Earlier releases stored `inspect/1` of the reason, and the AI module's
+  # catalogue puts the same after "Unexpected error: ".
+  defp stored_term?("Unexpected error: " <> rest, _kind),
+    do: term?(rest) or rest =~ ~r/\A:[\w?!]+\z/
+
   defp stored_term?(message, kind) do
-    message == ":#{kind}" or String.starts_with?(message, "{:#{kind},") or
-      (kind == "error" and message =~ ~r/\A(\{:|%[A-Z][\w.]*\{|%\{)/) or
-      message =~ ~r/\AUnexpected error: [:{%\["]/
+    # An atom is stored as its own name, a module without the "Elixir." part.
+    message == ":#{kind}" or "Elixir." <> message == "#{kind}" or term?(message)
   end
+
+  # Whether the whole message is one term as `inspect/1` writes it, or one cut
+  # off where the message was (500 characters). A sentence that only starts
+  # with a bracket ("{name} is missing") is not.
+  defp term?("#" <> _ = message) do
+    message =~ ~r/\A#[A-Z][\w.]*</ and (String.ends_with?(message, ">") or cut?(message))
+  end
+
+  defp term?("<<" <> _ = message), do: String.ends_with?(message, ">>") or cut?(message)
+
+  defp term?(message) do
+    if message =~ ~r/\A(\{|\[|%([A-Z][\w.]*)?\{|MapSet\.new\()/ do
+      # Brackets inside a string do not count.
+      bare = String.replace(message, ~r/"(?:\\.|[^"\\])*(?:"|\z)/s, ~s(""))
+
+      case closed_at(String.to_charlist(bare), 0) do
+        :open -> cut?(message)
+        rest -> rest == []
+      end
+    else
+      false
+    end
+  end
+
+  defp cut?(message), do: String.length(message) >= 500
+
+  # What follows the bracket that closes the first one opened, or `:open`.
+  defp closed_at([], _depth), do: :open
+  defp closed_at([c | rest], depth) when c in ~c"{[(", do: closed_at(rest, depth + 1)
+  defp closed_at([c | rest], 1) when c in ~c"}])", do: rest
+  defp closed_at([c | rest], depth) when c in ~c"}])", do: closed_at(rest, depth - 1)
+  defp closed_at([_ | rest], depth), do: closed_at(rest, depth)
 
   attr(:status, :string, required: true)
   attr(:class, :string, default: "")

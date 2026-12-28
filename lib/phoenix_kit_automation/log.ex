@@ -3,23 +3,36 @@ defmodule PhoenixKitAutomation.Log do
 
   require Logger
 
-  @doc "Writes a reason the screen does not show to the log."
-  def failure(what, reason) do
-    Logger.warning(
-      "[Automation] #{what} failed: " <>
-        inspect(loggable(reason), limit: 5, printable_limit: 500)
-    )
+  @doc """
+  Writes to the log that something failed for a reason the screen does not
+  show. `what` says where; of the reason only its kind is written, never what
+  it holds, which can be an item's contents.
+  """
+  def failure(what, reason),
+    do: Logger.warning("[Automation] #{what} failed: #{kind_of(reason)}")
+
+  @doc "The kind of a value, without anything it holds."
+  # `{:error, reason}` and `{:fatal, reason}` are only the wrapping of a reason.
+  def kind_of({wrap, reason}) when wrap in [:error, :fatal],
+    do: "{:#{wrap}, #{kind_of(reason)}}"
+
+  # Of a crash, the class of the exception as well.
+  def kind_of({:raised, text}), do: "{:raised, #{exception_name(text)}}"
+  def kind_of(atom) when is_atom(atom), do: inspect(atom)
+  def kind_of(%module{}), do: inspect(module)
+
+  def kind_of(tuple) when is_tuple(tuple) and tuple_size(tuple) > 0 do
+    case elem(tuple, 0) do
+      tag when is_atom(tag) -> inspect(tag)
+      _ -> "a tuple"
+    end
   end
 
-  # A changeset carries the values it was given: only its errors are logged.
-  defp loggable(%Ecto.Changeset{errors: errors}), do: {:invalid, errors}
-  # A crash's text quotes the exception's message or the call it died in,
-  # which can carry an item's values: its class or kind is enough.
-  defp loggable({:raised, text}), do: {:raised, exception_name(text)}
-  defp loggable({kind, _}) when kind in [:exit, :throw], do: kind
-  defp loggable({tag, reason}), do: {tag, loggable(reason)}
-  defp loggable(%{__exception__: true, __struct__: module}), do: module
-  defp loggable(reason), do: reason
+  def kind_of(string) when is_binary(string), do: "a string"
+  def kind_of(map) when is_map(map), do: "a map"
+  def kind_of(list) when is_list(list), do: "a list"
+  def kind_of(number) when is_number(number), do: "a number"
+  def kind_of(_), do: "a value of another type"
 
   defp exception_name(text) do
     case is_binary(text) && Regex.run(~r/\A\*\* \(([A-Z][\w.]*)\)/, text) do
