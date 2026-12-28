@@ -1571,7 +1571,7 @@ defmodule PhoenixKitAutomation.Engine do
 
     # The element's field name as the run resolved it (templates filled, a
     # person's override included), not as the graph stores it.
-    as = blank_to((resolved || %{})["as"] || get_in(node, ["settings", "as"]), "element")
+    as = field_name((resolved || %{})["as"] || get_in(node, ["settings", "as"]), "element")
 
     edges = Graph.outgoing(ctx.graph, step.node_id)
 
@@ -1610,8 +1610,11 @@ defmodule PhoenixKitAutomation.Engine do
     end)
   end
 
-  defp blank_to(v, default) when v in [nil, ""], do: default
-  defp blank_to(v, _default), do: v
+  # The name a value is put under, which a template can fill from the item. An
+  # object or a list is no name: as a key it fails the insert, quoted whole.
+  defp field_name(v, _default) when is_binary(v) and v != "", do: v
+  defp field_name(v, _default) when is_number(v) or is_boolean(v), do: to_string(v)
+  defp field_name(_v, default), do: default
 
   # The Collects closing this For each, told "no items" (`live? = false`:
   # skipped) or "zero items" (`true`: fire with an empty list).
@@ -1761,7 +1764,7 @@ defmodule PhoenixKitAutomation.Engine do
         # filled from the item the loop started with. No Collect step exists
         # yet, so there is no per-step override to honor here.
         settings = collect_settings(ctx, node, split_step)
-        field = blank_to(settings["field"], "items")
+        field = field_name(settings["field"], "items")
         results = collect_results(item_rows, split_step, settings)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
 
