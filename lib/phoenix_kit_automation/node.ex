@@ -61,7 +61,16 @@ defmodule PhoenixKitAutomation.Node do
     * `{:wait, :decision}` — wait for a person (approve / reject ports);
     * `{:error, reason}` — failed; retried while `max_attempts` allows and
       the reason is not `{:fatal, _}`; then the `error` port when wired,
-      else the run fails.
+      else the run fails. To say something to the person, give the reason as
+      a string: it is stored and shown (cut at 500 characters). The engine's
+      and the built-in nodes' own reasons have words, and so may those the AI
+      module knows; any other term, an unknown atom included, is stored and
+      shown as a general sentence.
+
+  A raise, an exit or a throw is caught and fails the step. Its text is kept
+  only for a `RuntimeError` and for connection and transport errors; of
+  anything else only the class is stored, since many exceptions print the
+  whole term they failed on.
 
   With `output: :put` (actions) the result is placed in the item under the
   node's output key (its `output_key` setting, else the node id) and the rest

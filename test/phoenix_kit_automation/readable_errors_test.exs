@@ -249,6 +249,15 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
       refute html =~ "{:error"
     end
 
+    test "its own message is cut at 300 characters", %{conn: conn} do
+      Application.put_env(:phoenix_kit_automation, :refusal, String.duplicate("y", 400))
+
+      {html, _log, _wf} = test_panel(conn, "test.refusing_feed")
+
+      assert html =~ "The trigger failed: " <> String.duplicate("y", 300)
+      refute html =~ String.duplicate("y", 301)
+    end
+
     test "bytes that are no text are not shown", %{conn: conn} do
       Application.put_env(:phoenix_kit_automation, :refusal, <<255, 254>>)
 
@@ -395,6 +404,54 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
     end
   end
 
+  describe "the remaining branches of an action on a run" do
+    defp run_view(conn) do
+      wf = workflow(line_graph())
+      {:ok, run} = Engine.start_run(wf, %{"n" => 1})
+      drain()
+      {:ok, view, _} = live(conn, path("/runs/" <> run.uuid))
+      view
+    end
+
+    test "a version that is gone", %{conn: conn} do
+      view = run_view(conn)
+      refuse_transactions(:version_not_found)
+
+      render_click(view, "control", %{"action" => "pause"})
+
+      assert flash_error(view) =~ "The version it ran is gone."
+    end
+
+    test "saving an edit, refused for a reason with no words", %{conn: conn} do
+      view = run_view(conn)
+      step = Repo.get_by!(Step, node_id: "d1")
+      render_hook(view, "flow:select", %{"nodes" => ["d1"], "edges" => []})
+      render_click(view, "edit", %{"uuid" => step.uuid})
+      refuse_transactions(@secret)
+
+      log =
+        capture_log(fn ->
+          render_submit(view, "save_edit", %{"input" => "{}", "override" => "{}"})
+        end)
+
+      assert render(view) =~
+               "That didn&#39;t work. The server log says what kind of failure it was."
+
+      refute render(view) =~ "detail-0f3a"
+      assert log =~ ":db_down"
+      refute log =~ "detail-0f3a"
+    end
+
+    test "a reason of the list page: a trigger not in the version, a changeset" do
+      assert WorkflowsLive.reason_text({:not_a_trigger, "start"}, "running") ==
+               "its trigger is not in that version"
+
+      changeset = %Ecto.Changeset{errors: [name: {"can't be blank", []}]}
+
+      assert WorkflowsLive.reason_text(changeset, "running") == "name can't be blank"
+    end
+  end
+
   describe "why a step failed" do
     defp one_node(type),
       do:
@@ -476,6 +533,33 @@ defmodule PhoenixKitAutomation.ReadableErrorsTest do
 
       assert step.error["message"] ==
                "The node answered on an output it does not have: a map"
+    end
+
+    test "a provider's sentence is cut at 500 characters" do
+      message = Engine.describe_error(String.duplicate("x", 2_000))["message"]
+
+      assert String.length(message) == 500
+    end
+
+    test "a sentence with a NUL, which the database refuses, is not kept" do
+      assert Engine.describe_error("broken \0 here")["message"] ==
+               "The node failed. The server log says what kind of failure it was."
+    end
+
+    test "a catalogue that raises leaves the general sentence" do
+      Code.compile_string("""
+      defmodule PhoenixKitAI.Errors do
+        def message(_), do: raise("no words")
+      end
+      """)
+
+      on_exit(fn ->
+        :code.purge(PhoenixKitAI.Errors)
+        :code.delete(PhoenixKitAI.Errors)
+      end)
+
+      assert Engine.describe_error(:anything)["message"] ==
+               "The node failed. The server log says what kind of failure it was."
     end
 
     test "a value that is not a list is bounded on the page" do
