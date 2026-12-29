@@ -44,7 +44,7 @@ defmodule PhoenixKitAutomation.Engine do
   require Logger
 
   alias PhoenixKitAutomation.{Crash, Graph, Log, Node, Registry, Template}
-  alias PhoenixKitAutomation.Schemas.{Event, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{Event, Run, Step, StoredGraph, Version, Workflow}
   alias PhoenixKitAutomation.Web.Redact
 
   @topic "phoenix_kit_automation"
@@ -75,6 +75,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   def start_run(%Workflow{} = wf, input, opts) do
     with {:ok, version} <- version_for(wf, opts),
+         :ok <- readable(version.graph),
          {:ok, trigger} <- trigger_for(version.graph, opts[:trigger]) do
       now = now()
 
@@ -102,6 +103,9 @@ defmodule PhoenixKitAutomation.Engine do
       end
     end
   end
+
+  defp readable(graph),
+    do: if(StoredGraph.damaged?(graph), do: {:error, :damaged_graph}, else: :ok)
 
   defp breakpoints(graph, extra) do
     marked = for n <- Graph.nodes(graph), n["breakpoint"] == true, do: n["id"]
@@ -208,7 +212,8 @@ defmodule PhoenixKitAutomation.Engine do
   when that is the same (graph, settings, note).
   """
   def freeze(%Workflow{} = wf, actor \\ nil, note \\ nil) do
-    with {:ok, _} <- Graph.validate(wf.graph) do
+    with :ok <- readable(wf.graph),
+         {:ok, _} <- Graph.validate(wf.graph) do
       insert_version(wf.uuid, %Version{
         workflow_uuid: wf.uuid,
         graph: wf.graph,
@@ -380,6 +385,14 @@ defmodule PhoenixKitAutomation.Engine do
   defp begin_run(%Run{} = run) do
     run = update_run!(run, %{status: "running", started_at: now()})
     version = repo().get!(Version, run.version_uuid)
+
+    # With no nodes to run it would end as succeeded.
+    if StoredGraph.damaged?(version.graph),
+      do: fail_run(run, %{"node" => run.trigger, "error" => describe_error(:damaged_graph)}),
+      else: start_at_trigger(run, version)
+  end
+
+  defp start_at_trigger(run, version) do
     ctx = %{run: run, graph: version.graph, registry: Registry.all()}
 
     {:ok, step} =
@@ -613,11 +626,22 @@ defmodule PhoenixKitAutomation.Engine do
       if run.status in ["cancelled", "succeeded"],
         do: repo().rollback({:not_allowed, run.status})
 
+      # With no graph the item would be sent nowhere and the run would end as
+      # a success: the person's action waits until the version is repaired.
+      if damaged_version?(run), do: repo().rollback(:damaged_graph)
+
       {run, step} = fun.(run, step)
       event(run, step, kind, actor, %{"node" => step.node_id})
       {run, step}
     else
       nil -> repo().rollback(:not_found)
+    end
+  end
+
+  defp damaged_version?(%Run{version_uuid: uuid}) do
+    case repo().one(from(v in Version, where: v.uuid == ^uuid, select: %{graph: v.graph})) do
+      %{graph: graph} -> StoredGraph.damaged?(graph)
+      nil -> false
     end
   end
 
@@ -670,6 +694,7 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp rerun_allowed(%Version{graph: graph}, node_id) do
     cond do
+      StoredGraph.damaged?(graph) -> {:error, :damaged_graph}
       Graph.node(graph, node_id) == nil -> {:error, :no_such_node}
       Enum.any?(Graph.triggers(graph), &(&1["id"] == node_id)) -> {:error, :is_trigger}
       Graph.inside_loop?(graph, node_id) -> {:error, :inside_loop}
@@ -914,7 +939,10 @@ defmodule PhoenixKitAutomation.Engine do
         }
 
         Process.put({__MODULE__, :resolved_settings}, settings)
-        run_with_timeout(fn -> Node.call(spec, step.input, settings, node_ctx) end, spec.timeout)
+
+        Node.isolated(spec, node_ctx, spec.timeout, fn ->
+          Node.call(spec, step.input, settings, node_ctx)
+        end)
     end
   end
 
@@ -922,22 +950,6 @@ defmodule PhoenixKitAutomation.Engine do
     do: DateTime.from_naive!(NaiveDateTime.truncate(at, :second), "Etc/UTC")
 
   defp run_started_at(_run), do: nil
-
-  defp run_with_timeout(fun, timeout) do
-    caller_callers = [self() | Process.get(:"$callers", [])]
-
-    task =
-      Task.async(fn ->
-        Process.put(:"$callers", caller_callers)
-        fun.()
-      end)
-
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      {:exit, reason} -> {:error, {:exit, Crash.exit_text(reason)}}
-      nil -> {:error, :timeout}
-    end
-  end
 
   defp complete(%Step{} = claimed, result) do
     resolved = Process.delete({__MODULE__, :resolved_settings})
@@ -1037,7 +1049,7 @@ defmodule PhoenixKitAutomation.Engine do
     # A timer that woke resolved nothing now: what it ran with stays.
     base = if resolved, do: Map.put(base, :settings, json_safe(resolved)), else: base
 
-    case normalize(result, spec) do
+    case normalize(over_graph(ctx, result), spec) do
       {:emit, port, value, cost} ->
         output = place(step.input, value, spec, node, resolved)
 
@@ -1089,6 +1101,11 @@ defmodule PhoenixKitAutomation.Engine do
         fail(ctx, step, spec, reason, base)
     end
   end
+
+  # Over a graph that cannot be read a node has no kind, and nothing to send
+  # its answer to.
+  defp over_graph(ctx, result),
+    do: if(StoredGraph.damaged?(ctx.graph), do: {:error, {:fatal, :damaged_graph}}, else: result)
 
   defp after_step(ctx, step) do
     run = refresh_current(ctx.run)
@@ -1498,6 +1515,7 @@ defmodule PhoenixKitAutomation.Engine do
     do: "Workflows started each other more than #{@max_depth} deep; is one starting itself?"
 
   defp error_message(:version_not_found), do: "The workflow's version is gone"
+  defp error_message(:damaged_graph), do: "The workflow's saved graph is damaged"
   defp error_message(:unknown_node_type), do: "This kind of node is not installed"
 
   defp error_message({:unknown_port, port}) when is_binary(port),
@@ -1591,7 +1609,7 @@ defmodule PhoenixKitAutomation.Engine do
 
     # The element's field name as the run resolved it (templates filled, a
     # person's override included), not as the graph stores it.
-    as = blank_to((resolved || %{})["as"] || get_in(node, ["settings", "as"]), "element")
+    as = field_name((resolved || %{})["as"] || get_in(node, ["settings", "as"]), "element")
 
     edges = Graph.outgoing(ctx.graph, step.node_id)
 
@@ -1630,8 +1648,11 @@ defmodule PhoenixKitAutomation.Engine do
     end)
   end
 
-  defp blank_to(v, default) when v in [nil, ""], do: default
-  defp blank_to(v, _default), do: v
+  # The name a value is put under, which a template can fill from the item. An
+  # object or a list is no name: as a key it fails the insert, quoted whole.
+  defp field_name(v, _default) when is_binary(v) and v != "", do: v
+  defp field_name(v, _default) when is_number(v) or is_boolean(v), do: to_string(v)
+  defp field_name(_v, default), do: default
 
   # The Collects closing this For each, told "no items" (`live? = false`:
   # skipped) or "zero items" (`true`: fire with an empty list).
@@ -1781,7 +1802,7 @@ defmodule PhoenixKitAutomation.Engine do
         # filled from the item the loop started with. No Collect step exists
         # yet, so there is no per-step override to honor here.
         settings = collect_settings(ctx, node, split_step)
-        field = blank_to(settings["field"], "items")
+        field = field_name(settings["field"], "items")
         results = collect_results(item_rows, split_step, settings)
         ready(ctx, node, occ, Map.put(split_step.input, field, results))
 

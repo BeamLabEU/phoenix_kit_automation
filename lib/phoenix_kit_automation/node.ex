@@ -70,7 +70,9 @@ defmodule PhoenixKitAutomation.Node do
   A raise, an exit or a throw is caught and fails the step. Its text is kept
   only for a `RuntimeError` and for connection and transport errors; of
   anything else only the class is stored, since many exceptions print the
-  whole term they failed on.
+  whole term they failed on. A process your code links to (`Task.async` and
+  the like) that crashes fails the step the same way, with the class alone;
+  its own crash report in the log is that process's and keeps its text.
 
   With `output: :put` (actions) the result is placed in the item under the
   node's output key (its `output_key` setting, else the node id) and the rest
@@ -85,9 +87,14 @@ defmodule PhoenixKitAutomation.Node do
   again frees a failed item's key, up to three failed runs). `wake: topic` (a PubSub
   topic) makes the poll run as soon as anything is broadcast there, so the
   tick only catches what a message missed.
+
+  The poll runs in a process of its own: it does not see the caller's process
+  dictionary, the locale among it.
   """
 
-  alias PhoenixKitAutomation.{Crash, Log}
+  require Logger
+
+  alias PhoenixKitAutomation.{Crash, Isolate, Log}
 
   @enforce_keys [:key, :name]
   defstruct key: nil,
@@ -180,8 +187,29 @@ defmodule PhoenixKitAutomation.Node do
   @doc "Calls a trigger's poll function."
   def poll(%__MODULE__{poll: nil}, _settings, cursor, _ctx), do: {:ok, [], cursor}
 
-  def poll(%__MODULE__{poll: poll} = spec, settings, cursor, ctx),
-    do: invoke(poll, [settings, cursor, ctx], place(spec, ctx))
+  def poll(%__MODULE__{poll: poll} = spec, settings, cursor, ctx) do
+    isolated(spec, ctx, :infinity, fn ->
+      invoke(poll, [settings, cursor, ctx], place(spec, ctx))
+    end)
+  end
+
+  # Runs a node's or a trigger's code where a process it linked to cannot take
+  # the job along (`Isolate`). Of what ended it only the class is kept.
+  @doc false
+  def isolated(%__MODULE__{} = spec, ctx, timeout, fun) do
+    case Isolate.run(fun, timeout) do
+      {:ok, result} ->
+        result
+
+      {:exit, reason} ->
+        class = Crash.exit_class(reason)
+        Logger.warning("[Automation] #{place(spec, ctx)} crashed: exit #{class}")
+        {:error, {:exit, class}}
+
+      :timeout ->
+        {:error, :timeout}
+    end
+  end
 
   defp invoke({mod, fun}, args, place), do: safe(fn -> apply(mod, fun, args) end, place)
 

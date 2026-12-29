@@ -23,7 +23,7 @@ defmodule PhoenixKitAutomation.Triggers do
   require Logger
 
   alias PhoenixKitAutomation.{Cron, Engine, Graph, Log, Node, Registry}
-  alias PhoenixKitAutomation.Schemas.{Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{StoredGraph, Version, Workflow}
 
   @doc "Polls every active workflow (the minute tick)."
   def poll_all do
@@ -49,21 +49,31 @@ defmodule PhoenixKitAutomation.Triggers do
     with %Workflow{status: "active", active_version_uuid: v} = wf when not is_nil(v) <-
            Engine.repo().get(Workflow, workflow_uuid),
          %Version{graph: graph} <- Engine.repo().get(Version, v) do
-      reg = Registry.all()
-
-      polled =
-        graph
-        |> Graph.triggers(reg)
-        |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
-
-      drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
-
-      polled
-      |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
-      |> Enum.sum()
+      # Nothing is known of its triggers, so their holds are left as they are.
+      if StoredGraph.damaged?(graph) do
+        StoredGraph.report(wf.uuid)
+        0
+      else
+        poll_graph(wf, graph, source)
+      end
     else
       _ -> 0
     end
+  end
+
+  defp poll_graph(wf, graph, source) do
+    reg = Registry.all()
+
+    polled =
+      graph
+      |> Graph.triggers(reg)
+      |> Enum.filter(fn n -> reg[n["type"]].poll != nil and n["disabled"] != true end)
+
+    drop_orphan_holds(wf, Enum.map(polled, & &1["id"]))
+
+    polled
+    |> Enum.map(fn node -> poll_when(wf, node, reg[node["type"]], source) end)
+    |> Enum.sum()
   end
 
   # A hold is cleared by a later poll of its trigger. A trigger that was switched
@@ -460,6 +470,8 @@ defmodule PhoenixKitAutomation.Triggers do
     )
     |> Engine.repo().all()
     |> Enum.flat_map(fn {uuid, graph} ->
+      if StoredGraph.damaged?(graph), do: StoredGraph.report(uuid)
+
       # The same triggers `poll/2` polls: a disabled one or one without a
       # poll wakes nothing, so its topic is not subscribed either.
       for n <- Graph.triggers(graph, reg),

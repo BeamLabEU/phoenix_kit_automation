@@ -298,6 +298,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   defp error_text(:no_such_node), do: "That node isn't in this run's version."
   defp error_text(:version_not_found), do: "The version it ran is gone."
+  defp error_text(:damaged_graph), do: "The saved graph is damaged and cannot be run."
 
   defp error_text({:not_a_trigger, _}),
     do: "The trigger this run started from is not in that version."

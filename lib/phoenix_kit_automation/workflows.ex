@@ -12,7 +12,7 @@ defmodule PhoenixKitAutomation.Workflows do
   import Ecto.Query, except: [update: 2, update: 3]
 
   alias PhoenixKitAutomation.{Engine, Graph, Triggers}
-  alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, Version, Workflow}
+  alias PhoenixKitAutomation.Schemas.{Event, Record, Run, Step, StoredGraph, Version, Workflow}
 
   defp repo, do: Engine.repo()
 
@@ -45,9 +45,12 @@ defmodule PhoenixKitAutomation.Workflows do
     |> tap(&changed/1)
   end
 
-  @doc "Changes the workflow. One deleted meanwhile is `{:error, changeset}`."
+  @doc """
+  Changes the workflow. One deleted meanwhile is `{:error, changeset}`. The
+  draft graph is not taken here: `save_graph/2` writes it.
+  """
   def update(%Workflow{} = wf, attrs) do
-    attrs = Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
+    attrs = attrs |> Map.new(fn {k, v} -> {to_string(k), v} end) |> Map.delete("graph")
     changeset = Workflow.changeset(wf, attrs)
 
     # An update with nothing to change writes nothing and does not look for the
@@ -63,10 +66,30 @@ defmodule PhoenixKitAutomation.Workflows do
   activation). A workflow deleted meanwhile is `{:error, changeset}`.
   """
   def save_graph(%Workflow{} = wf, graph) do
-    wf
-    |> Ecto.Changeset.change(graph: graph)
-    |> update_row()
+    fn ->
+      # What is stored there is kept for whoever repairs it. The row is read
+      # as well: a page opened before the damage still holds the good graph.
+      if StoredGraph.damaged?(wf.graph) or damaged_row?(wf.uuid),
+        do: repo().rollback(:damaged_graph)
+
+      case wf |> Ecto.Changeset.change(graph: graph) |> update_row() do
+        {:ok, updated} -> updated
+        {:error, changeset} -> repo().rollback(changeset)
+      end
+    end
+    |> repo().transaction()
     |> tap(&changed/1)
+  end
+
+  # A row that is gone is left to the update, which says so.
+  defp damaged_row?(uuid) do
+    query =
+      from(w in Workflow, where: w.uuid == ^uuid, select: %{graph: w.graph}, lock: "FOR UPDATE")
+
+    case repo().one(query) do
+      %{graph: graph} -> StoredGraph.damaged?(graph)
+      nil -> false
+    end
   end
 
   def update_settings(%Workflow{} = wf, settings) do
@@ -220,6 +243,13 @@ defmodule PhoenixKitAutomation.Workflows do
   end
 
   def duplicate(%Workflow{} = wf, actor \\ nil) do
+    # A copy would hold the mark alone.
+    if StoredGraph.damaged?(wf.graph),
+      do: {:error, :damaged_graph},
+      else: create_copy(wf, actor)
+  end
+
+  defp create_copy(wf, actor) do
     create(
       %{
         name: "#{wf.name} (copy)",

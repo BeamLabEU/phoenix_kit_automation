@@ -9,7 +9,7 @@ defmodule PhoenixKitAutomation.Schemas.Version do
   schema "phoenix_kit_automation_versions" do
     field(:workflow_uuid, UUIDv7)
     field(:number, :integer)
-    field(:graph, :map)
+    field(:graph, PhoenixKitAutomation.Schemas.StoredGraph)
     field(:settings, :map, default: %{})
     field(:note, :string)
     field(:created_by_uuid, UUIDv7)

@@ -14,6 +14,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   alias PhoenixKitAutomation.{Crash, Json, Log}
   alias PhoenixKitAutomation.{Cron, Triggers}
   alias PhoenixKitAutomation.Paths
+  alias PhoenixKitAutomation.Schemas.StoredGraph
 
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
@@ -63,6 +64,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            run_after_fetch: false
          )
          |> assign_display()
+         |> check_running()
          |> open_switch_on(params)}
     end
   end
@@ -81,6 +83,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp open_switch_on(socket, _), do: socket
 
   defp normalize(graph), do: Map.merge(Graph.empty(), graph || %{})
+
+  # The draft can be whole while the version that runs is damaged. Read when
+  # the workflow is, not on every render.
+  defp check_running(%{assigns: %{wf: wf}} = socket) do
+    version = wf.active_version_uuid && Workflows.get_version(wf.active_version_uuid)
+
+    assign(socket,
+      running_damaged: version != nil and StoredGraph.damaged?(version.graph)
+    )
+  end
 
   defp problems(graph) do
     case Graph.validate(graph, strict: true) do
@@ -139,6 +151,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       commit_saved(socket, before, graph, Workflows.save_graph(socket.assigns.wf, graph))
     end
   end
+
+  defp commit_saved(socket, _before, _graph, {:error, :damaged_graph}),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "The change could not be saved: the workflow's saved graph is damaged."
+      )
 
   defp commit_saved(socket, _before, _graph, {:error, _}),
     do:
@@ -418,6 +438,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           {:noreply,
            socket
            |> assign(wf: wf)
+           |> check_running()
            |> put_flash(:info, "Switched on. Triggers now run this version.")}
 
         {:error, problems} when is_list(problems) ->
@@ -539,7 +560,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   def handle_event("restore_version", %{"uuid" => uuid}, socket) do
     case Workflows.get_version(uuid) do
       %{workflow_uuid: wid, graph: graph} when wid == socket.assigns.wf.uuid ->
-        change(socket, fn _ -> {:ok, normalize(graph)} end)
+        load_version(socket, graph)
 
       _ ->
         {:noreply, socket}
@@ -1069,7 +1090,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
        |> clean_selection()
        |> assign_display()}
     else
-      {:error, %Ecto.Changeset{}} = refused ->
+      {:error, reason} = refused
+      when reason == :damaged_graph or is_struct(reason, Ecto.Changeset) ->
         {:noreply, commit_saved(socket, socket.assigns.graph, socket.assigns.graph, refused)}
 
       _ ->
@@ -1194,10 +1216,13 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # history, so nothing here writes the older graph over it.
   defp take_saved(socket, wf) do
     if wf.graph == socket.assigns.graph do
-      assign(socket, wf: wf)
+      socket |> assign(wf: wf) |> check_running()
     else
+      graph = wf.graph || Graph.empty()
+
       socket
-      |> assign(wf: wf, graph: wf.graph, history: History.new(), problems: problems(wf.graph))
+      |> assign(wf: wf, graph: graph, history: History.new(), problems: problems(wf.graph))
+      |> check_running()
       |> clean_selection()
       |> assign_display()
       |> put_flash(:info, "This workflow was changed elsewhere; showing the latest.")
@@ -1236,6 +1261,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <.workflow_badge status={@wf.status} />
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
           {length(@problems)} to fix
+        </span>
+        <span :if={@running_damaged} class="badge badge-sm badge-error cursor-pointer" phx-click="panel" phx-value-panel="problems">
+          Running version damaged
         </span>
         <%!-- A button, not a hover title: the problems panel says which
               trigger, which item, since when and why, in words. --%>
@@ -1803,6 +1831,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     """
   end
 
+  # A damaged version would replace the draft with an empty canvas.
+  defp load_version(socket, graph) do
+    if StoredGraph.damaged?(graph),
+      do:
+        {:noreply,
+         put_flash(socket, :error, "That version's saved graph is damaged: not loaded.")},
+      else: change(socket, fn _ -> {:ok, normalize(graph)} end)
+  end
+
   # The Settings panel lists versions: read when it opens and when the
   # workflow changes while it is open, not on every render.
   defp load_versions(%{assigns: %{panel: :workflow, wf: wf}} = socket),
@@ -1887,8 +1924,11 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </li>
       </ul>
     </div>
+    <p :if={@running_damaged} class="text-sm rounded px-2 py-1 mb-3 bg-error/10">
+      The running version's saved graph is damaged: nothing starts from it until the draft is published.
+    </p>
     <p class="font-semibold">To fix before switching on</p>
-    <p :if={@problems == []} class="text-sm text-success">Nothing: the workflow is ready.</p>
+    <p :if={@problems == [] and not @running_damaged} class="text-sm text-success">Nothing: the workflow is ready.</p>
     <ul class="space-y-1">
       <li :for={{id, msg} <- @problems} class={["text-sm rounded px-2 py-1 bg-warning/10", id && "cursor-pointer hover:bg-warning/20"]}
         phx-click={id && "focus_node"} phx-value-node={id}>
@@ -1917,6 +1957,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # The hold keeps a tag, never the reason itself (it can carry item values).
   @held_reasons %{
     "version_not_found" => "the version the workflow runs is missing",
+    "damaged_graph" => "the workflow's saved graph is damaged",
     "workflow_not_found" => "the workflow is missing",
     "no_trigger" => "the running version has no trigger",
     "not_a_trigger" => "the trigger is not in the running version",

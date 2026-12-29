@@ -27,6 +27,10 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
       do: {:error, {:db_down, "sk-leak-77f"}}
   end
 
+  defmodule UnreadableRepo do
+    def all(_query, _opts \\ []), do: raise("sk-leak-77f")
+  end
+
   setup do
     on_exit(fn ->
       Application.put_env(:phoenix_kit, :repo, Repo)
@@ -153,25 +157,13 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
   end
 
   test "topics the listener cannot read leave only the class in the log" do
-    wf =
-      workflow(
-        graph([{"start", "automation.manual", %{}}, {"d1", "test.double", %{}}], [
-          {"start", "out", "d1"}
-        ])
-      )
-
-    # A stored graph that is no object: loading it fails and quotes all of it.
-    Repo.query!(
-      "UPDATE phoenix_kit_automation_versions SET graph = $1 WHERE uuid = $2",
-      [[%{"settings" => %{"api_key" => @leak}}], Ecto.UUID.dump!(wf.active_version_uuid)]
-    )
-
+    Application.put_env(:phoenix_kit, :repo, UnreadableRepo)
     Logger.put_module_level(Listener, :debug)
     on_exit(fn -> Logger.delete_module_level(Listener) end)
 
     log = capture_log(fn -> Listener.handle_info(:refresh, %{topics: %{}}) end)
 
-    assert log =~ "trigger topics not read: ArgumentError"
+    assert log =~ "trigger topics not read: RuntimeError"
     refute log =~ @leak
   end
 
@@ -435,6 +427,15 @@ defmodule PhoenixKitAutomation.CrashTextsTest do
       log = poll.(String.duplicate("y", 600))
       assert log =~ String.duplicate("y", 500)
       refute log =~ String.duplicate("y", 501)
+    end
+
+    test "keeps a service's words on their own line of the log", %{poll: poll} do
+      log =
+        poll.("refused\r\n12:00:00.000 [error] forged\tline\e[31m\u2028next\u0085end" <> <<0x7F>>)
+
+      assert log =~ "refused 12:00:00.000 [error] forged line [31m next end"
+
+      assert poll.({:http_error, <<255, 0, 254>>}) =~ "The call failed: \uFFFD\uFFFD"
     end
 
     test "writes the kind alone of any other, and of an item's value", %{poll: poll} do
