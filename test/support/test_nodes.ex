@@ -79,6 +79,13 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :costly_flaky},
         max_attempts: 2
       },
+      %{key: "test.priced", name: "Priced", run: {__MODULE__, :priced}},
+      %{
+        key: "test.billed_retry",
+        name: "Billed retry",
+        run: {__MODULE__, :billed_retry},
+        max_attempts: 3
+      },
       %{
         key: "test.echo",
         name: "Echo",
@@ -287,6 +294,13 @@ defmodule PhoenixKitAutomation.Test.Nodes do
       do: {:error, :temporary, %{cost: 0.25}},
       else: {:ok, "paid", %{cost: 0.5}}
   end
+
+  def priced(_input, _s, _ctx),
+    do: {:ok, "paid", %{cost: Application.get_env(:phoenix_kit_automation, :test_cost)}}
+
+  # Fails every time for a reason worth a retry, at the cost the test set.
+  def billed_retry(_input, _s, _ctx),
+    do: {:error, :temporary, %{cost: Application.get_env(:phoenix_kit_automation, :test_cost)}}
 
   def echo(_input, s, _ctx), do: {:ok, s["text"]}
 

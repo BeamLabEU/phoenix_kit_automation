@@ -1152,7 +1152,7 @@ defmodule PhoenixKitAutomation.Engine do
       port = to_string(meta[:port] || first)
 
       if port in spec.outputs,
-        do: {:emit, port, value, to_decimal(meta[:cost])},
+        do: {:emit, port, value, meta[:cost] |> to_decimal() |> finite()},
         else: {:error, {:fatal, {:unknown_port, port}}}
     else
       normalize_port(value, meta, spec)
@@ -1173,12 +1173,16 @@ defmodule PhoenixKitAutomation.Engine do
 
   defp normalize({:error, reason}, _spec), do: {:error, reason}
 
-  # A failure that cost money: `{:error, reason, %{cost: cost}}`.
+  # A failure that cost money: `{:error, reason, %{cost: cost}}`. A cost
+  # nobody knows (nil, as a success may have) leaves a plain failure.
   # Anything else in the map (or a cost that is not a number) is not this
   # contract: a bad return, as any other shape is.
+  defp normalize({:error, reason, %{cost: nil} = meta}, _spec) when map_size(meta) == 1,
+    do: {:error, reason}
+
   defp normalize({:error, reason, %{cost: cost} = meta} = result, spec)
        when map_size(meta) == 1 do
-    case to_decimal(cost) do
+    case cost |> to_decimal() |> finite() do
       %Decimal{} = cost -> {:error, reason, cost}
       _ -> normalize({:bad_error_cost, result}, spec)
     end
@@ -1216,12 +1220,14 @@ defmodule PhoenixKitAutomation.Engine do
   defp as_item(other), do: %{"value" => json_safe(other)}
 
   defp fail(ctx, step, spec, reason, base) do
-    max = (spec && spec.max_attempts) || 1
-    fatal? = match?({:fatal, _}, reason)
+    retry? = attempts_left?(step, spec, reason)
+    # A failed attempt can cost, so the budget may be spent before the step is
+    # done: another attempt would only spend more.
+    over_budget? = over_budget?(ctx)
     error = step_error(ctx, step, reason)
 
     cond do
-      not fatal? and step.attempt < max ->
+      retry? and not over_budget? ->
         step =
           update_step!(step, Map.merge(base, %{status: "ready", error: error, lease_until: nil}))
 
@@ -1255,10 +1261,19 @@ defmodule PhoenixKitAutomation.Engine do
             Map.merge(base, %{status: "failed", error: error, finished_at: now_usec()})
           )
 
-        run = fail_run(ctx.run, %{"node" => step.node_id, "error" => error})
-        {:done, run, step}
+        {:done, fail_run_at(ctx, step, error, retry?), step}
     end
   end
+
+  # Stopped by the budget with attempts left, the run says so; the step keeps
+  # its own reason.
+  defp fail_run_at(ctx, _step, _error, true), do: check_budget(ctx)
+
+  defp fail_run_at(ctx, step, error, false),
+    do: fail_run(ctx.run, %{"node" => step.node_id, "error" => error})
+
+  defp attempts_left?(_step, _spec, {:fatal, _}), do: false
+  defp attempts_left?(step, spec, _reason), do: step.attempt < ((spec && spec.max_attempts) || 1)
 
   defp backoff(attempt), do: min(5 * attempt * attempt, 300)
 
@@ -1999,21 +2014,19 @@ defmodule PhoenixKitAutomation.Engine do
   end
 
   defp check_budget(ctx) do
-    case budget(ctx.settings) do
-      nil ->
-        nil
+    if over_budget?(ctx),
+      do:
+        fail_run(ctx.run, %{
+          "error" => %{
+            "kind" => "budget",
+            "message" => "The run spent more than its budget of $#{budget(ctx.settings)}"
+          }
+        })
+  end
 
-      limit ->
-        if Decimal.compare(ctx.run.cost, limit) == :gt,
-          do:
-            fail_run(ctx.run, %{
-              "error" => %{
-                "kind" => "budget",
-                "message" => "The run spent more than its budget of $#{limit}"
-              }
-            }),
-          else: nil
-    end
+  defp over_budget?(ctx) do
+    limit = budget(ctx.settings)
+    limit != nil and Decimal.compare(ctx.run.cost, limit) == :gt
   end
 
   defp budget(settings) do
@@ -2024,7 +2037,8 @@ defmodule PhoenixKitAutomation.Engine do
     end
   end
 
-  # "NaN" and "Infinity" parse as decimals, but nothing compares with the first.
+  # "NaN" and "Infinity" parse as decimals, but nothing compares with the first
+  # and the database stores neither.
   defp finite(%Decimal{coef: coef} = d) when is_integer(coef), do: d
   defp finite(_), do: nil
 
