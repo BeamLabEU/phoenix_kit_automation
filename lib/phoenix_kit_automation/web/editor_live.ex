@@ -1215,11 +1215,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   # elsewhere (another tab, another person): show it, and drop the undo
   # history, so nothing here writes the older graph over it.
   defp take_saved(socket, wf) do
-    if wf.graph == socket.assigns.graph do
+    # As the page holds it: a damaged or an empty one is filled in when shown.
+    graph = normalize(wf.graph)
+
+    if graph == socket.assigns.graph do
       socket |> assign(wf: wf) |> check_running()
     else
-      graph = wf.graph || Graph.empty()
-
       socket
       |> assign(wf: wf, graph: graph, history: History.new(), problems: problems(wf.graph))
       |> check_running()
