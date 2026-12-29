@@ -205,7 +205,7 @@ defmodule PhoenixKitAutomation.DamagedGraphTest do
 
     damage("workflows", wf.uuid)
 
-    render_hook(view, "undo", %{})
+    render_hook(view, "flow:undo", %{})
 
     assert flash_error(view) =~ "saved graph is damaged"
     assert stored(wf) == @damaged
