@@ -249,6 +249,41 @@ defmodule PhoenixKitAutomation.EngineTest do
     assert run.error["error"]["kind"] == "budget"
   end
 
+  test "a failed step's cost is the step's and the run's" do
+    Application.put_env(:phoenix_kit_automation, :test_pid, self())
+    on_exit(fn -> Application.delete_env(:phoenix_kit_automation, :test_pid) end)
+
+    g =
+      graph(
+        [{"s", @manual, %{}}, {"c1", "test.costly", %{}}, {"f", "test.costly_fail", %{}}],
+        [{"s", "out", "c1"}, {"c1", "out", "f"}]
+      )
+
+    run = run!(workflow(g))
+    assert_received {:error_cost, true}
+    assert run.status == "failed"
+    assert Decimal.equal?(step(run, "f").cost, Decimal.new("0.25"))
+    assert Decimal.equal?(run.cost, Decimal.new("1.0"))
+  end
+
+  test "a failed attempt's cost stays counted when a later attempt succeeds" do
+    g = graph([{"s", @manual, %{}}, {"c", "test.costly_flaky", %{}}], [{"s", "out", "c"}])
+
+    run = run!(workflow(g))
+    assert run.status == "succeeded"
+    assert Decimal.equal?(run.cost, Decimal.new("0.75"))
+    # The step's cost is its attempts' together, as the run's is.
+    assert Decimal.equal?(step(run, "c").cost, Decimal.new("0.75"))
+  end
+
+  test "an error with more than a cost beside it is a bad return, not retried" do
+    g = graph([{"s", @manual, %{}}, {"o", "test.odd_error_meta", %{}}], [{"s", "out", "o"}])
+
+    run = run!(workflow(g))
+    assert run.status == "failed"
+    assert step(run, "o").attempt == 1
+  end
+
   test "a node that takes too long fails by its timeout" do
     wf =
       workflow(graph([{"s", @manual, %{}}, {"slow", "test.slow", %{}}], [{"s", "out", "slow"}]))
