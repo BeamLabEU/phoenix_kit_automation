@@ -49,7 +49,8 @@ defmodule PhoenixKitAutomation.Node do
   whole budget, a `Decimal` or nil: the ceiling to compare everything the run
   has spent with), `budget_left` (what is left of it, a `Decimal` or nil),
   `run_started_at` (a `DateTime`, for counting only the run's own spend),
-  `resumed` (a waiting step woke up).
+  `resumed` (a waiting step woke up), `error_cost` (`true`: a failure may
+  carry its cost, below).
 
   It returns one of:
 
@@ -61,11 +62,16 @@ defmodule PhoenixKitAutomation.Node do
     * `{:wait, :decision}` — wait for a person (approve / reject ports);
     * `{:error, reason}` — failed; retried while `max_attempts` allows and
       the reason is not `{:fatal, _}`; then the `error` port when wired,
-      else the run fails. To say something to the person, give the reason as
-      a string: it is stored and shown (cut at 500 characters). The engine's
-      and the built-in nodes' own reasons have words, and so may those the AI
-      module knows; any other term, an unknown atom included, is stored and
-      shown as a general sentence.
+      else the run fails;
+    * `{:error, reason, %{cost: Decimal | number}}` — failed as above, after
+      spending (a paid answer it could not use): the cost is added to the
+      step's and the run's. The context's `error_cost: true` says the engine
+      takes it; a node that sees no such key answers `{:error, reason}`.
+      To say something to the person, give the reason as a string: it is
+      stored and shown (cut at 500 characters). The engine's and the
+      built-in nodes' own reasons have words, and so may those the AI module
+      knows; any other term, an unknown atom included, is stored and shown
+      as a general sentence.
 
   A raise, an exit or a throw is caught and fails the step. Its text is kept
   only for a `RuntimeError` and for connection and transport errors; of

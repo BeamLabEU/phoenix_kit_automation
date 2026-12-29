@@ -925,6 +925,9 @@ defmodule PhoenixKitAutomation.Engine do
           attempt: step.attempt,
           occurrence: step.occurrence,
           cost_tag: "automation:" <> ctx.run.uuid,
+          # The engine takes a failed step's cost: a node may answer
+          # `{:error, reason, %{cost: cost}}` (`PhoenixKitAutomation.Node`).
+          error_cost: true,
           budget: budget(ctx.settings),
           budget_left: budget_left(ctx.run, ctx.settings),
           resumed: false,
@@ -1023,7 +1026,7 @@ defmodule PhoenixKitAutomation.Engine do
           Map.merge(base, %{
             output: json_safe(place(step.input, value, spec, node, resolved)),
             ports: [port],
-            cost: cost || Decimal.new(0),
+            cost: add_step_cost(step, cost || Decimal.new(0)),
             finished_at: now_usec()
           })
         )
@@ -1032,6 +1035,14 @@ defmodule PhoenixKitAutomation.Engine do
 
       {:error, reason} ->
         update_step!(step, Map.put(base, :error, step_error(ctx, step, reason)))
+
+      {:error, reason, cost} ->
+        update_step!(
+          step,
+          Map.merge(base, %{error: step_error(ctx, step, reason), cost: add_step_cost(step, cost)})
+        )
+
+        add_cost(ctx.run, cost)
 
       _ ->
         update_step!(step, base)
@@ -1060,7 +1071,7 @@ defmodule PhoenixKitAutomation.Engine do
               status: "succeeded",
               output: output,
               ports: [port],
-              cost: cost || Decimal.new(0),
+              cost: add_step_cost(step, cost || Decimal.new(0)),
               finished_at: now_usec()
             })
           )
@@ -1097,10 +1108,23 @@ defmodule PhoenixKitAutomation.Engine do
         if until, do: enqueue(step, scheduled_at: until)
         after_step(ctx, step)
 
-      {:error, reason} ->
-        fail(ctx, step, spec, reason, base)
+      error ->
+        fail_result(ctx, step, spec, error, base)
     end
   end
+
+  defp fail_result(ctx, step, spec, {:error, reason}, base),
+    do: fail(ctx, step, spec, reason, base)
+
+  # Failed, and billed all the same (a paid answer the node could not use):
+  # the cost is the step's (summed over its attempts) and the run's.
+  defp fail_result(ctx, step, spec, {:error, reason, cost}, base) do
+    run = add_cost(ctx.run, cost)
+    fail(%{ctx | run: run}, step, spec, reason, Map.put(base, :cost, add_step_cost(step, cost)))
+  end
+
+  defp add_step_cost(%Step{cost: %Decimal{} = spent}, cost), do: Decimal.add(spent, cost)
+  defp add_step_cost(_step, cost), do: cost
 
   # Over a graph that cannot be read a node has no kind, and nothing to send
   # its answer to.
@@ -1148,6 +1172,18 @@ defmodule PhoenixKitAutomation.Engine do
     do: {:wait, NaiveDateTime.truncate(dt, :second)}
 
   defp normalize({:error, reason}, _spec), do: {:error, reason}
+
+  # A failure that cost money: `{:error, reason, %{cost: cost}}`.
+  # Anything else in the map (or a cost that is not a number) is not this
+  # contract: a bad return, as any other shape is.
+  defp normalize({:error, reason, %{cost: cost} = meta} = result, spec)
+       when map_size(meta) == 1 do
+    case to_decimal(cost) do
+      %Decimal{} = cost -> {:error, reason, cost}
+      _ -> normalize({:bad_error_cost, result}, spec)
+    end
+  end
+
   # Only the kind of what it answered is kept: it can be an item's contents.
   defp normalize(other, _spec),
     do: {:error, {:fatal, {:bad_return, {__MODULE__, Log.kind_of(other)}}}}

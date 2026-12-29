@@ -66,6 +66,19 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         poll: {__MODULE__, :poll_linked}
       },
       %{key: "test.costly", name: "Costly", run: {__MODULE__, :costly}},
+      %{key: "test.costly_fail", name: "Costly fail", run: {__MODULE__, :costly_fail}},
+      %{
+        key: "test.odd_error_meta",
+        name: "Odd error meta",
+        run: {__MODULE__, :odd_error_meta},
+        max_attempts: 3
+      },
+      %{
+        key: "test.costly_flaky",
+        name: "Costly flaky",
+        run: {__MODULE__, :costly_flaky},
+        max_attempts: 2
+      },
       %{
         key: "test.echo",
         name: "Echo",
@@ -255,6 +268,26 @@ defmodule PhoenixKitAutomation.Test.Nodes do
   end
 
   def costly(_input, _s, _ctx), do: {:ok, "paid", %{cost: 0.75}}
+
+  # Billed, then failed (a paid answer it could not use): the cost rides on
+  # the error, when the engine says it takes it. Sends the test the ctx flag.
+  def costly_fail(_input, _s, ctx) do
+    if pid = Application.get_env(:phoenix_kit_automation, :test_pid),
+      do: send(pid, {:error_cost, ctx[:error_cost]})
+
+    if ctx[:error_cost] == true,
+      do: {:error, {:fatal, :did_not_fit}, %{cost: 0.25}},
+      else: {:error, {:fatal, :did_not_fit}}
+  end
+
+  def odd_error_meta(_input, _s, _ctx), do: {:error, :temporary, %{cost: 0.25, other: 1}}
+
+  def costly_flaky(_input, _s, ctx) do
+    if ctx.attempt < 2,
+      do: {:error, :temporary, %{cost: 0.25}},
+      else: {:ok, "paid", %{cost: 0.5}}
+  end
+
   def echo(_input, s, _ctx), do: {:ok, s["text"]}
 
   def slow(_input, _s, _ctx) do
