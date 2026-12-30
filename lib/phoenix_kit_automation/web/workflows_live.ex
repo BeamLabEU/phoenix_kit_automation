@@ -208,7 +208,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
            put_flash(
              socket,
              :error,
-             "#{wf.name} has runs, so it stays archived. To remove its runs, restore it and tick Delete finished runs automatically in its settings; once they are gone it can be deleted."
+             "#{wf.name} has runs, so it stays archived. To remove its runs, restore it, tick Delete finished runs automatically in its settings and set the days to keep them (at least 1). Finished runs older than that go within the hour, newer ones once they reach that age; when none is left it can be deleted."
            )}
 
         {:error, reason} ->
@@ -352,6 +352,22 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
       {"paused", "Off", "Stops starting new runs; runs already going carry on", "deactivate",
        "bg-warning"}
     ]
+  end
+
+  # Archiving takes a workflow off the list at once; one that is on also stops.
+  defp archive_confirm(%{status: "active"} = wf),
+    do:
+      "Archive #{wf.name}? It is on: it stops starting runs (runs already going carry on) and moves to Archived. Restoring it brings it back as a draft, switched off."
+
+  defp archive_confirm(wf),
+    do: "Archive #{wf.name}? It moves to Archived, where it can be restored as a draft."
+
+  # "the Instagram module", "the Instagram and AI modules".
+  defp modules_text([one]), do: "the #{one} module"
+
+  defp modules_text(names) do
+    {init, [last]} = Enum.split(names, -1)
+    "the #{Enum.join(init, ", ")} and #{last} modules"
   end
 
   defp menu_item_class,
@@ -499,7 +515,8 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                           </button>
                         </li>
                         <li role="none">
-                          <button type="button" role="menuitem" phx-click="archive" phx-value-uuid={wf.uuid} class={menu_item_class()}>
+                          <button type="button" role="menuitem" id={"wf-archive-" <> wf.uuid} phx-click="archive" phx-value-uuid={wf.uuid} class={menu_item_class()}
+                            data-confirm={archive_confirm(wf)}>
                             <.icon name="hero-archive-box" class="w-4 h-4 opacity-70" /> Archive
                           </button>
                         </li>
@@ -564,12 +581,14 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
         <form id="automation-create-form" phx-submit="create" class="space-y-3">
           <label class="flex flex-col gap-1">
             <span class="text-sm">Start from</span>
-            <select name="template" class="select w-full">
-              <option value="">An empty workflow</option>
-              <option :for={t <- @templates} value={t.key} disabled={!t.available}>
-                {t.name}{if !t.available, do: " (needs " <> Enum.join(t.missing, ", ") <> ")"}
-              </option>
-            </select>
+            <span class="select w-full">
+              <select name="template">
+                <option value="">An empty workflow</option>
+                <option :for={t <- @templates} value={t.key} disabled={!t.available}>
+                  {t.name}{if !t.available, do: " (needs " <> modules_text(t.missing_modules) <> ")"}
+                </option>
+              </select>
+            </span>
           </label>
           <input type="text" name="name" placeholder="Name (the template's when empty)" class="input w-full" autofocus />
           <textarea name="description" rows="2" placeholder="What it does (optional)" class="textarea w-full"></textarea>

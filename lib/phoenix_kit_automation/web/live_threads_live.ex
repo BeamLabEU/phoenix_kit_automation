@@ -168,21 +168,27 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
           </div>
         </div>
         <form id="threads-filter" phx-change="filter" class="ml-2">
-          <select name="workflow" class="select select-sm w-64">
-            <option value="">All workflows</option>
-            <option :for={{uuid, wf} <- Enum.sort_by(@workflows, &elem(&1, 1).name)} value={uuid} selected={@filter == uuid}>{wf.name}</option>
-          </select>
+          <label class="select select-sm w-64">
+            <select name="workflow" aria-label="Workflow">
+              <option value="">All workflows</option>
+              <option :for={{uuid, wf} <- Enum.sort_by(@workflows, &elem(&1, 1).name)} value={uuid} selected={@filter == uuid}>{wf.name}</option>
+            </select>
+          </label>
         </form>
         <div class="flex-1"></div>
         <div :if={@operate and @runs != []} class="join">
-          <button type="button" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="pause">
-            <.icon name="hero-pause" class="w-4 h-4" /> Pause all
+          <button type="button" id="threads-pause-all" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="pause"
+            title="Pauses the runs going now. Queued runs still start as slots free up; to hold them, switch the workflow off.">
+            <.icon name="hero-pause" class="w-4 h-4" /> Pause running
           </button>
           <button type="button" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="resume">
             <.icon name="hero-play" class="w-4 h-4" /> Resume all
           </button>
         </div>
       </div>
+      <p :if={@operate and Map.get(@by_status, "queued", 0) > 0} id="threads-queued-note" class="text-xs opacity-70 -mt-2 text-right">
+        Pause running leaves queued runs alone: they start as slots free up. To hold them, switch their workflow off.
+      </p>
 
       <.empty_state
         :if={@runs == []}
@@ -234,8 +240,8 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
                 <.icon name="hero-play" class="w-3.5 h-3.5" /> Resume
               </button>
               <button :if={@operate} type="button" class="btn btn-xs btn-ghost text-error" phx-click="control" phx-value-uuid={run.uuid} phx-value-action="cancel"
-                data-confirm="Cancel this run?">
-                <.icon name="hero-stop" class="w-3.5 h-3.5" />
+                data-confirm="Cancel this run? Steps still waiting are dropped." title="Cancel this run" aria-label="Cancel this run">
+                <.icon name="hero-stop" class="w-3.5 h-3.5" /> Cancel
               </button>
             </div>
           </div>

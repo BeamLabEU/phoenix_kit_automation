@@ -153,7 +153,14 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
             placeholder: "{{ media }}"
           },
           %{key: "as", label: "Each element as", type: :string, default: "element"},
-          %{key: "limit", label: "At most", type: :integer, default: 1000}
+          %{
+            key: "limit",
+            label: "At most",
+            type: :integer,
+            default: 1000,
+            help:
+              "Elements past this many are left out; the step then says how many (dropped) on the run's page."
+          }
         ]
       },
       %{
@@ -416,10 +423,18 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
     limit = s["limit"] || 1000
 
     case s["list"] do
-      list when is_list(list) -> {:split, Enum.take(list, max(limit, 0))}
+      list when is_list(list) -> split(list, max(limit, 0))
       nil -> {:split, []}
       "" -> {:split, []}
       other -> {:error, {:fatal, {:not_a_list, Template.to_text(other) |> String.slice(0, 80)}}}
+    end
+  end
+
+  # The elements past the limit are counted, so the step can say so.
+  defp split(list, limit) do
+    case length(list) - limit do
+      dropped when dropped > 0 -> {:split, Enum.take(list, limit), %{dropped: dropped}}
+      _ -> {:split, list}
     end
   end
 

@@ -258,7 +258,7 @@ defmodule PhoenixKitAutomation.WebTest do
     {:ok, view, html} = live(conn, path("/live"))
     assert html =~ "first item" and html =~ "second item"
 
-    view |> element("button", "Pause all") |> render_click()
+    view |> element("button", "Pause running") |> render_click()
     assert Workflows.get_run(r1.uuid).status == "paused"
     assert Workflows.get_run(r2.uuid).status == "paused"
   end

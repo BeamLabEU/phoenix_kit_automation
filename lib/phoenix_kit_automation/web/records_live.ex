@@ -7,6 +7,8 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
   alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Workflows
 
+  @page 200
+
   @impl true
   def mount(_params, _session, socket),
     do: {:ok, assign(socket, page_title: "Records", open: nil)}
@@ -15,20 +17,29 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
   def handle_params(params, _url, socket) do
     collections = Workflows.collections()
     current = params["c"] || (List.first(collections) && elem(List.first(collections), 0))
-    records = if current, do: Workflows.records(current, limit: 200), else: []
 
     {:noreply,
-     assign(socket,
-       collections: collections,
-       current: current,
-       records: records,
-       columns: columns(records)
-     )}
+     socket
+     |> assign(collections: collections, current: current, shown: @page)
+     |> load()}
+  end
+
+  # The newest `shown` records of the collection; "Load older" shows another
+  # page, and the count beside it says how many there are in all.
+  defp load(socket) do
+    %{current: current, shown: shown, collections: collections} = socket.assigns
+    records = if current, do: Workflows.records(current, limit: shown), else: []
+    total = Enum.find_value(collections, 0, fn {c, n} -> c == current && n end)
+
+    assign(socket, records: records, total: total, columns: columns(records))
   end
 
   @impl true
   def handle_event("open", %{"uuid" => uuid}, socket),
     do: {:noreply, assign(socket, open: if(socket.assigns.open == uuid, do: nil, else: uuid))}
+
+  def handle_event("load_older", _, socket),
+    do: {:noreply, socket |> assign(shown: socket.assigns.shown + @page) |> load()}
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -95,6 +106,12 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
             <% end %>
           </tbody>
         </table>
+      </div>
+      <div :if={@total > length(@records)} class="flex flex-col items-center gap-1 py-2">
+        <p id="records-shown" class="text-xs opacity-60">Showing the newest {length(@records)} of {@total} records.</p>
+        <button type="button" id="records-load-older" class="btn btn-sm btn-outline" phx-click="load_older">
+          Load older
+        </button>
       </div>
     </div>
     """
