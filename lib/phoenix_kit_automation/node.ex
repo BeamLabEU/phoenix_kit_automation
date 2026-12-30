@@ -29,7 +29,9 @@ defmodule PhoenixKitAutomation.Node do
               %{key: "keep", label: "Keep as", type: :select,
                 options: ["files", "inline"],
                 default: "files",            # what a new node gets
-                absent: "inline"}            # what a node saved before the field existed means
+                absent: "inline"},           # what a node saved before the field existed means
+              %{key: "temperature", label: "Temperature", type: :number,
+                advanced: true}              # in the panel's folded "Advanced" group
             ],
             run: {MyModule, :run_judge},     # (input, settings, ctx) -> result
             timeout: 120_000,                # ms; the step's lease is this plus a minute
@@ -58,6 +60,8 @@ defmodule PhoenixKitAutomation.Node do
     * `{:ok, port, result}` — on that port;
     * `{:ok, result, %{cost: Decimal | number, port: port}}` — with metadata;
     * `{:split, items}` — (logic) one child item per element ("For each");
+      `{:split, items, %{dropped: n}}` says `n` elements were left out (a
+      limit), shown on the step's output as `"dropped"`;
     * `{:wait, %NaiveDateTime{} | DateTime}` — come back at that time;
     * `{:wait, :decision}` — wait for a person (approve / reject ports);
     * `{:error, reason}` — failed; retried while `max_attempts` allows and

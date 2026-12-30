@@ -277,6 +277,10 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     end
   end
 
+  # Always US dollars, whatever the site's own currency: costs are what the
+  # AI module records, which is what providers charge, in US dollars
+  # (`PhoenixKitAI.Money`). Showing them in another currency would need an
+  # exchange rate nothing here keeps.
   def money(nil), do: "$0"
 
   def money(%Decimal{} = d) do

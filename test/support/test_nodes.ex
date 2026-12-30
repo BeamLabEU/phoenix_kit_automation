@@ -26,6 +26,16 @@ defmodule PhoenixKitAutomation.Test.Nodes do
           }
         ]
       },
+      # A setting marked advanced: the panel folds it into "Advanced".
+      %{
+        key: "test.tuned",
+        name: "Tuned",
+        run: {__MODULE__, :double},
+        settings: [
+          %{key: "field", default: "n"},
+          %{key: "temperature", label: "Temperature", type: :number, advanced: true}
+        ]
+      },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},
       %{key: "test.boom", name: "Boom", run: {__MODULE__, :boom}},
       %{key: "test.refusing", name: "Refusing", run: {__MODULE__, :refuse}},
