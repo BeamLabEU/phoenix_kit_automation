@@ -47,6 +47,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            selected: [],
            selected_edges: [],
            json_errors: %{},
+           meta_errors: %{},
            problems: problems(wf.graph),
            panel: nil,
            versions: [],
@@ -401,19 +402,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   def handle_event("workflow_meta", params, socket) do
     if edit?(socket) do
+      {numbers, meta_errors} = meta_numbers(params, socket.assigns.wf.settings || %{})
+
       settings =
-        %{
-          "max_concurrency" => min(int(params["max_concurrency"], 4), Engine.max_runs()),
-          "max_waiting" => int(params["max_waiting"], nil),
-          "budget" => budget(params["budget"]),
-          "deadline_minutes" => int(params["deadline_minutes"], nil),
+        numbers
+        |> Map.merge(%{
           "retry_failed_items" => params["retry_failed_items"] == "true",
-          "delete_old_runs" => params["delete_old_runs"] == "true",
-          "keep_days" => int(params["keep_days"], nil)
-        }
+          "delete_old_runs" => params["delete_old_runs"] == "true"
+        })
         # The days field is shown only while deletion is ticked: a form
         # without it leaves the stored value as it is.
         |> then(&if(Map.has_key?(params, "keep_days"), do: &1, else: Map.delete(&1, "keep_days")))
+
+      socket = assign(socket, meta_errors: meta_errors)
 
       with {:ok, wf} <-
              Workflows.update(socket.assigns.wf, %{
@@ -684,6 +685,67 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp budget(_), do: nil
+
+  # The workflow's number fields, read from the form: blank is the default
+  # (no limit, none, 4 runs at once). Text that is not a number above 0 is
+  # refused with a word beside the field, and the stored value stays, so
+  # "abc" or "0" in Budget never quietly means no limit. Runs at once above
+  # the engine's cap is saved as the cap, and says so.
+  defp meta_numbers(params, stored) do
+    fields = [
+      {"max_concurrency", 4, &int(&1, nil)},
+      {"max_waiting", nil, &int(&1, nil)},
+      {"budget", nil, &budget/1},
+      {"deadline_minutes", nil, &int(&1, nil)},
+      {"keep_days", nil, &int(&1, nil)}
+    ]
+
+    Enum.reduce(fields, {%{}, %{}}, fn {key, default, parse}, {acc, errors} ->
+      raw = params[key]
+
+      case {blank_text(raw), raw && parse.(raw)} do
+        {true, _} ->
+          {Map.put(acc, key, default), errors}
+
+        {false, nil} ->
+          {Map.put(acc, key, stored[key]), Map.put(errors, key, refused_text(key, raw))}
+
+        {false, value} ->
+          capped(acc, errors, key, value)
+      end
+    end)
+  end
+
+  defp capped(acc, errors, "max_concurrency", n) do
+    max = Engine.max_runs()
+
+    if n > max,
+      do:
+        {Map.put(acc, "max_concurrency", max),
+         Map.put(errors, "max_concurrency", "At most #{max}: saved as #{max}.")},
+      else: {Map.put(acc, "max_concurrency", n), errors}
+  end
+
+  defp capped(acc, errors, key, value), do: {Map.put(acc, key, value), errors}
+
+  defp blank_text(nil), do: true
+  defp blank_text(v) when is_binary(v), do: String.trim(v) == ""
+  defp blank_text(_v), do: false
+
+  defp refused_text("budget", raw),
+    do:
+      "Not saved: “#{shorten(raw)}” isn't an amount above 0 (such as 0.50). Empty means no limit."
+
+  defp refused_text(key, raw),
+    do:
+      "Not saved: “#{shorten(raw)}” isn't a whole number above 0. Empty means #{blank_means(key)}."
+
+  defp blank_means("max_concurrency"), do: "4"
+  defp blank_means("keep_days"), do: "30"
+  defp blank_means("max_waiting"), do: "never"
+  defp blank_means(_key), do: "none"
+
+  defp shorten(raw), do: raw |> to_string() |> String.slice(0, 20)
 
   defp meta_error(changeset) do
     if gone?(changeset),
@@ -1584,7 +1646,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         settings: if(assigns.edit, do: settings, else: Redact.settings(settings)),
         out_key: out_key,
         result_fields: if(spec, do: Node.result_fields(spec, settings), else: []),
-        last_values: last_values
+        last_values: last_values,
+        advanced: if(spec, do: shown_advanced(spec, settings), else: [])
       )
 
     ~H"""
@@ -1625,7 +1688,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           <input type="text" name="name" value={@node["name"]} class="input input-sm w-full" disabled={!@edit} phx-debounce="400" />
         </div>
         <.field_input
-          :for={f <- panel_fields(@spec)}
+          :for={f <- panel_fields(@spec, false)}
           field={f}
           settings={@settings}
           value={Map.get(@settings, f.key)}
@@ -1633,6 +1696,31 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
           disabled={!@edit}
         />
+        <%!-- The settings a node marks `advanced: true`, folded away. Open
+              from the start when one is set or wrong; after that the person's
+              own open or closed stays (the server never resets it). --%>
+        <details
+          :if={@advanced != []}
+          id={"node-advanced-" <> @node["id"]}
+          class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2"
+          open={advanced_open?(@advanced, @settings, @errors, @node_problems)}
+          phx-mounted={JS.ignore_attributes("open")}
+        >
+          <summary class="collapse-title text-sm py-2 min-h-0">
+            Advanced <span class="text-xs text-base-content/60">({length(@advanced)})</span>
+          </summary>
+          <div class="collapse-content space-y-1">
+            <.field_input
+              :for={f <- @advanced}
+              field={f}
+              settings={@settings}
+              value={Map.get(@settings, f.key)}
+              error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
+              raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
+              disabled={!@edit}
+            />
+          </div>
+        </details>
         <div :if={@spec.output == :put} class="rounded-box border border-base-300 p-3 mt-3 space-y-2">
           <p class="text-xs uppercase tracking-wide text-base-content/50">Output</p>
           <div class="flex flex-col gap-1">
@@ -1698,6 +1786,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     do: Enum.reject(fields, &(&1.key == "output_key"))
 
   defp panel_fields(%{settings: fields}), do: fields
+
+  # The panel's fields, the advanced ones (`advanced: true`) apart.
+  defp panel_fields(spec, advanced?),
+    do: spec |> panel_fields() |> Enum.filter(&(&1.advanced == advanced?))
+
+  # Only those shown with these settings (`show_if`): a group of hidden
+  # fields would be an empty box.
+  defp shown_advanced(spec, settings),
+    do: spec |> panel_fields(true) |> Enum.filter(&Node.shown?(&1, settings))
+
+  # Open while one of them holds something other than its default, has a
+  # typing error, or is named by a problem: nothing set is ever out of sight.
+  defp advanced_open?(fields, settings, errors, problems) do
+    Enum.any?(fields, fn f ->
+      Map.has_key?(errors, f.key) or set?(Map.get(settings, f.key), f.default) or
+        Enum.any?(problems, &String.contains?(&1, ": " <> f.label <> " "))
+    end)
+  end
+
+  defp set?(value, _default) when value in [nil, "", [], %{}], do: false
+  defp set?(value, default), do: value != default
 
   defp out_key(node, settings) do
     case settings["output_key"] do
@@ -1817,7 +1926,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         <button :if={@test_run.status == "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="resume">
           <.icon name="hero-play" class="w-3.5 h-3.5" /> Resume
         </button>
-        <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel">Cancel</button>
+        <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel"
+          data-confirm="Cancel this test run? Steps still waiting are dropped.">Cancel</button>
       </div>
       <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_words(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
@@ -1848,30 +1958,49 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp load_versions(socket), do: socket
 
+  attr(:errors, :map, required: true)
+  attr(:key, :string, required: true)
+
+  defp refused_note(assigns) do
+    ~H"""
+    <span :if={@errors[@key]} id={"meta-error-" <> @key} class="text-error text-xs">{@errors[@key]}</span>
+    """
+  end
+
   defp workflow_panel(assigns) do
     ~H"""
     <p class="font-semibold">Workflow</p>
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
-      <input type="text" name="name" value={@wf.name} class="input input-sm w-full" disabled={!@edit} phx-debounce="500" />
-      <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Name</span>
+        <input type="text" name="name" value={@wf.name} placeholder="Name" class="input input-sm w-full" disabled={!@edit} phx-debounce="500" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-sm">Description</span>
+        <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
+      </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Runs at once</span>
         <input type="number" min="1" max={Engine.max_runs()} name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <.refused_note errors={@meta_errors} key="max_concurrency" />
         <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Hold the queue when this many wait for a person</span>
         <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="never" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <.refused_note errors={@meta_errors} key="max_waiting" />
         <span class="text-xs opacity-60">While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it.</span>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Budget per run ($)</span>
+        <span class="text-sm">Budget per run (US $)</span>
         <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <.refused_note errors={@meta_errors} key="budget" />
         <span class="text-xs opacity-60">A run that spends more stops as failed. AI nodes are also refused past it.</span>
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-sm">Deadline per run (minutes)</span>
         <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <.refused_note errors={@meta_errors} key="deadline_minutes" />
       </label>
       <label class="flex items-start gap-2 cursor-pointer">
         <input type="hidden" name="retry_failed_items" value="false" />
@@ -1892,6 +2021,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <label :if={@wf.settings["delete_old_runs"] == true} class="flex flex-col gap-1">
         <span class="text-sm">Keep finished runs for (days)</span>
         <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <.refused_note errors={@meta_errors} key="keep_days" />
         <span class="text-xs opacity-60">Blank means 30.</span>
       </label>
     </form>

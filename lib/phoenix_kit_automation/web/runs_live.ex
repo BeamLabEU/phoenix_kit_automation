@@ -4,7 +4,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
   alias PhoenixKitAutomation.Paths
 
   @statuses ~w(queued running paused succeeded failed cancelled)
@@ -59,13 +59,46 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
         Map.merge(acc, c, fn _, a, b -> a + b end)
       end)
 
+    page = Enum.take(runs, shown)
+
     assign(socket,
       counts: counts,
-      runs: Enum.take(runs, shown),
+      runs: page,
+      triggers: trigger_names(page),
       more?: length(runs) > shown,
       names: Map.new(socket.assigns.workflows, &{&1.uuid, &1.name})
     )
   end
+
+  # What started each run, by the trigger node's name in the run's version
+  # (else what the node is, "Schedule"), not its id ("schedule1"). One read
+  # per version shown.
+  defp trigger_names(runs) do
+    registry = Registry.all()
+
+    runs
+    |> Enum.filter(&(is_binary(&1.trigger) and &1.version_uuid))
+    |> Enum.group_by(& &1.version_uuid)
+    |> Enum.flat_map(fn {version_uuid, version_runs} ->
+      graph = (v = Workflows.get_version(version_uuid)) && v.graph
+
+      for r <- version_runs,
+          do: {r.uuid, trigger_name(graph && Graph.node(graph, r.trigger), registry, r.trigger)}
+    end)
+    |> Map.new()
+  end
+
+  defp trigger_name(%{"name" => name}, _registry, _id) when is_binary(name) and name != "",
+    do: name
+
+  defp trigger_name(%{"type" => type}, registry, id) do
+    case registry[type] do
+      %{name: name} -> name
+      _ -> id
+    end
+  end
+
+  defp trigger_name(_node, _registry, id), do: id
 
   defp blank(nil), do: nil
   defp blank(""), do: nil
@@ -136,7 +169,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
               <.link navigate={Paths.run(r)} class="link link-hover font-medium block truncate max-w-xs">
                 {r.title || "Run " <> String.slice(r.uuid, -6, 6)}
               </.link>
-              <span class="text-xs opacity-60">{r.trigger}</span>
+              <span :if={@triggers[r.uuid]} class="text-xs opacity-60">{@triggers[r.uuid]}</span>
             </.table_default_cell>
             <.table_default_cell class="text-sm">{Map.get(@names, r.workflow_uuid, "—")}</.table_default_cell>
             <.table_default_cell><.run_badge status={r.status} /></.table_default_cell>

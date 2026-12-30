@@ -1081,8 +1081,8 @@ defmodule PhoenixKitAutomation.Engine do
         emit(ctx, step, [{port, output}])
         after_step(ctx, step)
 
-      {:split, items} ->
-        output = %{"count" => length(items)}
+      {:split, items, dropped} ->
+        output = split_output(items, dropped)
 
         step =
           update_step!(
@@ -1112,6 +1112,10 @@ defmodule PhoenixKitAutomation.Engine do
         fail_result(ctx, step, spec, error, base)
     end
   end
+
+  # Elements left out by the node's limit: said on the step, not lost unseen.
+  defp split_output(items, 0), do: %{"count" => length(items)}
+  defp split_output(items, dropped), do: %{"count" => length(items), "dropped" => dropped}
 
   defp fail_result(ctx, step, spec, {:error, reason}, base),
     do: fail(ctx, step, spec, reason, base)
@@ -1162,7 +1166,12 @@ defmodule PhoenixKitAutomation.Engine do
   defp normalize({:ok, port, value}, %Node{} = spec) when is_binary(port),
     do: normalize_port(port, value, spec)
 
-  defp normalize({:split, items}, _spec) when is_list(items), do: {:split, items}
+  defp normalize({:split, items}, _spec) when is_list(items), do: {:split, items, 0}
+
+  defp normalize({:split, items, %{dropped: n}}, _spec) when is_list(items) and is_integer(n),
+    do: {:split, items, max(n, 0)}
+
+  defp normalize({:split, items, %{}}, _spec) when is_list(items), do: {:split, items, 0}
   defp normalize({:wait, :decision}, _spec), do: {:wait, nil}
 
   defp normalize({:wait, %DateTime{} = dt}, _spec),

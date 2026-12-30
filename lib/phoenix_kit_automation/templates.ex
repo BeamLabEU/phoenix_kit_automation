@@ -17,7 +17,12 @@ defmodule PhoenixKitAutomation.Templates do
 
   alias PhoenixKitAutomation.Registry
 
-  @doc "The templates usable here: `[%{key, name, description, available, missing}]`."
+  @doc """
+  The templates, each with whether it can be used here:
+  `[%{key, name, description, available, missing, missing_modules}]`.
+  `missing` is the node types not in the registry, `missing_modules` the
+  modules that offer them, in words ("Instagram", "AI"), for the page.
+  """
   def list(registry \\ nil) do
     reg = registry || Registry.all()
 
@@ -30,8 +35,24 @@ defmodule PhoenixKitAutomation.Templates do
 
       t
       |> Map.take([:key, :name, :description])
-      |> Map.merge(%{available: missing == [], missing: missing})
+      |> Map.merge(%{
+        available: missing == [],
+        missing: missing,
+        missing_modules: missing_modules(missing)
+      })
     end)
+  end
+
+  # A node type is "<module>.<name>": the module's name in words.
+  @module_names %{"ai" => "AI", "instagram" => "Instagram", "automation" => "Automation"}
+
+  defp missing_modules(types) do
+    types
+    |> Enum.map(fn type ->
+      prefix = type |> String.split(".", parts: 2) |> hd()
+      Map.get(@module_names, prefix, String.capitalize(prefix))
+    end)
+    |> Enum.uniq()
   end
 
   @doc """
