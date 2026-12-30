@@ -15,23 +15,26 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
 
   @impl true
   def handle_params(params, _url, socket) do
-    collections = Workflows.collections()
-    current = params["c"] || (List.first(collections) && elem(List.first(collections), 0))
-
-    {:noreply,
-     socket
-     |> assign(collections: collections, current: current, shown: @page)
-     |> load()}
+    {:noreply, socket |> assign(current: params["c"], shown: @page) |> load()}
   end
 
   # The newest `shown` records of the collection; "Load older" shows another
-  # page, and the count beside it says how many there are in all.
+  # page, and the count beside it says how many there are in all, so it is
+  # read again with them. No collection asked for is the first one.
   defp load(socket) do
-    %{current: current, shown: shown, collections: collections} = socket.assigns
+    shown = socket.assigns.shown
+    collections = Workflows.collections()
+    current = socket.assigns.current || (List.first(collections) && elem(hd(collections), 0))
     records = if current, do: Workflows.records(current, limit: shown), else: []
     total = Enum.find_value(collections, 0, fn {c, n} -> c == current && n end)
 
-    assign(socket, records: records, total: total, columns: columns(records))
+    assign(socket,
+      collections: collections,
+      current: current,
+      records: records,
+      total: total,
+      columns: columns(records)
+    )
   end
 
   @impl true

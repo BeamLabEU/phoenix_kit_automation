@@ -72,20 +72,15 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
 
   # What started each run, by the trigger node's name in the run's version
   # (else what the node is, "Schedule"), not its id ("schedule1"). One read
-  # per version shown.
+  # for all the versions shown: the page reloads as runs move.
   defp trigger_names(runs) do
     registry = Registry.all()
+    graphs = runs |> Enum.map(& &1.version_uuid) |> Enum.uniq() |> Workflows.version_graphs()
 
-    runs
-    |> Enum.filter(&(is_binary(&1.trigger) and &1.version_uuid))
-    |> Enum.group_by(& &1.version_uuid)
-    |> Enum.flat_map(fn {version_uuid, version_runs} ->
-      graph = (v = Workflows.get_version(version_uuid)) && v.graph
-
-      for r <- version_runs,
-          do: {r.uuid, trigger_name(graph && Graph.node(graph, r.trigger), registry, r.trigger)}
-    end)
-    |> Map.new()
+    for r <- runs, is_binary(r.trigger), into: %{} do
+      node = Graph.node(graphs[r.version_uuid], r.trigger)
+      {r.uuid, trigger_name(node, registry, r.trigger)}
+    end
   end
 
   defp trigger_name(%{"name" => name}, _registry, _id) when is_binary(name) and name != "",

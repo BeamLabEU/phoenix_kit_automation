@@ -295,6 +295,12 @@ defmodule PhoenixKitAutomation.Workflows do
 
   def get_version(uuid), do: (u = uuid_or_nil(uuid)) && repo().get(Version, u)
 
+  @doc "The graphs of these versions, `%{version uuid => graph}`, in one read."
+  def version_graphs(uuids),
+    do:
+      repo().all(from(v in Version, where: v.uuid in ^uuids, select: {v.uuid, v.graph}))
+      |> Map.new()
+
   @doc "Starts a run by hand: on the active version, or the draft with `draft: true`."
   def run_now(%Workflow{} = wf, input, opts \\ []), do: Engine.start_run(wf, input, opts)
 
@@ -473,7 +479,7 @@ defmodule PhoenixKitAutomation.Workflows do
     repo().all(
       from(r in Record,
         where: r.collection == ^collection,
-        order_by: [desc: r.updated_at],
+        order_by: [desc: r.updated_at, desc: r.uuid],
         limit: ^(opts[:limit] || 100)
       )
     )

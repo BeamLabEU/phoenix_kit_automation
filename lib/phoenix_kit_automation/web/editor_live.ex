@@ -394,7 +394,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if socket.assigns.panel == panel and panel != :node do
       {:noreply, assign(socket, panel: nil)}
     else
-      {:noreply, socket |> assign(panel: panel) |> maybe_fetch_samples(panel) |> load_versions()}
+      # The fields show what is stored again, so what was refused is past.
+      {:noreply,
+       socket
+       |> assign(panel: panel, meta_errors: %{})
+       |> maybe_fetch_samples(panel)
+       |> load_versions()}
     end
   end
 
@@ -402,7 +407,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   def handle_event("workflow_meta", params, socket) do
     if edit?(socket) do
-      {numbers, meta_errors} = meta_numbers(params, socket.assigns.wf.settings || %{})
+      {numbers, meta_errors} = meta_numbers(params)
 
       settings =
         numbers
@@ -414,16 +419,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         # without it leaves the stored value as it is.
         |> then(&if(Map.has_key?(params, "keep_days"), do: &1, else: Map.delete(&1, "keep_days")))
 
-      socket = assign(socket, meta_errors: meta_errors)
-
       with {:ok, wf} <-
              Workflows.update(socket.assigns.wf, %{
                name: params["name"],
                description: params["description"]
              }),
            {:ok, wf} <- Workflows.update_settings(wf, settings) do
-        {:noreply, assign(socket, wf: wf, page_title: wf.name)}
+        {:noreply, assign(socket, wf: wf, page_title: wf.name, meta_errors: meta_errors)}
       else
+        # The words beside the fields say what was saved: here nothing was.
         {:error, changeset} ->
           {:noreply, put_flash(socket, :error, meta_error(changeset))}
       end
@@ -688,10 +692,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   # The workflow's number fields, read from the form: blank is the default
   # (no limit, none, 4 runs at once). Text that is not a number above 0 is
-  # refused with a word beside the field, and the stored value stays, so
-  # "abc" or "0" in Budget never quietly means no limit. Runs at once above
-  # the engine's cap is saved as the cap, and says so.
-  defp meta_numbers(params, stored) do
+  # refused with a word beside the field and left out of what is saved, so the
+  # stored value stays: "abc" or "0" in Budget never quietly means no limit.
+  # Runs at once above the engine's cap is saved as the cap, and says so.
+  defp meta_numbers(params) do
     fields = [
       {"max_concurrency", 4, &int(&1, nil)},
       {"max_waiting", nil, &int(&1, nil)},
@@ -708,7 +712,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           {Map.put(acc, key, default), errors}
 
         {false, nil} ->
-          {Map.put(acc, key, stored[key]), Map.put(errors, key, refused_text(key, raw))}
+          {acc, Map.put(errors, key, refused_text(key, raw))}
 
         {false, value} ->
           capped(acc, errors, key, value)
@@ -745,7 +749,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp blank_means("max_waiting"), do: "never"
   defp blank_means(_key), do: "none"
 
-  defp shorten(raw), do: raw |> to_string() |> String.slice(0, 20)
+  # Params are the client's: a map or a list has no text to quote.
+  defp shorten(raw) when is_binary(raw), do: String.slice(raw, 0, 20)
+  defp shorten(_raw), do: "…"
 
   defp meta_error(changeset) do
     if gone?(changeset),
@@ -1806,6 +1812,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   end
 
   defp set?(value, _default) when value in [nil, "", [], %{}], do: false
+  # The form saves an untouched switch as false: with no default, that is off.
+  defp set?(false, nil), do: false
   defp set?(value, default), do: value != default
 
   defp out_key(node, settings) do

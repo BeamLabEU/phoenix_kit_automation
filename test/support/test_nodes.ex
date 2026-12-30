@@ -33,7 +33,8 @@ defmodule PhoenixKitAutomation.Test.Nodes do
         run: {__MODULE__, :double},
         settings: [
           %{key: "field", default: "n"},
-          %{key: "temperature", label: "Temperature", type: :number, advanced: true}
+          %{key: "temperature", label: "Temperature", type: :number, advanced: true},
+          %{key: "strict", label: "Strict", type: :boolean, advanced: true}
         ]
       },
       %{key: "test.flaky", name: "Flaky", run: {__MODULE__, :flaky}, max_attempts: 3},

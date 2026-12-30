@@ -43,6 +43,8 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
         workflow: socket.assigns.filter
       )
 
+    breakdown = Workflows.live_breakdown(workflow: socket.assigns.filter)
+
     assign(socket,
       runs: runs,
       workflows: workflows,
@@ -50,15 +52,23 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
       recent: recent,
       registry: Registry.all(),
       by_status: Enum.frequencies_by(runs, & &1.status),
-      breakdown: Workflows.live_breakdown(workflow: socket.assigns.filter)
+      breakdown: breakdown,
+      queue_moves?:
+        Enum.any?(
+          runs,
+          &(&1.status == "queued" and held_text(&1, workflows[&1.workflow_uuid], breakdown) == nil)
+        )
     )
   end
 
-  # Why a queued run has not started: its workflow is not on (the engine
-  # holds the runs that start by themselves until it is), the workflow's
-  # opt-in limit of runs waiting for a person is reached, or every slot is
-  # taken.
-  defp queued_text(run, %Workflow{} = wf, breakdown) do
+  defp queued_text(run, workflow, breakdown),
+    do: held_text(run, workflow, breakdown) || "Waiting for a free slot"
+
+  # Why a queued run would not start even with a slot free: its workflow is
+  # not on (the engine holds the runs that start by themselves until it is),
+  # or the workflow's opt-in limit of runs waiting for a person is reached.
+  # nil when it only waits for a slot.
+  defp held_text(run, %Workflow{} = wf, breakdown) do
     waiting = get_in(breakdown, [wf.uuid, :waiting]) || 0
     cap = Engine.max_waiting(wf.settings)
 
@@ -66,11 +76,11 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
       Engine.held?(run, wf) and wf.status == "archived" -> "Held: the workflow is archived"
       Engine.held?(run, wf) -> "Held: the workflow is switched off"
       cap && waiting >= cap -> "Held: #{waiting} waiting for a person, the limit is #{cap}"
-      true -> "Waiting for a free slot"
+      true -> nil
     end
   end
 
-  defp queued_text(_run, _workflow, _breakdown), do: "Waiting for a free slot"
+  defp held_text(_run, _workflow, _breakdown), do: nil
 
   @impl true
   def handle_info({:automation_run, _, _, _}, socket), do: {:noreply, schedule(socket)}
@@ -178,7 +188,7 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
         <div class="flex-1"></div>
         <div :if={@operate and @runs != []} class="join">
           <button type="button" id="threads-pause-all" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="pause"
-            title="Pauses the runs going now. Queued runs still start as slots free up; to hold them, switch the workflow off.">
+            title="Pauses the runs going now. Queued runs still start as slots free up. Switching a workflow off holds those a trigger started.">
             <.icon name="hero-pause" class="w-4 h-4" /> Pause running
           </button>
           <button type="button" class="btn btn-sm join-item" phx-click="control_all" phx-value-action="resume">
@@ -186,8 +196,8 @@ defmodule PhoenixKitAutomation.Web.LiveThreadsLive do
           </button>
         </div>
       </div>
-      <p :if={@operate and Map.get(@by_status, "queued", 0) > 0} id="threads-queued-note" class="text-xs opacity-70 -mt-2 text-right">
-        Pause running leaves queued runs alone: they start as slots free up. To hold them, switch their workflow off.
+      <p :if={@operate and @queue_moves?} id="threads-queued-note" class="text-xs opacity-70 -mt-2 text-right">
+        Pause running leaves queued runs alone: they start as slots free up. Switching their workflow off holds those a trigger started; one started by hand starts all the same.
       </p>
 
       <.empty_state
