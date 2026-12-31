@@ -1519,7 +1519,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         "hours" => "6",
         "day" => "1",
         "custom" => cron,
-        "start" => to_string(Graph.settings(node, spec)["start"] || "new")
+        "start" => if(Graph.settings(node, spec)["start"] == "all", do: "all", else: "new")
       },
       picked
     )
@@ -1553,7 +1553,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp polled_before?(socket, node),
     do: get_in(socket.assigns.wf.trigger_state || %{}, [node["id"], "cursor"]) != nil
 
-  defp take_when(w), do: Map.take(w, ~w(mode freq time hours day custom start))
+  # Only text: the dialog's inputs cannot show a map or a list.
+  defp take_when(%{} = w) do
+    w
+    |> Map.take(~w(mode freq time hours day custom start))
+    |> Map.filter(fn {_key, value} -> is_binary(value) end)
+  end
 
   defp when_cron(form) do
     case form["freq"] do

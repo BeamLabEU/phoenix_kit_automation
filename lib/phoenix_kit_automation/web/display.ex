@@ -166,7 +166,7 @@ defmodule PhoenixKitAutomation.Web.Display do
 
     v
     |> List.wrap()
-    |> Enum.map(&(Map.get(labels, to_string(&1)) || scalar(&1)))
+    |> Enum.map(&(Map.get(labels, option_key(&1)) || scalar(&1)))
     |> Enum.reject(&is_nil/1)
     |> Enum.join(", ")
   end
@@ -178,6 +178,10 @@ defmodule PhoenixKitAutomation.Web.Display do
     do: v |> Enum.map(&scalar/1) |> Enum.reject(&is_nil/1) |> Enum.join(", ")
 
   defp setting_text(v, _, _), do: scalar(v)
+
+  # A graph stored by code can hold a map here, which is no option.
+  defp option_key(v) when is_atom(v) or is_binary(v) or is_number(v), do: to_string(v)
+  defp option_key(_), do: nil
 
   defp option_lists(named, reg) do
     for {n, _} <- named,

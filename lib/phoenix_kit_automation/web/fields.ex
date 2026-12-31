@@ -95,7 +95,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
   end
 
   defp render_input(%{field: %{type: :select}} = assigns) do
-    assigns = assign(assigns, options: options(assigns.field))
+    assigns = assign(assigns, options: options(assigns.field), value: choice(assigns.value))
 
     ~H"""
     <select name={"s[#{@field.key}]"} class="select select-sm w-full" disabled={@disabled}>
@@ -197,6 +197,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
     <input type="text" name={"s[#{@field.key}]"} value={to_text(@value)} class="input input-sm w-full" />
     """
   end
+
+  # A graph stored by code can hold anything here; a map or a list is no
+  # choice, and has no text to compare with the options.
+  defp choice(value) when is_map(value) or is_list(value) or is_tuple(value), do: nil
+  defp choice(value), do: value
 
   def options(field) do
     field

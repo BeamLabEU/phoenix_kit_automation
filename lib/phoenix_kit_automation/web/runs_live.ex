@@ -25,8 +25,17 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
   def handle_params(params, _url, socket) do
     {:noreply,
      socket
-     |> assign(params: Map.take(params, ~w(workflow status)), shown: @page)
+     |> assign(params: filters(params), shown: @page)
      |> load()}
+  end
+
+  # The address is the client's: `?status[x]=1` is a map, which filters by
+  # nothing and which a select cannot show.
+  defp filters(params) do
+    for {key, value} <- Map.take(params, ~w(workflow status)),
+        is_binary(value) and value != "",
+        into: %{},
+        do: {key, value}
   end
 
   # The newest `shown` runs, one more read to know whether older ones exist.
@@ -114,13 +123,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     do: {:noreply, socket |> assign(shown: socket.assigns.shown + @page) |> load()}
 
   def handle_event("filter", params, socket) do
-    clean =
-      params
-      |> Map.take(~w(workflow status))
-      |> Enum.reject(fn {_, v} -> not is_binary(v) or v == "" end)
-      |> Map.new()
-
-    {:noreply, push_patch(socket, to: Paths.runs(clean))}
+    {:noreply, push_patch(socket, to: Paths.runs(filters(params)))}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
