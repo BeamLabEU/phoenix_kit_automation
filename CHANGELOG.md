@@ -12,6 +12,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On a host whose Oban tables are older than Oban's schema version 14, the
+  every-minute `Tick` cron could not be queued: schedules, polls and Waits stood
+  still, and the host's other cron jobs of the same minute were lost with it.
 - An address or an event with a map where a filter or a schedule value goes no
   longer ends the page, and a workflow stored with a map in a choice setting
   can be opened.

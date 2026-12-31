@@ -82,3 +82,10 @@ time", but runs are now kept for ever by default, and the setting's help said
 166 tests, 0 failures. Compile with warnings as errors, format, `credo --strict`,
 dialyzer and `deps.unlock --check-unused` pass. `hex.audit` fails on `main`'s own
 lock, not on this PR: `phoenix_kit` 3.14.0 is retired in favour of 3.14.1.
+
+---
+
+## Rechecked on core 3.15.0, 2026-12-31
+
+Its core calls are unchanged. The manifest (`expected_schema.ex`) was regenerated.
+See `dev_docs/reviews/2026-12-31-core-3.15.0/CLAUDE_REVIEW.md`.

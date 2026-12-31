@@ -37,5 +37,31 @@ defmodule PhoenixKitAutomation.ConventionsTest do
     assert offenders == []
   end
 
+  # Oban's default states include `suspended`, which an Oban schema older than
+  # version 14 does not have. The insert raises there, and cron inserts a
+  # minute's jobs in one transaction: every other job of that minute goes too.
+  test "every unique worker names its states, without suspended" do
+    {:ok, modules} = :application.get_key(:phoenix_kit_automation, :modules)
+
+    # `<-` and not `=`: a `for` drops the line whose `=` gives nil.
+    unique =
+      for module <- modules,
+          Code.ensure_loaded?(module),
+          function_exported?(module, :__opts__, 0),
+          unique <- [module.__opts__()[:unique]],
+          unique != nil,
+          do: {module, unique[:states]}
+
+    # Tick and Poll: without them the scan would say nothing.
+    assert length(unique) >= 2
+
+    offenders =
+      for {module, states} <- unique,
+          not is_list(states) or :suspended in states,
+          do: module
+
+    assert offenders == []
+  end
+
   defp sources, do: for(path <- Path.wildcard("lib/**/*.ex"), do: {path, File.read!(path)})
 end

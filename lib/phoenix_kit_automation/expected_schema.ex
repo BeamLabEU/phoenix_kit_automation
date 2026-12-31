@@ -17,83 +17,25 @@ defmodule PhoenixKitAutomation.ExpectedSchema do
   #     --migrations PhoenixKitAutomation.Migrations --source <migrations source> \
   #     --module PhoenixKitAutomation.ExpectedSchema --app phoenix_kit_automation --output <this file>
 
-  alias PhoenixKit.Migrations.Postgres.Helpers
-
-  @schema_token "__SCHEMA__"
-  @name_marker_exempt "__PK_NAME_EXEMPT__"
-  @name_marker_always "__PK_NAME_ALWAYS__"
+  # Fully qualified, not aliased: an alias would change what a module name
+  # in the literals below resolves to.
   @chain_hash "37d4a3fe39c3a55a3b4bc1b24d5e7abfbae7f55ad31506c52131e37a935c8c03"
 
   def objects(prefix) do
-    prefix = normalize_prefix!(prefix)
-    Enum.map(raw_objects(), &materialize_object(&1, prefix))
+    prefix = PhoenixKit.Migrations.ExpectedSchema.Object.normalize_prefix(prefix)
+    Enum.map(raw_objects(), &PhoenixKit.Migrations.ExpectedSchema.Object.materialize(&1, prefix))
   end
 
   def data_invariants(prefix \\ "public") do
-    prefix = normalize_prefix!(prefix)
+    prefix = PhoenixKit.Migrations.ExpectedSchema.Object.normalize_prefix(prefix)
+    token = PhoenixKit.Migrations.ExpectedSchema.Object.schema_token()
 
     Enum.map(raw_data_invariants(), fn invariant ->
-      %{invariant | assert: String.replace(invariant.assert, @schema_token, prefix)}
+      %{invariant | assert: String.replace(invariant.assert, token, prefix)}
     end)
   end
 
   def chain_hash, do: @chain_hash
-
-  defp normalize_prefix!(nil), do: "public"
-
-  defp normalize_prefix!(prefix) do
-    Helpers.validate_prefix!(prefix)
-    prefix
-  end
-
-  defp materialize_object(object, prefix) do
-    %{
-      object
-      | create: materialize_create(object.create, prefix),
-        check: materialize_check(object.check, prefix),
-        revisions:
-          Enum.map(object.revisions, fn {version, shape} ->
-            {version, materialize_shape(shape, prefix)}
-          end)
-    }
-  end
-
-  defp materialize_create(nil, _prefix), do: nil
-
-  defp materialize_create({:helper, {mod, fun, args}}, prefix) do
-    args =
-      Enum.map(args, fn
-        :prefix -> prefix
-        other -> other
-      end)
-
-    {:helper, {mod, fun, args}}
-  end
-
-  defp materialize_create(sql, prefix) when is_binary(sql),
-    do: materialize_value(sql, prefix)
-
-  defp materialize_check({:catalog, spec}, prefix),
-    do: {:catalog, Map.new(spec, fn {k, v} -> {k, materialize_value(v, prefix)} end)}
-
-  defp materialize_check(sql, prefix) when is_binary(sql),
-    do: materialize_value(sql, prefix)
-
-  defp materialize_shape(shape, prefix) do
-    Map.new(shape, fn {key, value} -> {key, materialize_value(value, prefix)} end)
-  end
-
-  defp materialize_value(value, prefix) when is_binary(value) do
-    value
-    |> String.replace(@schema_token, prefix)
-    |> String.replace(@name_marker_exempt, if(prefix == "public", do: "", else: prefix <> "_"))
-    |> String.replace(@name_marker_always, prefix <> "_")
-  end
-
-  defp materialize_value(value, prefix) when is_list(value),
-    do: Enum.map(value, &materialize_value(&1, prefix))
-
-  defp materialize_value(value, _prefix), do: value
 
   defp raw_objects do
     [

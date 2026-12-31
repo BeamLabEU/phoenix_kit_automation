@@ -69,3 +69,10 @@ the PR's code; the fourth guards that a real change is still announced.
 323 tests, 0 failures. Compile with warnings as errors, unused deps, `hex.audit`,
 format, `credo --strict`, dialyzer and docs pass (Elixir 1.19.6, OTP 28.5). The two
 dialyzer warnings the description reports with Elixir 1.18.4 do not appear here.
+
+---
+
+## Rechecked on core 3.15.0, 2026-12-31
+
+It uses nothing of core that changed.
+See `dev_docs/reviews/2026-12-31-core-3.15.0/CLAUDE_REVIEW.md`.

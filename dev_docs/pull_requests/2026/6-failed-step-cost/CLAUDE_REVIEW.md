@@ -58,3 +58,10 @@ back where it was.
   PR #5 review records why that is left.
 - **A negative cost is accepted**, from a success as before and now from a failure. It
   would lower the run's total. No node sends one.
+
+---
+
+## Rechecked on core 3.15.0, 2026-12-31
+
+It uses nothing of core that changed.
+See `dev_docs/reviews/2026-12-31-core-3.15.0/CLAUDE_REVIEW.md`.

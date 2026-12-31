@@ -63,3 +63,10 @@ second also have a fixed order now.
   problem is written above the form, and selecting the node again opens the group.
 - **`Templates` names modules from a short list**, with a capitalised prefix for any
   other. A new template needing another module may need an entry.
+
+---
+
+## Rechecked on core 3.15.0, 2026-12-31
+
+It uses nothing of core that changed.
+See `dev_docs/reviews/2026-12-31-core-3.15.0/CLAUDE_REVIEW.md`.

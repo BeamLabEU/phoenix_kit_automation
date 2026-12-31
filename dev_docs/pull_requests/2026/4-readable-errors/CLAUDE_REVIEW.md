@@ -77,3 +77,10 @@ author's own review.)
 
 280 tests, 0 failures. Compile with warnings as errors, unused deps, `hex.audit`,
 format, `credo --strict`, dialyzer and docs pass.
+
+---
+
+## Rechecked on core 3.15.0, 2026-12-31
+
+It uses nothing of core that changed.
+See `dev_docs/reviews/2026-12-31-core-3.15.0/CLAUDE_REVIEW.md`.

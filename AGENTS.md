@@ -84,6 +84,7 @@ All eight are created by this module's chain and named `phoenix_kit_automation_*
 
 ### Landmines
 
+- **A unique job names its `states:`**, without `suspended`. Oban's defaults include it, and on an Oban schema older than version 14 the insert raises; for a cron worker that loses every cron job of the minute.
 - **Lock order is run, then step.** Admission takes the workflow's advisory lock (`pk_automation:<uuid>`), then the runs. Another order can deadlock.
 - **Every claim bumps `fence`.** Completion checks it, so a worker that lost its lease writes nothing. Anything that takes a step from its worker must bump it too.
 - **A node never runs inside a transaction.** Its result, the arrivals, the new steps and their jobs commit together afterwards.
