@@ -53,3 +53,10 @@ the other tag.
 Against core `main` (bac482e70), with `--include needs_unreleased_core`:
 362 tests, 0 failures.
 Merged with #9 and the fixes on `main`, `mix precommit` passes too.
+
+---
+
+## Follow-up, 2026-12-31: core 3.15.0
+
+The PR was closed and its commit folded into #9 unchanged. What is left of this
+review is in the second section of `../9-core-components/CLAUDE_REVIEW.md`.

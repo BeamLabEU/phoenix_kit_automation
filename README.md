@@ -55,7 +55,7 @@ watch, pause, step through, inspect and correct running work.
 | Dependency | Version |
 |---|---|
 | Elixir | `~> 1.18` |
-| PhoenixKit | `>= 3.14.1 and < 4.0.0` |
+| PhoenixKit | `>= 3.15.0 and < 4.0.0` |
 | Phoenix LiveView | `~> 1.1` |
 | Oban | `~> 2.20`, the host's own instance (queue `automation`, one cron) |
 | PostgreSQL | the host's, through PhoenixKit |
@@ -133,7 +133,7 @@ An Owner always may.
 
 ## Installing in a host
 
-1. Dependency (needs `phoenix_kit` 3.14.1 or later):
+1. Dependency (needs `phoenix_kit` 3.15.0 or later):
 
    ```elixir
    {:phoenix_kit_automation, "~> 0.1.0"},

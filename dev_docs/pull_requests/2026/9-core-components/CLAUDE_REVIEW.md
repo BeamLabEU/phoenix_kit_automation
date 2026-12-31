@@ -77,3 +77,37 @@ fixes merged together: 366 tests, 0 failures, no conflicts.
 `mix precommit` passes on that merge too.
 `main` with the fixes, on the locked core 3.14.1: 356 tests, 0 failures, and
 `mix precommit` passes.
+
+---
+
+## Second review, 2026-12-31: with #8 folded in, on core 3.15.0
+
+**Head SHA:** 02341dffe03f72b09ec87aeccb5e70cb4129a3af
+
+**Verdict: ready to merge**, with the one change below.
+
+The PR now also carries #8 and a dependency update. The code of both is what was
+reviewed before; only `mix.lock` is new.
+
+- **The floor (BUG - HIGH above) is resolved on `main`.** Core 3.15.0 is on Hex
+  with everything the PR uses, and `main` requires `>= 3.15.0 and < 4.0.0`. The
+  description's "the pin stays `>= 3.14.1`" is out of date.
+- **What core changed after the first review** in `ModuleChain` and `Date` does
+  not reach this module: a list that is no keyword list is refused as a prefix,
+  `guarded_constraint/4` (not used here), a translated AM/PM.
+- **`phoenix_live_flow` 0.2.0** changes only the encoder, `Jason` to `JSON`; its
+  JS is the same. Nothing given to the canvas is a struct or a `Decimal`.
+- **`bcrypt_elixir` 4** is no longer held back: core 3.15.0 accepts it. `main`'s
+  lock has it, without `comeonin`, which it does not need.
+
+### To do in the merge
+Take `@moduletag :needs_unreleased_core` (and the unused `:integration`) out of
+`migrations_version_test.exs`, and the `exclude` out of `test_helper.exs`. Left
+in, the ten version tests never run by default.
+
+The mixed languages and `ago/1`'s UTC date stay as noted above.
+
+### Validation
+On core 3.15.0 from Hex, no local path. `main`: 356 tests, 0 failures. The PR
+merged into it with the tags removed: 366 tests, 0 failures, no conflicts.
+`mix precommit` passes on both.

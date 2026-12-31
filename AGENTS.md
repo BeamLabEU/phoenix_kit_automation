@@ -6,7 +6,7 @@ Guidance for AI agents working on `phoenix_kit_automation`. What the module does
 
 Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, watched and corrected by people.
 
-- **Depends on:** `phoenix_kit` `>= 3.14.1 and < 4.0.0`, `phoenix_live_flow` `~> 0.1` (the canvas and its JS hook), `phoenix_live_view`, `oban`, `req`. No sibling `phoenix_kit_*` dependency.
+- **Depends on:** `phoenix_kit` `>= 3.15.0 and < 4.0.0`, `phoenix_live_flow` `~> 0.1` (the canvas and its JS hook), `phoenix_live_view`, `oban`, `req`. No sibling `phoenix_kit_*` dependency.
 - **Consumed by:** no package depends on it. Modules offer nodes by exporting `automation_nodes/0` (plain maps, found by scanning loaded modules): `phoenix_kit_ai` and `phoenix_kit_instagram` do.
 - **Admin surface:** `/admin/automation` with Workflows, the editor (`workflows/:uuid`), Live threads (`live`), Runs (`runs`, `runs/:uuid`) and Records (`records`). Tabs carry `live_view:`, so core makes the routes.
 - **Module key** `"automation"`; the only setting is `automation_enabled`. Everything else is per workflow, in its `settings` map (keys listed in `Schemas.Workflow`).
@@ -70,7 +70,7 @@ All eight are created by this module's chain and named `phoenix_kit_automation_*
 
 ## Conventions
 
-- **Core pin:** keep the compound form (`>= 3.14.1 and < 4.0.0`). A three-segment `~> 3.14.1` locks out every later core minor for hosts. Using anything newer than the floor means raising it in the same change: `mix.exs`, `README.md`, this file, `CHANGELOG.md`, the conformance test, then `PHOENIX_KIT_FLOOR=1 mix deps.get`.
+- **Core pin:** keep the compound form (`>= 3.15.0 and < 4.0.0`). A three-segment `~> 3.15.0` locks out every later core minor for hosts. Using anything newer than the floor means raising it in the same change: `mix.exs`, `README.md`, this file, `CHANGELOG.md`, the conformance test, then `PHOENIX_KIT_FLOOR=1 mix deps.get`.
 - **Links** go through `PhoenixKitAutomation.Paths`; a test fails on `Routes.path` elsewhere.
 - **Permissions:** `automation` opens the pages, `automation.edit` changes workflows, `automation.operate` acts on runs. The template hiding a button is not a check: every event that changes something asks `edit?/1` or `operate?/1` again.
 - **An event's params are client input.** Guard their shape; every LiveView ends in a catch-all `handle_event/3`.
