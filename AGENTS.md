@@ -100,7 +100,7 @@ Decisions already argued through are in `dev_docs/plans/`. Read them before reop
 
 ## Database & migrations
 
-- `PhoenixKitAutomation.Migrations` is at **V2**. The version is a `COMMENT ON TABLE phoenix_kit_automation_workflows`; every statement guards itself and is qualified with the prefix.
+- `PhoenixKitAutomation.Migrations` is at **V2**. The version is a `COMMENT ON TABLE phoenix_kit_automation_workflows`; every statement guards itself and is qualified with the prefix. It is read through core's `ModuleChain`, which raises when it cannot; never turn that into 0, which means "not installed".
 - `down` to 0 drops the tables with their data.
 - `expected_schema/0` returns the generated `PhoenixKitAutomation.ExpectedSchema`, which `mix phoenix_kit.doctor` and `repair` check hosts against. `expected_schema_test.exs` fails while it is stale.
 

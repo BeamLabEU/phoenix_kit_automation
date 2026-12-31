@@ -60,7 +60,7 @@ this one file from `AliasUsage`. Everything else is credo's defaults.
 | #6 a failed step's cost | nothing new | no change |
 | #7 guide fixes | `icon` | no change |
 
-## Still open
+## Open when this was written, fixed by the merge of #9
 
 ### BUG - HIGH: a failed read of the migration version counts as "not installed"
 `migrations.ex`, `migrated_version_runtime/1` ends in `rescue _ -> 0`, and

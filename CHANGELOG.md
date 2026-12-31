@@ -9,9 +9,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Requires `phoenix_kit` 3.15.0 or later (`>= 3.15.0 and < 4.0.0`).
+- Selects, tabs, badges and times are core's own. Ages read "3m ago", in the
+  viewer's language, and past a week they are a date.
 
 ### Fixed
 
+- A migration version that cannot be read is an error, no longer "not
+  installed". `mix phoenix_kit.update` could answer that with a migration whose
+  rollback drops the module's tables.
 - On a host whose Oban tables are older than Oban's schema version 14, the
   every-minute `Tick` cron could not be queued: schedules, polls and Waits stood
   still, and the host's other cron jobs of the same minute were lost with it.

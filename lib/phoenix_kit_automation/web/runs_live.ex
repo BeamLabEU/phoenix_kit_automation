@@ -135,15 +135,20 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     ~H"""
     <div class="container mx-auto px-4 py-6 space-y-4">
       <form id="runs-filter" phx-change="filter" class="flex flex-wrap gap-2">
-        <select name="workflow" class="select select-sm">
-          <option value="">All workflows</option>
-          <option :for={wf <- @workflows} value={wf.uuid} selected={@params["workflow"] == wf.uuid}>{wf.name}</option>
-        </select>
-        <select name="status" class="select select-sm">
-          <option value="">Any status</option>
-          <option :for={s <- @statuses} value={s} selected={@params["status"] == s}>{status_label(s)}</option>
-          <option value="waiting" selected={@params["status"] == "waiting"}>Waiting for a person</option>
-        </select>
+        <.select
+          name="workflow"
+          value={@params["workflow"]}
+          prompt="All workflows"
+          options={Enum.map(@workflows, &{&1.name, &1.uuid})}
+          class="select-sm"
+        />
+        <.select
+          name="status"
+          value={@params["status"]}
+          prompt="Any status"
+          options={Enum.map(@statuses, &{status_label(&1), &1}) ++ [{"Waiting for a person", "waiting"}]}
+          class="select-sm"
+        />
       </form>
 
       <p id="runs-live-counts" class="text-sm opacity-70">

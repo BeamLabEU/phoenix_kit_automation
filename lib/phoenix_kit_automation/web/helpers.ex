@@ -2,9 +2,11 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   @moduledoc false
   use Phoenix.Component
 
+  import PhoenixKitWeb.Components.Core.Badge, only: [status_badge: 1]
+
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
-  alias PhoenixKit.Utils.TimeZone
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitAutomation.{Crash, Engine, Json, Log}
   alias PhoenixKitAutomation.Web.Redact
 
@@ -148,10 +150,14 @@ defmodule PhoenixKitAutomation.Web.Helpers do
 
   def run_badge(assigns) do
     ~H"""
-    <span class={["badge badge-sm gap-1 whitespace-nowrap", badge_class(@status), @class]}>
-      <span :if={@status == "running"} class="loading loading-spinner loading-xs"></span>
-      {status_label(@status)}
-    </span>
+    <.status_badge
+      status={@status}
+      label={status_label(@status)}
+      color={badge_class(@status)}
+      wrap={false}
+      loading={@status == "running"}
+      class={@class}
+    />
     """
   end
 
@@ -164,9 +170,13 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   """
   def workflow_badge(assigns) do
     ~H"""
-    <span class={["badge badge-sm gap-1 whitespace-nowrap", badge_class(@status), @class]}>
-      {workflow_status_label(@status)}
-    </span>
+    <.status_badge
+      status={@status}
+      label={workflow_status_label(@status)}
+      color={badge_class(@status)}
+      wrap={false}
+      class={@class}
+    />
     """
   end
 
@@ -211,57 +221,16 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   A moment as the viewer reads it (core's settings: their own time zone,
   else the site's; the site's date and time formats). `viewer`: a scope.
   """
-  def at_text(nil, _viewer), do: "—"
+  def at_text(at, viewer), do: UtilsDate.for_viewer(at, viewer, seconds: true, empty: "—")
 
-  def at_text(at, viewer) do
-    local = local(at, viewer)
-    date_text(local) <> " " <> clock_text(local)
-  end
+  @doc "The time of day alone, as the viewer reads it. Seconds matter in a run's event list."
+  def clock(at, viewer),
+    do: UtilsDate.for_viewer(at, viewer, as: :time, seconds: true, empty: "—")
 
-  @doc "The time of day alone, as the viewer reads it."
-  def clock(nil, _viewer), do: "—"
-  def clock(at, viewer), do: clock_text(local(at, viewer))
-
-  defp local(%NaiveDateTime{} = at, viewer),
-    do: local(DateTime.from_naive!(at, "Etc/UTC"), viewer)
-
-  defp local(%DateTime{} = at, viewer),
-    do: TimeZone.shift(at, TimeZone.for_viewer(viewer))
-
-  defp date_text(local) do
-    PhoenixKit.Utils.Date.format_date(
-      local,
-      PhoenixKit.Utils.Date.viewer_date_format(
-        PhoenixKit.Settings.get_setting_cached("date_format", "Y-m-d")
-      )
-    )
-  end
-
-  defp clock_text(local) do
-    format = PhoenixKit.Settings.get_setting_cached("time_format", "H:i")
-    # Seconds matter in a run's event list.
-    format =
-      if String.contains?(format, "s"), do: format, else: String.replace(format, "i", "i:s")
-
-    PhoenixKit.Utils.Date.format_time(local, format)
-  end
-
-  @doc "\"3 min ago\"; nil as a dash."
+  @doc "\"3m ago\" (core's `PhoenixKit.Utils.Date.ago/1`, translated); nil as a dash."
   def ago(nil), do: "—"
-
   def ago(%NaiveDateTime{} = t), do: ago(DateTime.from_naive!(t, "Etc/UTC"))
-
-  def ago(%DateTime{} = t) do
-    s = DateTime.diff(DateTime.utc_now(), t)
-
-    cond do
-      s < 5 -> "just now"
-      s < 60 -> "#{s} s ago"
-      s < 3600 -> "#{div(s, 60)} min ago"
-      s < 172_800 -> "#{div(s, 3600)} h ago"
-      true -> "#{div(s, 86_400)} d ago"
-    end
-  end
+  def ago(%DateTime{} = t), do: UtilsDate.ago(t)
 
   def duration(nil, _), do: "—"
   def duration(start, nil), do: duration(start, NaiveDateTime.utc_now())

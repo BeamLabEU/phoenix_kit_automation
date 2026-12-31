@@ -111,3 +111,5 @@ The mixed languages and `ago/1`'s UTC date stay as noted above.
 On core 3.15.0 from Hex, no local path. `main`: 356 tests, 0 failures. The PR
 merged into it with the tags removed: 366 tests, 0 failures, no conflicts.
 `mix precommit` passes on both.
+
+**Merged into `main` on 2026-12-31**, with both tags and the `exclude` removed.

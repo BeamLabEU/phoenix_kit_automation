@@ -18,11 +18,14 @@ defmodule PhoenixKitAutomation.Migrations do
 
   use Ecto.Migration
 
+  alias PhoenixKit.Migrations.ModuleChain
   alias PhoenixKit.Migrations.Postgres.Helpers
 
   @current_version 2
   @default_prefix "public"
   @version_table "phoenix_kit_automation_workflows"
+  # A bare-number marker; a table without a readable one reads as version 1.
+  @marker [unmarked_version: 1]
 
   @doc "The version this code expects the schema to be at."
   @spec current_version() :: pos_integer()
@@ -32,7 +35,7 @@ defmodule PhoenixKitAutomation.Migrations do
   @spec up(keyword()) :: :ok
   def up(opts \\ []) do
     opts = with_defaults(opts, @current_version)
-    installed = read_version(repo(), opts.escaped_prefix)
+    installed = ModuleChain.migrated_version(@version_table, opts, @marker)
 
     if installed < opts.version do
       Enum.each((installed + 1)..opts.version, &step(&1, :up, opts.prefix))
@@ -46,7 +49,7 @@ defmodule PhoenixKitAutomation.Migrations do
   @spec down(keyword()) :: :ok
   def down(opts \\ []) do
     opts = with_defaults(opts, 0)
-    installed = read_version(repo(), opts.escaped_prefix)
+    installed = ModuleChain.migrated_version(@version_table, opts, @marker)
 
     if installed > opts.version do
       Enum.each(installed..(opts.version + 1)//-1, &step(&1, :down, opts.prefix))
@@ -56,14 +59,14 @@ defmodule PhoenixKitAutomation.Migrations do
     :ok
   end
 
-  @doc "The installed version, read through PhoenixKit's repo (for Mix tasks)."
+  @doc """
+  The installed version, read through PhoenixKit's repo (for Mix tasks). Raises
+  `PhoenixKit.Migrations.ModuleChain.UnreadableError` when the catalog cannot be
+  read, rather than answering 0.
+  """
   @spec migrated_version_runtime(keyword()) :: non_neg_integer()
-  def migrated_version_runtime(opts \\ []) do
-    opts = with_defaults(opts, @current_version)
-    read_version(PhoenixKit.RepoHelper.repo(), opts.escaped_prefix)
-  rescue
-    _ -> 0
-  end
+  def migrated_version_runtime(opts \\ []),
+    do: ModuleChain.migrated_version_runtime(@version_table, opts, @marker)
 
   @doc false
   # The statements of a version, for tests and the manifest generator.
@@ -278,30 +281,10 @@ defmodule PhoenixKitAutomation.Migrations do
   defp record_version(_prefix, 0), do: :ok
 
   defp record_version(prefix, version),
-    do: execute("COMMENT ON TABLE #{q(@version_table, prefix)} IS '#{version}'")
+    do: execute(ModuleChain.version_comment(@version_table, version, [prefix: prefix] ++ @marker))
 
   defp with_defaults(opts, version) do
     opts = Enum.into(opts, %{prefix: @default_prefix, version: version})
-    Map.put(opts, :escaped_prefix, String.replace(opts.prefix, "'", "''"))
-  end
-
-  defp read_version(repo, escaped_prefix) do
-    query = """
-    SELECT c.oid IS NOT NULL, pg_catalog.obj_description(c.oid, 'pg_class')
-    FROM pg_namespace n
-    LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = '#{@version_table}'
-    WHERE n.nspname = '#{escaped_prefix}'
-    """
-
-    case repo.query(query, [], log: false) do
-      {:ok, %{rows: [[true, comment]]}} ->
-        case Integer.parse(String.trim(comment || "")) do
-          {version, ""} -> version
-          _ -> 1
-        end
-
-      _ ->
-        0
-    end
+    Map.put(opts, :prefix, ModuleChain.prefix!(opts.prefix))
   end
 end
