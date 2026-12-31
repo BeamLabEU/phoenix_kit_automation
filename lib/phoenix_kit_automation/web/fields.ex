@@ -3,6 +3,8 @@ defmodule PhoenixKitAutomation.Web.Fields do
   # A node's settings form: one input per field type, and reading it back.
   use Phoenix.Component
 
+  import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
+
   alias PhoenixKitAutomation.{Condition, Node}
   alias PhoenixKitAutomation.Json
 
@@ -98,12 +100,14 @@ defmodule PhoenixKitAutomation.Web.Fields do
     assigns = assign(assigns, options: options(assigns.field))
 
     ~H"""
-    <select name={"s[#{@field.key}]"} class="select select-sm w-full" disabled={@disabled}>
-      <option :if={!@field.required or @value in [nil, ""]} value="">—</option>
-      <option :for={{label, value} <- @options} value={value} selected={to_string(value) == to_string(@value)}>
-        {label}
-      </option>
-    </select>
+    <.select
+      name={"s[#{@field.key}]"}
+      value={@value}
+      prompt={if !@field.required or @value in [nil, ""], do: "—"}
+      options={@options}
+      class="select-sm"
+      disabled={@disabled}
+    />
     """
   end
 
@@ -161,9 +165,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
           phx-debounce="400"
           disabled={@disabled}
         />
-        <select name={"s[#{@field.key}][#{i}][op]"} class="select select-xs w-28" disabled={@disabled}>
-          <option :for={op <- @ops} value={op} selected={rule["op"] == op}>{op_label(op)}</option>
-        </select>
+        <label class="select select-xs w-28">
+          <select name={"s[#{@field.key}][#{i}][op]"} disabled={@disabled}>
+            <option :for={op <- @ops} value={op} selected={rule["op"] == op}>{op_label(op)}</option>
+          </select>
+        </label>
         <input
           type="text"
           name={"s[#{@field.key}][#{i}][value]"}

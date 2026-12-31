@@ -498,11 +498,16 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
         <aside class="card bg-base-100 border border-base-300 xl:h-[calc(100vh-12rem)] overflow-y-auto">
           <div class="card-body p-4 gap-3">
-            <div role="tablist" class="tabs tabs-box tabs-sm">
-              <button type="button" role="tab" class={["tab", @tab == :steps && "tab-active"]} phx-click="tab" phx-value-tab="steps">Inspector</button>
-              <button type="button" role="tab" class={["tab", @tab == :item && "tab-active"]} phx-click="tab" phx-value-tab="item">Run input</button>
-              <button type="button" role="tab" class={["tab", @tab == :log && "tab-active"]} phx-click="tab" phx-value-tab="log">Log ({length(@events)})</button>
-            </div>
+            <.nav_tabs
+              size={:sm}
+              active_tab={Atom.to_string(@tab)}
+              on_change="tab"
+              tabs={[
+                %{id: "steps", label: "Inspector"},
+                %{id: "item", label: "Run input"},
+                %{id: "log", label: "Log (#{length(@events)})"}
+              ]}
+            />
 
             <%= case @tab do %>
               <% :item -> %>

@@ -2142,15 +2142,24 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         <div :if={@form.kind == :schedule or @form["mode"] == "schedule"} class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <select name="w[freq]" class="select select-sm">
-              <option value="daily" selected={@form["freq"] == "daily"}>Every day at</option>
-              <option value="weekly" selected={@form["freq"] == "weekly"}>Every week on</option>
-              <option value="hours" selected={@form["freq"] == "hours"}>Every few hours</option>
-              <option value="custom" selected={@form["freq"] == "custom"}>Custom (cron)</option>
-            </select>
-            <select :if={@form["freq"] == "weekly"} name="w[day]" class="select select-sm">
-              <option :for={{d, i} <- PhoenixKitAutomation.Cron.days()} value={i} selected={to_string(i) == @form["day"]}>{d}</option>
-            </select>
+            <.select
+              name="w[freq]"
+              value={@form["freq"]}
+              options={[
+                {"Every day at", "daily"},
+                {"Every week on", "weekly"},
+                {"Every few hours", "hours"},
+                {"Custom (cron)", "custom"}
+              ]}
+              class="select-sm"
+            />
+            <.select
+              :if={@form["freq"] == "weekly"}
+              name="w[day]"
+              value={@form["day"]}
+              options={PhoenixKitAutomation.Cron.days()}
+              class="select-sm"
+            />
             <input :if={@form["freq"] in ["daily", "weekly"]} type="time" name="w[time]" value={@form["time"]} class="input input-sm w-32" />
             <span :if={@form["freq"] == "hours"} class="flex items-center gap-2 text-sm">
               every <input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm w-20" /> hours
@@ -2164,10 +2173,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
         <div :if={@form.ask_start} class="flex flex-col gap-1">
           <span class="text-sm font-medium">What's already there</span>
-          <select name="w[start]" class="select select-sm">
-            <option value="new" selected={@form["start"] != "all"}>Skip it: only what arrives from now on</option>
-            <option value="all" selected={@form["start"] == "all"}>Include it: also everything already there</option>
-          </select>
+          <.select
+            name="w[start]"
+            value={if @form["start"] == "all", do: "all", else: "new"}
+            options={[
+              {"Skip it: only what arrives from now on", "new"},
+              {"Include it: also everything already there", "all"}
+            ]}
+            class="select-sm"
+          />
         </div>
       <% end %>
 
