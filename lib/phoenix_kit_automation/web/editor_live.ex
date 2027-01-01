@@ -1228,13 +1228,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       |> Enum.map(fn {cat, specs} ->
         {cat,
          Enum.filter(specs, fn s ->
-           words = "#{s.name} #{s.description} #{s.key} #{NodeWords.category(cat)}"
+           words = "#{s.name} #{s.description} #{key_words(s.key, q)} #{NodeWords.category(cat)}"
            String.contains?(String.downcase(words), q)
          end)}
       end)
       |> Enum.reject(fn {_, specs} -> specs == [] end)
     end
   end
+
+  # A key starts with its module ("automation.if"): "on", "to" or "at" would
+  # find every node by that. The module counts only when the dot is typed too.
+  defp key_words(key, q),
+    do: if(String.contains?(q, "."), do: key, else: key |> String.split(".") |> List.last())
 
   defp selected_node(assigns) do
     case assigns.selected do
