@@ -339,7 +339,8 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   # ── view helpers ─────────────────────────────────────────────────────
 
-  defp port_names(spec, ports), do: Enum.map_join(ports, ", ", &NodeWords.port(spec, &1))
+  # A port is shown by its name in the graph, as the canvas draws it.
+  defp port_names(ports), do: Enum.join(ports, ", ")
 
   defp current_step(assigns, node_steps) do
     Enum.find(node_steps, &(&1.uuid == assigns.step_uuid)) ||
@@ -611,7 +612,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           <.run_badge status={@step.status} />
           <span :if={@step.occurrence != ""} class="text-xs opacity-60">{gettext("element %{number}", number: occurrence_label(@step.occurrence))}</span>
           <span :if={@step.attempt > 1} class="text-xs opacity-60">{gettext("attempt %{number}", number: @step.attempt)}</span>
-          <span :if={@step.ports != []} class="text-xs">→ {port_names(@spec, @step.ports)}</span>
+          <span :if={@step.ports != []} class="text-xs">→ {port_names(@step.ports)}</span>
           <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: milliseconds(@step.duration_ms)}</span>
           <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
         </div>
@@ -677,7 +678,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         <.json_block label={if @step.status in ["ready", "waiting"], do: gettext("Input (what it will get)"), else: gettext("Input")} value={@step.input} open={@step.output == nil} />
         <.json_block :if={@step.settings} label={gettext("Settings it ran with")} value={seen_settings(@edit, @step.settings)} open={false} />
         <.json_block :if={@step.override} label={gettext("Changed settings")} value={seen_settings(@edit, @step.override)} open={false} />
-        <.json_block :if={@step.output} label={gettext("Output → next nodes") <> if(@step.ports != [], do: " (" <> port_names(@spec, @step.ports) <> ")", else: "")} value={@step.output} />
+        <.json_block :if={@step.output} label={gettext("Output → next nodes") <> if(@step.ports != [], do: " (" <> port_names(@step.ports) <> ")", else: "")} value={@step.output} />
       </div>
     </div>
     """

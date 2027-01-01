@@ -313,7 +313,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     spec = node && socket.assigns.registry[node["type"]]
 
     if node && spec do
-      {settings, errors} = parse(params["s"] || %{}, spec.settings, node["settings"] || %{})
+      stored = node["settings"] || %{}
+      given = NodeWords.unshown_params(spec, params["s"] || %{}, stored)
+      {settings, errors} = parse(given, spec.settings, stored)
       json_errors = Map.put(socket.assigns.json_errors, id, errors)
 
       socket = assign(socket, json_errors: json_errors)
@@ -1228,7 +1230,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       |> Enum.map(fn {cat, specs} ->
         {cat,
          Enum.filter(specs, fn s ->
-           words = "#{s.name} #{s.description} #{NodeWords.category(cat)}"
+           words = "#{s.name} #{s.description} #{s.key} #{NodeWords.category(cat)}"
            String.contains?(String.downcase(words), q)
          end)}
       end)
@@ -1678,9 +1680,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           nil
       end
 
+    seen = if assigns.edit, do: settings, else: Redact.settings(settings)
+
     assigns =
       assign(assigns,
-        settings: if(assigns.edit, do: settings, else: Redact.settings(settings)),
+        settings: seen,
+        shown: NodeWords.shown_settings(spec, seen),
         out_key: out_key,
         result_fields: if(spec, do: Node.result_fields(spec, settings), else: []),
         last_values: last_values,
@@ -1728,7 +1733,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           :for={f <- panel_fields(@spec, false)}
           field={f}
           settings={@settings}
-          value={Map.get(@settings, f.key)}
+          value={Map.get(@shown, f.key)}
           error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
           raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
           disabled={!@edit}
@@ -1751,7 +1756,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
               :for={f <- @advanced}
               field={f}
               settings={@settings}
-              value={Map.get(@settings, f.key)}
+              value={Map.get(@shown, f.key)}
               error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
               raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
               disabled={!@edit}
@@ -1816,7 +1821,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </div>
       <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{error_words(@step.error)}</div>
       <.json_block label={gettext("Input")} value={@step.input} open={false} />
-      <.json_block :if={@step.output} label={gettext("Output") <> if(@step.ports != [], do: " → " <> Enum.map_join(@step.ports, ", ", &NodeWords.port(@spec, &1)), else: "")} value={@step.output} />
+      <.json_block :if={@step.output} label={gettext("Output") <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
     </div>
     """
   end
@@ -2233,7 +2238,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       <p :if={@form.error} class="text-sm text-error">{@form.error}</p>
 
-      <div class="flex justify-end gap-2">
+      <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class="btn btn-sm btn-ghost" phx-click="when_close">{gettext("Cancel")}</button>
         <button type="submit" class={["btn btn-sm", if(@form.activate, do: "btn-success", else: "btn-primary")]}>
           {if @form.activate, do: gettext("Switch on"), else: gettext("Save")}

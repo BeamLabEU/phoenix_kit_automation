@@ -155,7 +155,7 @@ defmodule PhoenixKitAutomation.Web.Display do
   # What the box shows zoomed in close: each setting that has a value, by
   # its label, in full ("Prompt: Describe this photograph…").
   defp detail(n, spec, names, options) do
-    s = PhoenixKitAutomation.Graph.settings(n, spec)
+    s = NodeWords.shown_settings(spec, PhoenixKitAutomation.Graph.settings(n, spec))
 
     lines =
       for f <- spec.settings,

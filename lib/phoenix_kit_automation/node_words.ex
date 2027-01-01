@@ -53,25 +53,6 @@ defmodule PhoenixKitAutomation.NodeWords do
   def field_label(_spec, field), do: field.label
 
   @doc """
-  An output port's label on the module's own pages. The port's name stays the
-  identifier it is in the graph. "error" is the engine's port on any node.
-  """
-  def port(_spec, "error"), do: pgettext("port", "error")
-  def port(%Node{provider: Builtin}, port), do: own_port(port)
-  def port(_spec, port), do: port
-
-  defp own_port("out"), do: pgettext("port", "out")
-  defp own_port("true"), do: pgettext("port", "true")
-  defp own_port("false"), do: pgettext("port", "false")
-  defp own_port("dropped"), do: pgettext("port", "dropped")
-  defp own_port("other"), do: pgettext("port", "other")
-  defp own_port("item"), do: pgettext("port", "item")
-  defp own_port("approved"), do: pgettext("port", "approved")
-  defp own_port("rejected"), do: pgettext("port", "rejected")
-  defp own_port("case" <> n), do: pgettext("port", "case %{number}", number: n)
-  defp own_port(port), do: port
-
-  @doc """
   The spec of a node being added, its person-readable defaults (the question,
   the message) in the adder's language: they are written into the graph and are
   the adder's own text from then on, as the node's name is.
@@ -88,6 +69,42 @@ defmodule PhoenixKitAutomation.NodeWords do
     do: %{field | default: word(field.default)}
 
   defp new_default(_key, field), do: field
+
+  # The two defaults a person reads in a node's panel. A node that still holds
+  # one, or nothing, shows it in the viewer's language, and reading the form
+  # back leaves out what only came from that: the graph keeps what it had.
+  @shown_defaults %{"automation.approval" => "question", "automation.fail" => "message"}
+
+  @doc "A node's settings as its panel shows them."
+  def shown_settings(spec, settings) do
+    case shown_default(spec) do
+      {key, default} ->
+        if settings[key] in [nil, default],
+          do: Map.put(settings, key, word(default)),
+          else: settings
+
+      nil ->
+        settings
+    end
+  end
+
+  @doc "The panel's params, without a default that is only there because it was shown."
+  def unshown_params(spec, params, stored) do
+    with {key, default} <- shown_default(spec),
+         true <- stored[key] in [nil, default] and params[key] == word(default) do
+      Map.delete(params, key)
+    else
+      _ -> params
+    end
+  end
+
+  defp shown_default(%Node{provider: Builtin, key: node_key, settings: fields}) do
+    key = @shown_defaults[node_key]
+    field = Enum.find(fields, &(&1.key == key))
+    if field, do: {key, field.default}
+  end
+
+  defp shown_default(_spec), do: nil
 
   defp field(field) do
     %{field | label: word(field.label), help: word(field.help), options: options(field.options)}
