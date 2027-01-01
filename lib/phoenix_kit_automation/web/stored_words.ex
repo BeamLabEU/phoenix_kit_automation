@@ -14,7 +14,7 @@ defmodule PhoenixKitAutomation.Web.StoredWords do
   # "Stopped" is the Fail node's default; any other message is its author's.
   def error("Stopped", "stopped"), do: gettext("Stopped")
   def error(message, "stopped"), do: message
-  def error(message, _kind), do: sentence(message) || opening(message) || message
+  def error(message, kind), do: sentence(message) || opening(kind, message) || message
 
   # Sentences with nothing filled in: `Engine.describe_error/1`'s, and what
   # `Web.Helpers.error_words/1` says of an old row it will not show.
@@ -87,28 +87,31 @@ defmodule PhoenixKitAutomation.Web.StoredWords do
   defp sentence("The run passed its deadline"), do: gettext("The run passed its deadline")
   defp sentence(_), do: nil
 
-  # Sentences with a value in them, known by how they open.
-  defp opening("The call failed: " <> reason),
+  # Sentences with a value in them, known by how they open and by the kind the
+  # engine stores with them: a provider's own "Not a list: …" has another kind
+  # and stays whole.
+  defp opening("http_error", "The call failed: " <> reason),
     do: gettext("The call failed: %{reason}", reason: call_reason(reason))
 
-  defp opening("The node answered on an output it does not have: " <> port),
+  defp opening("unknown_port", "The node answered on an output it does not have: " <> port),
     do: gettext("The node answered on an output it does not have: %{port}", port: port)
 
-  defp opening("Not a list: " <> value), do: gettext("Not a list: %{value}", value: value)
+  defp opening("not_a_list", "Not a list: " <> value),
+    do: gettext("Not a list: %{value}", value: value)
 
-  defp opening("The node crashed: " <> text),
+  defp opening("exit", "The node crashed: " <> text),
     do: gettext("The node crashed: %{reason}", reason: text)
 
-  defp opening("The node threw: " <> text),
+  defp opening("throw", "The node threw: " <> text),
     do: gettext("The node threw: %{reason}", reason: text)
 
-  defp opening("The address answered with HTTP " <> status),
+  defp opening("http_status", "The address answered with HTTP " <> status),
     do: gettext("The address answered with HTTP %{status}", status: status)
 
-  defp opening("The run spent more than its budget of $" <> amount),
+  defp opening("budget", "The run spent more than its budget of $" <> amount),
     do: gettext("The run spent more than its budget of $%{amount}", amount: amount)
 
-  defp opening("Workflows started each other more than " <> rest) do
+  defp opening("too_deep", "Workflows started each other more than " <> rest) do
     case Integer.parse(rest) do
       {depth, " deep; is one starting itself?"} ->
         gettext("Workflows started each other more than %{depth} deep; is one starting itself?",
@@ -120,7 +123,7 @@ defmodule PhoenixKitAutomation.Web.StoredWords do
     end
   end
 
-  defp opening(_), do: nil
+  defp opening(_kind, _message), do: nil
 
   # The HTTP node's own reason; a transport's text stays as it came.
   defp call_reason("the answer says it is " <> rest = reason) do
@@ -165,6 +168,7 @@ defmodule PhoenixKitAutomation.Web.StoredWords do
     end
   end
 
+  def version_note("test run"), do: gettext("test run")
   def version_note(note), do: note
 
   @doc "What \"Ask a person\" asks: the default in words, an author's question as written."
