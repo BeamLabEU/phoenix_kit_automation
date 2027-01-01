@@ -6,7 +6,7 @@ Guidance for AI agents working on `phoenix_kit_automation`. What the module does
 
 Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, watched and corrected by people.
 
-- **Depends on:** `phoenix_kit` `>= 3.15.0 and < 4.0.0`, `phoenix_live_flow` `~> 0.1` (the canvas and its JS hook), `phoenix_live_view`, `oban`, `req`. No sibling `phoenix_kit_*` dependency.
+- **Depends on:** `phoenix_kit` `>= 3.15.0 and < 4.0.0`, `phoenix_live_flow` `~> 0.1` (the canvas and its JS hook), `phoenix_live_view`, `oban`, `req`, `gettext`. No sibling `phoenix_kit_*` dependency.
 - **Consumed by:** no package depends on it. Modules offer nodes by exporting `automation_nodes/0` (plain maps, found by scanning loaded modules): `phoenix_kit_ai` and `phoenix_kit_instagram` do.
 - **Admin surface:** `/admin/automation` with Workflows, the editor (`workflows/:uuid`), Live threads (`live`), Runs (`runs`, `runs/:uuid`) and Records (`records`). Tabs carry `live_view:`, so core makes the routes.
 - **Module key** `"automation"`; the only setting is `automation_enabled`. Everything else is per workflow, in its `settings` map (keys listed in `Schemas.Workflow`).
@@ -25,7 +25,7 @@ Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, 
 mix deps.get
 mix test.setup         # once: creates phoenix_kit_automation_test (mix test.reset drops and recreates it)
 mix test               # needs the database; there is no unit-only mode
-mix gettext.extract --merge   # after adding or changing a text, then fill in et, ru and uk
+mix gettext.extract --merge   # after adding, changing or moving a text, then fill in et, ru and uk
 mix precommit          # compile --warnings-as-errors, unused deps, hex.audit, format check, credo --strict, dialyzer, docs --warnings-as-errors, catalogues up to date
 ```
 
@@ -104,7 +104,8 @@ Decisions already argued through are in `dev_docs/plans/`. Read them before reop
 
 English, Estonian, Russian and Ukrainian, in the module's own catalogues: `priv/gettext/default.pot` and `priv/gettext/{en,et,ru,uk}/LC_MESSAGES/default.po`. Core sets the process locale; the backend is `PhoenixKitAutomation.Gettext`. A file bound to it says `use Gettext, backend: PhoenixKitAutomation.Gettext` (in a LiveView, after `use PhoenixKitWeb, :live_view`, which binds core's).
 
-- After adding or changing a text: `mix gettext.extract --merge`, then fill `msgstr` in et, ru and uk. No entry stays empty or `fuzzy` (the merge marks guesses `fuzzy`: read each one). `en` keeps empty `msgstr`.
+- After adding, changing or moving a text: `mix gettext.extract --merge` (the catalogues name the source lines, and `precommit` checks they are current), then fill `msgstr` in et, ru and uk. No entry stays empty or `fuzzy` (the merge marks guesses `fuzzy`: read each one). `en` keeps empty `msgstr`.
+- `test/gettext_scan_test.exs` reads the sources for literals outside gettext. A literal that is no reader's word goes in its `@allow`, with the reason.
 - A count goes through `ngettext`. A sentence is one msgid with `%{names}`, never glued from pieces; markup inside it goes through `Web.Helpers.sentence/1` and `mark/1`. Where a word is a verb in one place and a noun in another, use `pgettext` (`pgettext("verb", "Run")`).
 - **Node specs are cached** for the whole VM, in English. `nodes/builtin.ex` only marks them (`gettext_noop`); `NodeWords` translates at display, and only this module's nodes. A new text of a built-in node is `gettext_noop` there. Other modules' nodes are shown as they are.
 - **Module attributes are computed when compiling**: a translated text never goes in one.
