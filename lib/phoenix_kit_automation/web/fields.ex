@@ -131,7 +131,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
     <textarea
       name={"s[#{@field.key}]"}
       rows="4"
-      placeholder="name = {{ value }}"
+      placeholder={gettext("name = {{ value }}")}
       class="textarea textarea-sm w-full font-mono text-xs"
       disabled={@disabled}
       phx-debounce="400"

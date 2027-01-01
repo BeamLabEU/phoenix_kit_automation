@@ -8,6 +8,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.Date, as: UtilsDate
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitAutomation.{Crash, Engine, Json, Log}
   alias PhoenixKitAutomation.Web.{Redact, StoredWords}
 
@@ -274,7 +275,9 @@ defmodule PhoenixKitAutomation.Web.Helpers do
         milliseconds(ms)
 
       ms < 60_000 ->
-        gettext("%{seconds} s", seconds: Float.round(ms / 1000, 1))
+        gettext("%{seconds} s",
+          seconds: Number.format(ms / 1000, locale: :current, decimals: 1)
+        )
 
       ms < 3_600_000 ->
         gettext("%{minutes} min %{seconds} s",

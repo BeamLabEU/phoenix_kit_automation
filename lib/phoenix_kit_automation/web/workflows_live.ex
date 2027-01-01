@@ -331,13 +331,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   # "New Instagram media (every day at 03:00)" for a trigger on a schedule.
   defp trigger_names(wf) do
-    reg = NodeWords.registry(PhoenixKitAutomation.Registry.all())
+    reg = PhoenixKitAutomation.Registry.all()
 
     wf.graph
     |> Graph.nodes()
     |> Enum.filter(&match?(%{kind: :trigger}, reg[&1["type"]]))
     |> Enum.map(fn node ->
-      name = reg[node["type"]].name
+      name = NodeWords.translate(reg[node["type"]]).name
 
       case {node["type"], PhoenixKitAutomation.Triggers.run_mode(node)} do
         {"automation.schedule", {_, cron}} ->
@@ -658,7 +658,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
           <input type="text" name="name" placeholder={gettext("Name (the template's when empty)")} class="input w-full" autofocus />
           <textarea name="description" rows="2" placeholder={gettext("What it does (optional)")} class="textarea w-full"></textarea>
           <p :if={@create_error} class="text-error text-sm">{@create_error}</p>
-          <div class="flex justify-end gap-2">
+          <div class="flex flex-wrap justify-end gap-2">
             <button type="button" class="btn btn-ghost" phx-click="close_create">{gettext("Cancel")}</button>
             <button type="submit" class="btn btn-primary">{gettext("Create and edit")}</button>
           </div>
