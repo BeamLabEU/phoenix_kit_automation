@@ -4,16 +4,38 @@ All notable changes to **PhoenixKitAutomation** are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.2.0 - 2027-01-01
+
+No migration. Change the requirement to `~> 0.2.0`: `~> 0.1.0` does not reach this release.
+
+### Added
+
+- **A failed step's cost counts** (#6). A node can return `{:error, reason, %{cost: cost}}` for an
+  attempt that was billed and then failed; `error_cost: true` in its context says so. The cost is added
+  to the step and the run, and a run over its budget is not tried again. `phoenix_kit_ai` 0.36.0 uses it.
 
 ### Changed
 
-- Requires `phoenix_kit` 3.15.0 or later (`>= 3.15.0 and < 4.0.0`).
-- Selects, tabs, badges and times are core's own. Ages read "3m ago", in the
-  viewer's language, and past a week they are a date.
+- Requires `phoenix_kit` 3.15.0 or later (`>= 3.15.0 and < 4.0.0`; it was `>= 3.14.1`).
+- **Advanced node settings are folded away** (#7), open from the start when one is set or wrong.
+- **A budget, deadline or limit that is not a number above 0 is refused** beside its field (#7). It
+  quietly became no limit.
+- Archive and the test panel's Cancel ask first; New workflow names the modules a template needs;
+  Records loads older ones; For each says how many elements it left out (#7).
+- Selects, tabs, badges and times are core's own (#9). Ages read "3m ago", in the viewer's language,
+  and past a week they are a date.
 
 ### Fixed
 
+- **Failure reasons are in words, and settings and item contents stay out of them** (#4). The pages, the
+  database, job errors and the log could show a raw Elixir term, or a crash's text with node settings in
+  it. Crashes stored by 0.1.0 are shown by the same rule.
+- **A node whose linked process crashes fails its own step** and is tried again at once (#4). It took the
+  job down, and a trigger took the rest of the tick with it.
+- **A damaged stored workflow is reported as damaged** (#5). Nothing runs from it or writes over it, and a
+  person's action cannot move a run on it.
+- Writes to a workflow deleted elsewhere say so instead of crashing the page (#4).
+- An untouched draft is no longer said to be changed elsewhere.
 - A migration version that cannot be read is an error, no longer "not
   installed". `mix phoenix_kit.update` could answer that with a migration whose
   rollback drops the module's tables.

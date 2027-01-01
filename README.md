@@ -136,7 +136,7 @@ An Owner always may.
 1. Dependency (needs `phoenix_kit` 3.15.0 or later):
 
    ```elixir
-   {:phoenix_kit_automation, "~> 0.1.0"},
+   {:phoenix_kit_automation, "~> 0.2.0"},
    ```
 
    `phoenix_live_flow` (the canvas) comes with it. Inside this
