@@ -1118,8 +1118,6 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp add_spec(socket, spec, x, y, wire) do
     if Registry.available?(spec) do
-      # What is written into the graph is in the language of whoever adds it.
-      spec = NodeWords.for_new_node(spec)
       {x, y} = if x, do: {x, y}, else: free_spot(socket.assigns.graph)
 
       change(socket, fn g ->

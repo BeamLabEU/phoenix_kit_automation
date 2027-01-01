@@ -147,14 +147,26 @@ defmodule PhoenixKitAutomation.I18nTest do
       assert_words(en, ["Start by hand", "Double", "Logic"], ["Запуск вручную"])
     end
 
-    test "a node added in Russian is written into the graph in Russian", %{conn: conn} do
+    test "a node added in Russian is named in Russian and keeps the English defaults", %{
+      conn: conn
+    } do
       {:ok, wf} = Workflows.create(%{name: "Added"})
       {view, _} = page(conn, "ru", "/workflows/" <> wf.uuid)
-      render_click(view, "palette_add", %{"type" => "automation.approval"})
 
-      [node] = Graph.nodes(Workflows.get(wf.uuid).graph)
-      assert node["name"] == "Спросить человека"
-      assert node["settings"]["question"] == "Подтвердить этот элемент?"
+      for {type, name, key, english, russian} <- [
+            {"automation.approval", "Спросить человека", "question", "Approve this item?",
+             "Подтвердить этот элемент?"},
+            {"automation.fail", "Завершить с ошибкой", "message", "Stopped", "Остановлено"}
+          ] do
+        html = render_click(view, "palette_add", %{"type" => type})
+
+        node = Enum.find(Graph.nodes(Workflows.get(wf.uuid).graph), &(&1["type"] == type))
+        assert node["name"] == name
+        assert node["settings"][key] == english
+
+        assert view |> element("#node-form-" <> node["id"]) |> render() =~ russian
+        refute html =~ english
+      end
     end
 
     test "a template is written in the language of who creates from it" do

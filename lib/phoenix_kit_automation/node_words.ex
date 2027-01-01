@@ -52,24 +52,6 @@ defmodule PhoenixKitAutomation.NodeWords do
   def field_label(%Node{provider: Builtin}, field), do: word(field.label)
   def field_label(_spec, field), do: field.label
 
-  @doc """
-  The spec of a node being added, its person-readable defaults (the question,
-  the message) in the adder's language: they are written into the graph and are
-  the adder's own text from then on, as the node's name is.
-  """
-  def for_new_node(%Node{provider: Builtin, key: key} = spec),
-    do: %{spec | settings: Enum.map(spec.settings, &new_default(key, &1))}
-
-  def for_new_node(spec), do: spec
-
-  defp new_default("automation.approval", %{key: "question"} = field),
-    do: %{field | default: word(field.default)}
-
-  defp new_default("automation.fail", %{key: "message"} = field),
-    do: %{field | default: word(field.default)}
-
-  defp new_default(_key, field), do: field
-
   # The two defaults a person reads in a node's panel. A node that still holds
   # one, or nothing, shows it in the viewer's language, and reading the form
   # back leaves out what only came from that: the graph keeps what it had.
