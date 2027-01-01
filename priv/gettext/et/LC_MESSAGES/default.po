@@ -190,7 +190,7 @@ msgstr "%{seconds} s"
 #: lib/phoenix_kit_automation/web/editor_live.ex:2100
 #, elixir-autogen, elixir-format
 msgid "%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts."
-msgstr "%{trigger}: üksus %{item} pole käivitust alustanud alates %{since} (%{reason}). Seda pakutakse igal päringul uuesti ja järgmised üksused ootavad, kuni see alustab."
+msgstr "%{trigger}: üksus %{item} pole ikka veel käivitust alustanud (esimene ebaõnnestumine: %{since}; %{reason}). Seda pakutakse igal päringul uuesti ja järgmised üksused ootavad, kuni see alustab."
 
 #: lib/phoenix_kit_automation/web/fields.ex:201
 #, elixir-autogen, elixir-format
@@ -2645,7 +2645,7 @@ msgstr "arv on liiga suur"
 #: lib/phoenix_kit_automation/web/editor_live.ex:2136
 #, elixir-autogen, elixir-format
 msgid "a while"
-msgstr "mõnda aega"
+msgstr "mõni aeg tagasi"
 
 #: lib/phoenix_kit_automation/web/editor_live.ex:1801
 #, elixir-autogen, elixir-format

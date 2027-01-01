@@ -198,7 +198,7 @@ msgstr "%{seconds} с"
 #: lib/phoenix_kit_automation/web/editor_live.ex:2100
 #, elixir-autogen, elixir-format
 msgid "%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts."
-msgstr "%{trigger}: элемент %{item} не начал запуск с %{since} (%{reason}). Он предлагается при каждом опросе, а следующие элементы ждут, пока он не запустится."
+msgstr "%{trigger}: элемент %{item} всё ещё не начал запуск (первая неудача: %{since}; %{reason}). Он предлагается при каждом опросе, а следующие элементы ждут, пока он не запустится."
 
 #: lib/phoenix_kit_automation/web/fields.ex:201
 #, elixir-autogen, elixir-format

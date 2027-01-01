@@ -198,7 +198,7 @@ msgstr "%{seconds} с"
 #: lib/phoenix_kit_automation/web/editor_live.ex:2100
 #, elixir-autogen, elixir-format
 msgid "%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts."
-msgstr "%{trigger}: елемент %{item} не почав запуск із %{since} (%{reason}). Його пропонують під час кожного опитування, а наступні елементи чекають, доки він не запуститься."
+msgstr "%{trigger}: елемент %{item} досі не почав запуск (перша невдача: %{since}; %{reason}). Його пропонують під час кожного опитування, а наступні елементи чекають, доки він не запуститься."
 
 #: lib/phoenix_kit_automation/web/fields.ex:201
 #, elixir-autogen, elixir-format
@@ -410,12 +410,12 @@ msgstr "Тіло (JSON або текст)"
 #: lib/phoenix_kit_automation/templates.ex:174
 #, elixir-autogen, elixir-format
 msgid "Borderline ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — send it to THE BANK?"
-msgstr "Прикордонний випадок ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — надіслати в THE BANK?"
+msgstr "Випадок на межі ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — надіслати в THE BANK?"
 
 #: lib/phoenix_kit_automation/templates.ex:168
 #, elixir-autogen, elixir-format
 msgid "Borderline?"
-msgstr "Прикордонне?"
+msgstr "На межі?"
 
 #: lib/phoenix_kit_automation/web/run_live.ex:436
 #, elixir-autogen, elixir-format
@@ -534,7 +534,7 @@ msgstr "Перевіряє елемент за вашими правилами �
 #: lib/phoenix_kit_automation/templates.ex:164
 #, elixir-autogen, elixir-format
 msgid "Clear pass?"
-msgstr "Явно пройшло?"
+msgstr "Пройшло впевнено?"
 
 #: lib/phoenix_kit_automation/web/editor_live.ex:1989
 #, elixir-autogen, elixir-format
@@ -1565,7 +1565,7 @@ msgstr "У черзі"
 #: lib/phoenix_kit_automation/templates.ex:145
 #, elixir-autogen, elixir-format
 msgid "Rates each new Instagram picture on eight photography criteria. A clear pass becomes a BANK candidate, a borderline one waits for a person, the rest are kept as rejected."
-msgstr "Оцінює кожне нове фото з Instagram за вісьмома критеріями фотографії. Явно прохідне стає кандидатом у BANK, прикордонне чекає на людину, решта зберігаються як відхилені."
+msgstr "Оцінює кожне нове фото з Instagram за вісьмома критеріями фотографії. Те, що впевнено проходить, стає кандидатом у BANK, те, що на межі, чекає на людину, решта зберігаються як відхилені."
 
 #: lib/phoenix_kit_automation/web/stored_words.ex:155
 #, elixir-autogen, elixir-format
@@ -2659,7 +2659,7 @@ msgstr "завелике число"
 #: lib/phoenix_kit_automation/web/editor_live.ex:2136
 #, elixir-autogen, elixir-format
 msgid "a while"
-msgstr "деякий час"
+msgstr "деякий час тому"
 
 #: lib/phoenix_kit_automation/web/editor_live.ex:1801
 #, elixir-autogen, elixir-format
