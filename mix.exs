@@ -16,7 +16,7 @@ defmodule PhoenixKitAutomation.MixProject do
       description:
         "Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably on Oban, watched live, paused, stepped and inspected.",
       package: package(),
-      dialyzer: [plt_add_apps: [:phoenix_kit, :mix]],
+      dialyzer: [plt_add_apps: [:phoenix_kit, :mix], ignore_warnings: ".dialyzer_ignore.exs"],
       name: "PhoenixKitAutomation",
       source_url: @source_url,
       docs: docs()
