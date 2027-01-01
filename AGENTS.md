@@ -17,7 +17,6 @@ Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, 
 - **No loops back in a graph.** The only repetition is "For each" to Collect. `Graph.validate/2` refuses a cycle.
 - **No exactly-once.** A step whose worker is lost runs again, and HTTP is retried whatever the method. Nodes with outside effects must cope with a repeat.
 - **No secret store.** Credentials in node settings are plain text; `Web.Redact` only masks them for people who may not edit.
-- **No translations yet.** The pages are in English and there is no Gettext backend.
 - **No entries in core's Activity.** Who did what is in this module's own `phoenix_kit_automation_events`.
 
 ## Commands
@@ -26,7 +25,8 @@ Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, 
 mix deps.get
 mix test.setup         # once: creates phoenix_kit_automation_test (mix test.reset drops and recreates it)
 mix test               # needs the database; there is no unit-only mode
-mix precommit          # compile --warnings-as-errors, unused deps, hex.audit, format check, credo --strict, dialyzer, docs --warnings-as-errors
+mix gettext.extract --merge   # after adding or changing a text, then fill in et, ru and uk
+mix precommit          # compile --warnings-as-errors, unused deps, hex.audit, format check, credo --strict, dialyzer, docs --warnings-as-errors, catalogues up to date
 ```
 
 `precommit` checks the formatting and does not apply it: run `mix format` first. It does not run the tests.
@@ -49,12 +49,14 @@ lib/phoenix_kit_automation/
   template.ex, condition.ex       {{ placeholders }} / the rules of If and Filter
   cron.ex, url_guard.ex, json.ex  schedules in the site's clock / which addresses HTTP may call / JSON that answers instead of raising
   log.ex, crash.ex                what the log may say of a reason (its kind) / what may be said of a raise, exit or throw
+  gettext.ex, node_words.ex       the module's catalogues / this module's node texts in the viewer's language
   isolate.ex                      runs a node or a trigger where a process it linked to cannot end the job
   templates.ex                    ready-made workflows
   migrations.ex, expected_schema.ex   the chain / its generated manifest
   paths.ex                        every page's address
   schemas/, workers/              Workflow, Version, Run, Step, Event, Record, StoredGraph (a graph column's type) / Step, Tick (every minute), Poll
-  web/                            the pages, Display (the canvas), Fields (setting inputs), Redact, Helpers
+  web/                            the pages, Display (the canvas), Fields (setting inputs), Redact, Helpers,
+                                  StoredWords (stored English, shown translated)
 ```
 
 **PostgreSQL holds the state; Oban only delivers.** A job's args are a step's uuid. The moduledoc of `Engine` explains arrivals, occurrences and "For each"; read it before changing the engine.
@@ -97,6 +99,50 @@ All eight are created by this module's chain and named `phoenix_kit_automation_*
 - **Answers from outside** are read under a byte budget, inflated under the same one, and every redirect is checked by `UrlGuard` again.
 
 Decisions already argued through are in `dev_docs/plans/`. Read them before reopening one.
+
+## Translations
+
+English, Estonian, Russian and Ukrainian, in the module's own catalogues: `priv/gettext/default.pot` and `priv/gettext/{en,et,ru,uk}/LC_MESSAGES/default.po`. Core sets the process locale; the backend is `PhoenixKitAutomation.Gettext`. A file bound to it says `use Gettext, backend: PhoenixKitAutomation.Gettext` (in a LiveView, after `use PhoenixKitWeb, :live_view`, which binds core's).
+
+- After adding or changing a text: `mix gettext.extract --merge`, then fill `msgstr` in et, ru and uk. No entry stays empty or `fuzzy` (the merge marks guesses `fuzzy`: read each one). `en` keeps empty `msgstr`.
+- A count goes through `ngettext`. A sentence is one msgid with `%{names}`, never glued from pieces; markup inside it goes through `Web.Helpers.sentence/1` and `mark/1`. Where a word is a verb in one place and a noun in another, use `pgettext` (`pgettext("verb", "Run")`).
+- **Node specs are cached** for the whole VM, in English. `nodes/builtin.ex` only marks them (`gettext_noop`); `NodeWords` translates at display, and only this module's nodes. A new text of a built-in node is `gettext_noop` there. Other modules' nodes are shown as they are.
+- **Module attributes are computed when compiling**: a translated text never goes in one.
+- **Keys stay English**: categories (colour and grouping), port names, statuses, setting keys, `{{ placeholders }}`, collections.
+- **Stored text stays English**: errors, events, run titles, version notes. Workers have no viewer, and code compares some of it. `Web.StoredWords` translates the module's own sentences when a page shows them and leaves anything else as stored: a new stored sentence gets a clause there. No check may read a translated string.
+- **A person's text is never translated.** A template writes its names and its question in the language of whoever creates from it; from then on they are that person's. The AI instructions in templates stay English.
+- The server log and developer errors stay English.
+- The canvas (`phoenix_live_flow`) draws port names and its own zoom and remove buttons itself, in English; only its empty text can be passed in.
+
+### Glossary
+
+Core's words where core has one. Use these and no synonyms.
+
+| English | Estonian | Russian | Ukrainian |
+|---|---|---|---|
+| Automation | Automatiseerimine | Автоматизация | Автоматизація |
+| workflow | töövoog | рабочий процесс | робочий процес |
+| run (noun) | käivitus | запуск | запуск |
+| run (verb) | käivitama | запустить | запустити |
+| step | samm | шаг | крок |
+| node | sõlm | узел | вузол |
+| trigger | päästik | триггер | тригер |
+| item | üksus | элемент | елемент |
+| element (of a list) | element | элемент списка | елемент списку |
+| input / output | sisend / väljund | вход / выход | вхід / вихід |
+| draft | mustand | черновик | чернетка |
+| Live threads | Aktiivsed käivitused | Активные запуски | Активні запуски |
+| record | kirje | запись | запис |
+| version | versioon | версия | версія |
+| switch on / off | sisse / välja lülitama | включить / выключить | увімкнути / вимкнути |
+| queue | järjekord | очередь | черга |
+| canvas | lõuend | холст | полотно |
+| rule | reegel | правило | правило |
+| breakpoint | katkestuspunkt | точка останова | точка зупину |
+| budget | eelarve | бюджет | бюджет |
+| deadline | tähtaeg | срок | крайній термін |
+
+Russian addresses the reader as «вы» (lower case) and keeps «ё»; Russian and Ukrainian quote with «», Estonian with „“; Ukrainian writes the apostrophe as `'`. Units: ru мин / ч, uk хв / год, et min / t.
 
 ## Database & migrations
 
@@ -150,7 +196,6 @@ Commit messages start with `Add`, `Update`, `Fix`, `Remove` or `Merge`.
 ## Open points
 
 - Credentials in node settings are plain text; the lasting answer is core's Integrations.
-- No Gettext backend or catalogue, unlike most sibling modules.
 - Switching workflows on and off, and what people do to runs, is not in core's Activity.
 - With the module switched off, runs already queued are still admitted.
 - List pages query in `mount`, so they load twice.

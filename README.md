@@ -131,6 +131,11 @@ Permissions: the module key `automation`; `automation.edit` (change
 workflows) and `automation.operate` (start, pause, decide, retry runs).
 An Owner always may.
 
+The pages are in English, Estonian, Russian and Ukrainian, following the
+viewer's language. Nodes from other modules show their own texts, and what
+people write (names, notes, items) is shown as written. The canvas library
+draws port names and its zoom buttons itself, in English.
+
 ## Installing in a host
 
 1. Dependency (needs `phoenix_kit` 3.15.0 or later):
