@@ -5,10 +5,10 @@ defmodule PhoenixKitAutomation.Cron do
   shapes `describe/1` reads; anything else is shown as the line itself.
   """
 
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   alias Oban.Cron.Expression
   alias PhoenixKit.Utils.TimeZone
-
-  @days ~w(Sunday Monday Tuesday Wednesday Thursday Friday Saturday)
 
   @catch_up 15
 
@@ -160,15 +160,35 @@ defmodule PhoenixKitAutomation.Cron do
   @doc "A cron line in words."
   def describe(cron) do
     case read(cron) do
-      {:daily, t} -> "Every day at #{t}"
-      {:hours, 1} -> "Every hour"
-      {:hours, n} -> "Every #{n} hours"
-      {:weekly, d, t} -> "Every #{Enum.at(@days, d)} at #{t}"
-      {:custom, line} -> "On the schedule #{line}"
+      {:daily, t} -> gettext("Every day at %{time}", time: t)
+      {:hours, 1} -> gettext("Every hour")
+      {:hours, n} -> ngettext("Every %{count} hour", "Every %{count} hours", n)
+      {:weekly, d, t} -> weekly(d, t)
+      {:custom, line} -> gettext("On the schedule %{line}", line: line)
     end
   end
 
-  def days, do: Enum.with_index(@days)
+  # A sentence per day: in several languages "every" agrees with the day.
+  defp weekly(0, t), do: gettext("Every Sunday at %{time}", time: t)
+  defp weekly(1, t), do: gettext("Every Monday at %{time}", time: t)
+  defp weekly(2, t), do: gettext("Every Tuesday at %{time}", time: t)
+  defp weekly(3, t), do: gettext("Every Wednesday at %{time}", time: t)
+  defp weekly(4, t), do: gettext("Every Thursday at %{time}", time: t)
+  defp weekly(5, t), do: gettext("Every Friday at %{time}", time: t)
+  defp weekly(6, t), do: gettext("Every Saturday at %{time}", time: t)
+
+  @doc "The days as the picker offers them: `{name, number}`."
+  def days do
+    Enum.with_index([
+      gettext("Sunday"),
+      gettext("Monday"),
+      gettext("Tuesday"),
+      gettext("Wednesday"),
+      gettext("Thursday"),
+      gettext("Friday"),
+      gettext("Saturday")
+    ])
+  end
 
   defp time(h, m) do
     with {h, ""} when h in 0..23 <- Integer.parse(h),

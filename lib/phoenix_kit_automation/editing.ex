@@ -5,6 +5,8 @@ defmodule PhoenixKitAutomation.Editing do
   `{:ok, graph}` (some with the new id) or `{:error, message}`.
   """
 
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   alias PhoenixKitAutomation.{Graph, Node}
 
   @doc "Adds a node of `spec` at x, y with its default settings; `{:ok, graph, id}`."
@@ -70,16 +72,16 @@ defmodule PhoenixKitAutomation.Editing do
   defp connect_refusal(graph, from, to, edge, registry) do
     cond do
       Graph.node(graph, from) == nil or Graph.node(graph, to) == nil ->
-        "That node is no longer on the canvas; refresh and try again."
+        gettext("That node is no longer on the canvas; refresh and try again.")
 
       from == to ->
-        "A node cannot connect to itself."
+        gettext("A node cannot connect to itself.")
 
       trigger_node?(graph, to, registry) ->
-        "A trigger starts the workflow; nothing can connect into it."
+        gettext("A trigger starts the workflow; nothing can connect into it.")
 
       already_connected?(graph, from, to, edge["from_port"]) ->
-        "Those two are already connected."
+        gettext("Those two are already connected.")
 
       true ->
         nil
@@ -106,7 +108,7 @@ defmodule PhoenixKitAutomation.Editing do
         {:ok, new}
 
       {:error, _} ->
-        {:error, "That connection would make a loop. Use \"For each\" to repeat work."}
+        {:error, gettext("That connection would make a loop. Use \"For each\" to repeat work.")}
     end
   end
 

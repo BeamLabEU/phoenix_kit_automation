@@ -1,0 +1,2952 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100 != 11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10||n%100>=20) ? 1 : 2);\n"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "\"Collect\" must come after a \"For each\""
+msgstr "«Зібрати» має йти після «Для кожного»"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "\"Collect\" takes one connection; merge first"
+msgstr "«Зібрати» приймає одне з'єднання; спочатку об'єднайте гілки"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} node"
+msgid_plural "%{count} nodes"
+msgstr[0] "%{count} вузол"
+msgstr[1] "%{count} вузли"
+msgstr[2] "%{count} вузлів"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} queued"
+msgid_plural "%{count} queued"
+msgstr[0] "%{count} у черзі"
+msgstr[1] "%{count} у черзі"
+msgstr[2] "%{count} у черзі"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} running"
+msgid_plural "%{count} running"
+msgstr[0] "%{count} виконується"
+msgstr[1] "%{count} виконуються"
+msgstr[2] "%{count} виконуються"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} step"
+msgid_plural "%{count} steps"
+msgstr[0] "%{count} крок"
+msgstr[1] "%{count} кроки"
+msgstr[2] "%{count} кроків"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} time (loop); showing the last"
+msgid_plural "%{count} times (loop); showing the last"
+msgstr[0] "%{count} раз (цикл); показано останній"
+msgstr[1] "%{count} рази (цикл); показано останній"
+msgstr[2] "%{count} разів (цикл); показано останній"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} to fix"
+msgid_plural "%{count} to fix"
+msgstr[0] "Виправити: %{count}"
+msgstr[1] "Виправити: %{count}"
+msgstr[2] "Виправити: %{count}"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} waiting for a person"
+msgid_plural "%{count} waiting for a person"
+msgstr[0] "%{count} чекає на людину"
+msgstr[1] "%{count} чекають на людину"
+msgstr[2] "%{count} чекають на людину"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{done} of %{count} step so far"
+msgid_plural "%{done} of %{count} steps so far"
+msgstr[0] "поки %{done} з %{count} кроку"
+msgstr[1] "поки %{done} з %{count} кроків"
+msgstr[2] "поки %{done} з %{count} кроків"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "%{first} and %{second}"
+msgstr "%{first} і %{second}"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "%{first} or %{second}"
+msgstr "%{first} або %{second}"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "%{hours} h %{minutes} min"
+msgstr "%{hours} год %{minutes} хв"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{list} and %{last}"
+msgstr "%{list} і %{last}"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "%{minutes} min %{seconds} s"
+msgstr "%{minutes} хв %{seconds} с"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "%{ms} ms"
+msgstr "%{ms} мс"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} (%{schedule})"
+msgstr "%{name} (%{schedule})"
+
+#: lib/phoenix_kit_automation/workflows.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} (copy)"
+msgstr "%{name} (копія)"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} can't be switched on: %{problems}"
+msgstr "%{name} не можна увімкнути: %{problems}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} comes from a module that is switched off (Settings → Modules)."
+msgstr "%{name} — з вимкненого модуля (Налаштування → Модулі)."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} has runs, so it stays archived. To remove its runs, restore it, tick Delete finished runs automatically in its settings and set the days to keep them (at least 1). Finished runs older than that go within the hour, newer ones once they reach that age; when none is left it can be deleted."
+msgstr "У %{name} є запуски, тому він лишається в архіві. Щоб прибрати запуски, відновіть його, позначте в налаштуваннях «Видаляти завершені запуски автоматично» і задайте, скільки днів їх зберігати (не менше 1). Завершені запуски, старші за це, зникнуть протягом години, новіші — коли досягнуть цього віку; коли не лишиться жодного, процес можна видалити."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} is off. Runs already going carry on."
+msgstr "%{name} вимкнено. Запуски, що вже йдуть, продовжаться."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} is on, with the version it ran before."
+msgstr "%{name} увімкнено з тією версією, що працювала раніше."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} was published meanwhile: nothing was changed."
+msgstr "%{name} тим часом опублікували: нічого не змінено."
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node} has no input %{port}"
+msgstr "У вузла %{node} немає входу %{port}"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node} has no output %{port}"
+msgstr "У вузла %{node} немає виходу %{port}"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node} is a \"For each\" and can't be disabled: nothing after it would run"
+msgstr "%{node} — це «Для кожного», його не можна вимкнути: інакше нічого після нього не виконається"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node} mixes items from inside and outside a \"For each\""
+msgstr "%{node} змішує елементи зсередини та ззовні «Для кожного»"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} is required"
+msgstr "%{node}: поле «%{field}» обов'язкове"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} must be a list of rules"
+msgstr "%{node}: «%{field}» має бути списком правил"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} row %{row} has no field"
+msgstr "%{node}: у рядку %{row} параметра «%{field}» не вказано поле"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "%{seconds} s"
+msgstr "%{seconds} с"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts."
+msgstr "%{trigger}: елемент %{item} досі не почав запуск (перша невдача: %{since}; %{reason}). Його пропонують під час кожного опитування, а наступні елементи чекають, доки він не запуститься."
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "+ Rule"
+msgstr "+ Правило"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "A connection points at a node that does not exist"
+msgstr "З'єднання веде до вузла, якого не існує"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "A field of each element's item (empty: everything it added)."
+msgstr "Поле елемента кожного проходу (порожньо — усе, що було додано)."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "A list of the items"
+msgstr "Список елементів"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "A node cannot connect to itself"
+msgstr "Вузол не можна з'єднати з самим собою"
+
+#: lib/phoenix_kit_automation/editing.ex
+#, elixir-autogen, elixir-format
+msgid "A node cannot connect to itself."
+msgstr "Вузол не можна з'єднати з самим собою."
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "A number"
+msgstr "Потрібне число"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "A run that spends more stops as failed. AI nodes are also refused past it."
+msgstr "Запуск, що витратив більше, зупиняється як невдалий. Коли бюджет вичерпано, вузли ШІ теж не запускаються."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "A scheduled run starts with the item set on the trigger plus scheduled_at (now, for a test). Type an item below to test with another."
+msgstr "Запуск за розкладом починається з елемента, заданого в тригері, плюс scheduled_at (для тесту — зараз). Щоб перевірити з іншим, введіть елемент нижче."
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "A trigger cannot have an incoming connection"
+msgstr "До тригера не може вести з'єднання"
+
+#: lib/phoenix_kit_automation/editing.ex
+#, elixir-autogen, elixir-format
+msgid "A trigger starts the workflow; nothing can connect into it."
+msgstr "Тригер запускає робочий процес; до нього не можна провести з'єднання."
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "A whole number"
+msgstr "Потрібне ціле число"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "A workflow starts from a trigger, has AI and other modules' nodes do the work, and logic nodes route each item."
+msgstr "Робочий процес починається з тригера, роботу виконують вузли ШІ та інших модулів, а вузли логіки спрямовують кожен елемент."
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "A workflow's \"Save record\" node keeps its results here, under a collection name."
+msgstr "Вузол «Зберегти запис» зберігає тут результати робочого процесу під назвою колекції."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add a node here"
+msgstr "Додати вузол сюди"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add a trigger first: it decides what a run starts with."
+msgstr "Спочатку додайте тригер: він визначає, з чим починається запуск."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Adds, changes or removes fields of the item."
+msgstr "Додає, змінює або прибирає поля елемента."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Advanced"
+msgstr "Додатково"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "All rules"
+msgstr "Усі правила"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "All workflows"
+msgstr "Усі робочі процеси"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "An empty workflow"
+msgstr "Порожній робочий процес"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Any rule"
+msgstr "Будь-яке правило"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Any status"
+msgstr "Будь-який статус"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Approve"
+msgstr "Схвалити"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Approve this item?"
+msgstr "Схвалити цей елемент?"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Archive %{name}? It is on: it stops starting runs (runs already going carry on) and moves to Archived. Restoring it brings it back as a draft, switched off."
+msgstr "Архівувати %{name}? Він увімкнений: перестане починати запуски (ті, що вже йдуть, продовжаться) і переміститься в архів. Після відновлення повернеться вимкненою чернеткою."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Archive %{name}? It moves to Archived, where it can be restored as a draft."
+msgstr "Архівувати %{name}? Він переміститься в архів, звідки його можна відновити як чернетку."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Archived"
+msgstr "В архіві"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "As soon as something new arrives"
+msgstr "Щойно з'являється нове"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "As soon as something new arrives (checked every minute)"
+msgstr "Щойно з'являється нове (перевірка щохвилини)"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Ask a person"
+msgstr "Запитати людину"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "At most"
+msgstr "Не більше"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "At most %{max}: saved as %{max}."
+msgstr "Не більше %{max}: збережено як %{max}."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "At the times below it takes everything new since the last batch, one run per item. Like a nightly job."
+msgstr "У вказаний нижче час бере все нове, що з'явилося після попереднього пакета, по запуску на елемент. Як нічне завдання."
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Automation"
+msgstr "Автоматизація"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "BANK candidate"
+msgstr "Кандидат у BANK"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Back to runs"
+msgstr "До запусків"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Back to workflows"
+msgstr "До робочих процесів"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Blank means 30."
+msgstr "Порожньо — 30."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Body (JSON or text)"
+msgstr "Тіло (JSON або текст)"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Borderline ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — send it to THE BANK?"
+msgstr "Випадок на межі ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — надіслати в THE BANK?"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Borderline?"
+msgstr "На межі?"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Both boxes must hold a JSON object."
+msgstr "В обох полях має бути JSON-об'єкт."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Breakpoint"
+msgstr "Точка зупину"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Breakpoints changed"
+msgstr "Точки зупину змінено"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Budget per run (US $)"
+msgstr "Бюджет на запуск (US $)"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Calls a URL; the answer's status and body go on the item."
+msgstr "Надсилає запит на URL; статус і тіло відповіді додаються до елемента."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Calls a web address (GET, POST…) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them."
+msgstr "Надсилає запит на вебадресу (GET, POST…) з полями елемента й додає до елемента статус і тіло відповіді. Якщо відповідь 400 і вище, крок завершується помилкою (під'єднайте error, щоб її обробити). Адреси всередині мережі самого сервера відхиляються, якщо конфігурація сайту їх не дозволяє."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancel"
+msgstr "Скасувати"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancel this run"
+msgstr "Скасувати цей запуск"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancel this run? Steps still waiting are dropped."
+msgstr "Скасувати цей запуск? Кроки, що чекають, буде відкинуто."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancel this test run? Steps still waiting are dropped."
+msgstr "Скасувати цей тестовий запуск? Кроки, що чекають, буде відкинуто."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelled"
+msgstr "Скасовано"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Case 1"
+msgstr "Варіант 1"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Case 2"
+msgstr "Варіант 2"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Case 3"
+msgstr "Варіант 3"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Case 4"
+msgstr "Варіант 4"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change"
+msgstr "Змінити"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change status"
+msgstr "Змінити статус"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change the input or settings and run from this node as a new run"
+msgstr "Змінити вхід або налаштування й виконати з цього вузла новим запуском"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Changed settings"
+msgstr "Змінені налаштування"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Changes the item itself: adds or changes fields (values can use {{ fields }} of the item) and removes others. A dot reaches inside a field (author.name). Nothing outside is touched."
+msgstr "Змінює сам елемент: додає або змінює поля (у значеннях можна використовувати {{ fields }} елемента) та прибирає інші. Крапка веде всередину поля (author.name). Нічого ззовні не зачіпається."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Checked every minute, and right away when the source says something came in. One run per new item."
+msgstr "Перевіряється щохвилини й одразу, коли джерело повідомляє про нове. Один запуск на кожен новий елемент."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open."
+msgstr "Перевіряє елемент за вашими правилами й надсилає його на вихід true, якщо вони виконуються, і на false, якщо ні. До елемента нічого не додається. Під'єднайте обидві сторони, інакше елемент зупиниться на тій, що лишилася відкритою."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Clear pass?"
+msgstr "Пройшло впевнено?"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Clear the test"
+msgstr "Прибрати тест"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Click a name to copy it; a test run shows real values here."
+msgstr "Натисніть на назву, щоб скопіювати; тестовий запуск покаже тут справжні значення."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Click a node on the canvas."
+msgstr "Натисніть на вузол на полотні."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Click a node to inspect it. Green connections carried an item, dashed ones were not taken."
+msgstr "Натисніть на вузол, щоб оглянути його. Зеленими з'єднаннями пройшов елемент, пунктирні не задіяні."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Close"
+msgstr "Закрити"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Collect"
+msgstr "Зібрати"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Collection"
+msgstr "Колекція"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Combine"
+msgstr "Як об'єднувати"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "Connection id %{id} is missing or used twice"
+msgstr "Ідентифікатор з'єднання %{id} відсутній або використаний двічі"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy"
+msgstr "Копіювати"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cost"
+msgstr "Вартість"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cost 24h"
+msgstr "Витрати 24 год"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cost in the last 24 hours"
+msgstr "Витрати за останні 24 години"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't save: the name can't be empty."
+msgstr "Не вдалося зберегти: назва не може бути порожньою."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't save: the workflow no longer exists."
+msgstr "Не вдалося зберегти: робочого процесу більше немає."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't start a run: %{reason}"
+msgstr "Не вдалося почати запуск: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't start: %{reason}"
+msgstr "Не вдалося запустити: %{reason}"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it off: %{reason}"
+msgstr "Не вдалося вимкнути: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it off: the workflow no longer exists."
+msgstr "Не вдалося вимкнути: робочого процесу більше немає."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on. The server log says what kind of failure it was."
+msgstr "Не вдалося увімкнути. Вид помилки записано в журналі сервера."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+msgstr "Не вдалося увімкнути: версії, що працювала раніше, більше немає. Відкрийте процес і увімкніть його там."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on: the workflow no longer exists."
+msgstr "Не вдалося увімкнути: робочого процесу більше немає."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create and edit"
+msgstr "Створити й відкрити"
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Create, change, switch on and off. A workflow can read any stored file and send it to an AI provider"
+msgstr "Створення, зміна, увімкнення та вимкнення. Робочий процес може прочитати будь-який збережений файл і надіслати його постачальнику ШІ"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Custom (cron)"
+msgstr "Власний (cron)"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Cut short for display."
+msgstr "Скорочено для показу."
+
+#: lib/phoenix_kit_automation/node_words.ex
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Data"
+msgstr "Дані"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Deadline per run (minutes)"
+msgstr "Гранична тривалість запуску (хвилин)"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Decided"
+msgstr "Рішення ухвалено"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete"
+msgstr "Видалити"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete %{name} for good? A workflow that has runs stays archived until they are gone."
+msgstr "Видалити %{name} назавжди? Робочий процес із запусками лишається в архіві, доки вони не зникнуть."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete finished runs automatically"
+msgstr "Видаляти завершені запуски автоматично"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete forever"
+msgstr "Видалити назавжди"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Deleted %{name}."
+msgstr "Видалено: %{name}."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Describe"
+msgstr "Описати"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Description"
+msgstr "Опис"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Done"
+msgstr "Готово"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Done 24h"
+msgstr "Готово 24 год"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Draft"
+msgstr "Чернетка"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Drag onto the canvas, or click to add."
+msgstr "Перетягніть на полотно або натисніть, щоб додати."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Duplicate"
+msgstr "Дублювати"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Each element as"
+msgstr "Кожен елемент як"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "Each line is key = value (not: %{line})"
+msgstr "Кожен рядок — ключ = значення (а не: %{line})"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Edit"
+msgstr "Редагувати"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Edit the item as JSON"
+msgstr "Редагувати елемент як JSON"
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Edit workflows"
+msgstr "Редагування робочих процесів"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Edited"
+msgstr "Відредаговано"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Elements past this many are left out; the step then says how many (dropped) on the run's page."
+msgstr "Елементи понад це число відкидаються; крок показує на сторінці запуску, скільки їх (dropped)."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Embed"
+msgstr "Ембединг"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabled"
+msgstr "Увімкнено"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on."
+msgstr "Завершує «Для кожного»: чекає, доки пройдуть усі елементи, складає їхні результати в список в одному елементі, і той іде далі."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further."
+msgstr "Завершує запуск як невдалий з вашим повідомленням — для гілки, до якої не має дійти, або елемента, який не повинен іти далі."
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every %{count} hour"
+msgid_plural "Every %{count} hours"
+msgstr[0] "Кожні %{count} годину"
+msgstr[1] "Кожні %{count} години"
+msgstr[2] "Кожні %{count} годин"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Friday at %{time}"
+msgstr "Щоп'ятниці о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Monday at %{time}"
+msgstr "Щопонеділка о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Saturday at %{time}"
+msgstr "Щосуботи о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Sunday at %{time}"
+msgstr "Щонеділі о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Thursday at %{time}"
+msgstr "Щочетверга о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Tuesday at %{time}"
+msgstr "Щовівторка о %{time}"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every Wednesday at %{time}"
+msgstr "Щосереди о %{time}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Every day at"
+msgstr "Щодня о"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every day at %{time}"
+msgstr "Щодня о %{time}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Every few hours"
+msgstr "Кожні кілька годин"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Every hour"
+msgstr "Щогодини"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Every week on"
+msgstr "Щотижня, день"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Fail the run"
+msgstr "Завершити з помилкою"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Failed"
+msgstr "Помилка"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Fetch the latest items again"
+msgstr "Отримати найновіші елементи знову"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Fields"
+msgstr "Поля"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Fields into one item"
+msgstr "Поля в один елемент"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Filter"
+msgstr "Фільтр"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Find a node"
+msgstr "Знайти вузол"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Finished"
+msgstr "Завершено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
+msgstr "Завершився після зупинки запуску, і немає єдиного виходу, яким продовжити: залишено зупиненим, повторно не виконувався"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Finished after the run had stopped: its answer went on, not run again"
+msgstr "Завершився після зупинки запуску: відповідь передано далі, повторно не виконувався"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Finished in the last 24 hours"
+msgstr "Завершені за останні 24 години"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Fit to screen (F)"
+msgstr "За розміром екрана (F)"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Fix these first: %{problems}"
+msgstr "Спочатку виправте: %{problems}"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "For %{minutes} min"
+msgstr "На %{minutes} хв"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "For each"
+msgstr "Для кожного"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Friday"
+msgstr "п'ятниця"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "HTTP request"
+msgstr "HTTP-запит"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hand the item on unchanged"
+msgstr "Передати елемент далі без змін"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Headers"
+msgstr "Заголовки"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held: %{count} waiting for a person, the limit is %{cap}"
+msgid_plural "Held: %{count} waiting for a person, the limit is %{cap}"
+msgstr[0] "Притримано: %{count} чекає на людину, межа — %{cap}"
+msgstr[1] "Притримано: %{count} чекають на людину, межа — %{cap}"
+msgstr[2] "Притримано: %{count} чекають на людину, межа — %{cap}"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held: the run is paused. \"Step\" runs it, or edit what it will get first."
+msgstr "Притримано: запуск призупинено. «Крок» виконає його, або спочатку змініть те, що він отримає."
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held: the workflow is archived"
+msgstr "Притримано: робочий процес в архіві"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held: the workflow is switched off"
+msgstr "Притримано: робочий процес вимкнено"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hold the queue when this many wait for a person"
+msgstr "Притримувати чергу, коли стільки чекають на людину"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Holds the item for a while."
+msgstr "Притримує елемент на деякий час."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent."
+msgstr "Притримує елемент на заданий вами час і потім надсилає далі без змін. Запуск увесь цей час очікує; нічого не витрачається."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "If"
+msgstr "Якщо"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "In a batch, on a schedule"
+msgstr "Пакетом, за розкладом"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "In a batch: %{schedule}"
+msgstr "Пакетом: %{schedule}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Include it: also everything already there"
+msgstr "Включити: і все, що вже є"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Indexes each new Instagram picture for search: a structured description, tags, the text in the image and an embedding, kept as one index record per media item (a video is read from its poster frame)."
+msgstr "Індексує кожне нове фото з Instagram для пошуку: структурований опис, теги, текст на зображенні та ембединг — по одному запису індексу на медіафайл (відео читається з кадру-обкладинки)."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Indexing pipeline"
+msgstr "Конвеєр індексації"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Input"
+msgstr "Вхід"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Input (the item it gets)"
+msgstr "Вхід (елемент, який він отримає)"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Input (what it will get)"
+msgstr "Вхід (що він отримає)"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Inspect"
+msgstr "Переглянути"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Inspector"
+msgstr "Інспектор"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Instagram judging"
+msgstr "Оцінювання Instagram"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "Into %{collection}, key %{key}"
+msgstr "У %{collection}, ключ %{key}"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "It no longer exists."
+msgstr "Цього вже немає."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "It runs only when someone starts it: Run test here, or Run on the workflows page. To run by itself, replace it with a schedule or another trigger."
+msgstr "Запускається лише вручну: «Запустити тест» тут або «Запустити» на сторінці робочих процесів. Щоб запускався сам, замініть тригер на розклад або інший."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Item (JSON)"
+msgstr "Елемент (JSON)"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its failure already went on along the error output. Run again from here as a new run instead."
+msgstr "Його помилка вже пішла далі через вихід error. Натомість виконайте звідси знову як новий запуск."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Judge the picture"
+msgstr "Оцінити фото"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Just finished"
+msgstr "Щойно завершені"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep finished runs for (days)"
+msgstr "Зберігати завершені запуски (днів)"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Keep from each"
+msgstr "Що взяти з кожного"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Keeps a result under a collection and key (replacing the previous one)."
+msgstr "Зберігає результат у колекції під ключем (замінюючи попередній)."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation → Records."
+msgstr "Зберігає результат у базі даних цього сайту в колекції під ключем (наприклад, index / uuid медіафайлу). Повторне збереження того самого ключа замінює попередній результат. Дивіться їх у «Автоматизація → Записи»."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key"
+msgstr "Ключ"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Last test run"
+msgstr "Останній тестовий запуск"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it."
+msgstr "Пропускає елемент далі лише тоді, коли ваші правила виконуються. Елемент, який їх не пройшов, виходить через dropped (під'єднайте цей вихід, щоб їх відстежувати), і запуск для нього там закінчується."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Lets the item through only when the rules hold; others leave by \"dropped\"."
+msgstr "Пропускає елемент лише тоді, коли правила виконуються; решта виходить через «dropped»."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "List"
+msgstr "Список"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Live"
+msgstr "Тривають"
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Live threads"
+msgstr "Активні запуски"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Load"
+msgstr "Завантажити"
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Load older"
+msgstr "Завантажити старіші"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Log (%{count})"
+msgstr "Журнал (%{count})"
+
+#: lib/phoenix_kit_automation/node_words.ex
+#, elixir-autogen, elixir-format
+msgid "Logic"
+msgstr "Логіка"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Make the current draft the running version"
+msgstr "Зробити поточну чернетку чинною версією"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Match"
+msgstr "Збіг"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Merge"
+msgstr "Об'єднати"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Message"
+msgstr "Повідомлення"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Method"
+msgstr "Метод"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Minute hour day month weekday, e.g. 0 3 * * * for 03:00 every night."
+msgstr "Хвилина, година, день, місяць, день тижня, наприклад 0 3 * * * — щоночі о 03:00."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Minutes"
+msgstr "Хвилини"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Monday"
+msgstr "понеділок"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "More"
+msgstr "Ще"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers."
+msgstr "Решта запусків чекає в черзі. Запуск на вузлі «Зачекати» зберігає своє місце; той, що чекає схвалення людини, — ні, і продовжується, щойно хтось відповість."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr "Назва"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name (the template's when empty)"
+msgstr "Назва (порожньо — із шаблону)"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "New Instagram media"
+msgstr "Нове медіа Instagram"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "New workflow"
+msgstr "Новий робочий процес"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "No item has reached this node yet."
+msgstr "До цього вузла ще не дійшов жоден елемент."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "No item reached this node in this run."
+msgstr "У цьому запуску до вузла не дійшов жоден елемент."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "No new run starts while %{count} waits for a person: the limit is %{cap} (Settings in the editor)."
+msgid_plural "No new run starts while %{count} wait for a person: the limit is %{cap} (Settings in the editor)."
+msgstr[0] "Нові запуски не починаються, поки %{count} запуск чекає на людину: межа — %{cap} («Налаштування» в редакторі)."
+msgstr[1] "Нові запуски не починаються, поки %{count} запуски чекають на людину: межа — %{cap} («Налаштування» в редакторі)."
+msgstr[2] "Нові запуски не починаються, поки %{count} запусків чекають на людину: межа — %{cap} («Налаштування» в редакторі)."
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "No records yet"
+msgstr "Записів поки немає"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "No rules yet"
+msgstr "Правил поки немає"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "No runs match."
+msgstr "Немає відповідних запусків."
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "No trigger leads to %{source}, so %{node} would wait for it forever. Connect it or remove it"
+msgstr "До вузла %{source} не веде жоден тригер, тому %{node} чекав би на нього вічно. Під'єднайте або видаліть його"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "No trigger yet"
+msgstr "Тригера поки немає"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "No workflows yet"
+msgstr "Робочих процесів поки немає"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "Node id %{id} is missing or used twice"
+msgstr "Ідентифікатор вузла %{id} відсутній або використаний двічі"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nodes"
+msgstr "Вузли"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "None yet: switching on or a test run saves one."
+msgstr "Поки немає: версія зберігається під час увімкнення або тестового запуску."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Not a list: %{value}"
+msgstr "Не список: %{value}"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "Not a valid value"
+msgstr "Неприпустиме значення"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not possible while it is %{status}."
+msgstr "Неможливо, поки статус — «%{status}»."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not saved: “%{value}” isn't a whole number above 0. Empty means %{default}."
+msgstr "Не збережено: «%{value}» — не ціле число, більше за 0. Порожньо — %{default}."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not saved: “%{value}” isn't an amount above 0 (such as 0.50). Empty means no limit."
+msgstr "Не збережено: «%{value}» — не сума, більша за 0 (наприклад, 0.50). Порожньо — без обмеження."
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "Not valid JSON: %{reason}"
+msgstr "Некоректний JSON: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Note"
+msgstr "Примітка"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Note (optional)"
+msgstr "Примітка (необов'язково)"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing archived"
+msgstr "В архіві порожньо"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing has arrived yet."
+msgstr "Поки нічого не надійшло."
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing is running right now"
+msgstr "Зараз нічого не виконується"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing: the workflow is ready."
+msgstr "Нічого: робочий процес готовий."
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Now: %{running} running · %{waiting} waiting for a person · %{queued} queued"
+msgstr "Зараз: виконується %{running} · чекають на людину %{waiting} · у черзі %{queued}"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Off"
+msgstr "Вимк."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Off by default: every run is kept. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays."
+msgstr "За замовчуванням вимкнено: усі запуски зберігаються. Якщо позначити, готові, невдалі та скасовані запуски, старші за вказану нижче кількість днів, видаляються разом із кроками протягом години. Те, що процес зберіг, лишається."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "On"
+msgstr "Увімк."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "On a schedule"
+msgstr "За розкладом"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "On the schedule %{line}"
+msgstr "За розкладом %{line}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "On the site's clock (%{zone}), set in Settings."
+msgstr "За часом сайту (%{zone}); часовий пояс задається в налаштуваннях."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "On the site's clock, set in Settings."
+msgstr "За часом сайту; часовий пояс задається в налаштуваннях."
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "One per line"
+msgstr "По одному в рядку"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "One per line: %{example}."
+msgstr "По одній парі в рядку: %{example}."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Only http and https addresses can be called"
+msgstr "Звертатися можна лише до адрес http та https"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only when someone starts it"
+msgstr "Лише коли його запускають"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open Nodes and add a trigger to begin."
+msgstr "Щоб почати, відкрийте «Вузли» й додайте тригер."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open in inspector"
+msgstr "Відкрити в інспекторі"
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Operate runs"
+msgstr "Керування запусками"
+
+#: lib/phoenix_kit_automation/node_words.ex
+#, elixir-autogen, elixir-format
+msgid "Other"
+msgstr "Інше"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Output"
+msgstr "Вихід"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Output → next nodes"
+msgstr "Вихід → наступні вузли"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pass on"
+msgstr "Передати далі"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause"
+msgstr "Призупинити"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause running"
+msgstr "Призупинити запущені"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause running leaves queued runs alone: they start as slots free up. Switching their workflow off holds those a trigger started; one started by hand starts all the same."
+msgstr "«Призупинити запущені» не чіпає чергу: ті запуски почнуться, коли звільниться місце. Вимкнення їхнього робочого процесу притримує розпочаті тригером; розпочатий вручну запуститься все одно."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause the run when an item reaches this node"
+msgstr "Призупинити запуск, коли елемент дійде до цього вузла"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Paused"
+msgstr "Призупинено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Paused at a breakpoint"
+msgstr "Призупинено в точці зупину"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pauses the runs going now. Queued runs still start as slots free up. Switching a workflow off holds those a trigger started."
+msgstr "Призупиняє запуски, що йдуть зараз. Ті, що в черзі, все одно почнуться, коли звільниться місце. Вимкнення робочого процесу притримує запуски, розпочаті тригером."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Picks a branch by a value: the first case equal to it, else \"other\"."
+msgstr "Вибирає гілку за значенням: перший рівний йому варіант, інакше «other»."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publish changes"
+msgstr "Опублікувати зміни"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "Put at least one node between \"For each\" and \"Collect\""
+msgstr "Поставте між «Для кожного» і «Зібрати» хоча б один вузол"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Put the answer in"
+msgstr "Помістити відповідь у"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Put the list in"
+msgstr "Помістити список у"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Put the record id in"
+msgstr "Помістити id запису в"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Question"
+msgstr "Запитання"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Queued"
+msgstr "У черзі"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Rates each new Instagram picture on eight photography criteria. A clear pass becomes a BANK candidate, a borderline one waits for a person, the rest are kept as rejected."
+msgstr "Оцінює кожне нове фото з Instagram за вісьмома критеріями фотографії. Те, що впевнено проходить, стає кандидатом у BANK, те, що на межі, чекає на людину, решта зберігається як відхилені."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Re-run from %{node}"
+msgstr "Повтор із вузла %{node}"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Read text"
+msgstr "Прочитати текст"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false."
+msgstr "Читає одне значення елемента й надсилає елемент на перший варіант, рівний цьому значенню, інакше на other. Використовуйте, коли шляхів понад два: у «Якщо» є лише true і false."
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Ready"
+msgstr "Готовий до запуску"
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "Record"
+msgstr "Запис"
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "Records"
+msgstr "Записи"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr "Повторити (Ctrl+Shift+Z)"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Refresh"
+msgstr "Оновити"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Reject"
+msgstr "Відхилити"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Rejected"
+msgstr "Відхилені"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Remove"
+msgstr "Прибрати"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "Remove rule"
+msgstr "Прибрати правило"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Replace the draft with this version? Undo brings the draft back."
+msgstr "Замінити чернетку цією версією? «Скасувати» поверне чернетку."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Restore"
+msgstr "Відновити"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Result name"
+msgstr "Назва результату"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Resume"
+msgstr "Відновити"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Resume all"
+msgstr "Відновити всі"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Resumed"
+msgstr "Відновлено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Retried"
+msgstr "Повторено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Retry"
+msgstr "Повторити"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Rules"
+msgstr "Правила"
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run"
+msgstr "Запуск"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run %{id}"
+msgstr "Запуск %{id}"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Run a workflow"
+msgstr "Запустити робочий процес"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run again"
+msgstr "Запустити знову"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run again from here"
+msgstr "Виконати звідси знову"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run created"
+msgstr "Запуск створено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run from here as a new run"
+msgstr "Виконати звідси новим запуском"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run input"
+msgstr "Вхід запуску"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Run it by hand: Run test in the editor, with an item you type or pick, or Run on the workflows page."
+msgstr "Запуск вручну: «Запустити тест» у редакторі з елементом, який ви введете або виберете, або «Запустити» на сторінці робочих процесів."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run test"
+msgstr "Запустити тест"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run the next ready node only"
+msgstr "Виконати лише наступний готовий вузол"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Running"
+msgstr "Виконується"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Running version damaged"
+msgstr "Чинну версію пошкоджено"
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Runs"
+msgstr "Запуски"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Runs appear here the moment a trigger starts one."
+msgstr "Запуски з'являються тут, щойно тригер їх починає."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Runs at once"
+msgstr "Запусків одночасно"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Runs the draft as it is now with one item, and colours each node on the canvas as it goes. Click a node to see what it got and gave."
+msgstr "Виконує чернетку в теперішньому вигляді з одним елементом і водночас розфарбовує вузли на полотні. Натисніть на вузол, щоб побачити, що він отримав і видав."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Runs what follows once per element of a list (until a Collect)."
+msgstr "Виконує наступне по разу для кожного елемента списку (до «Зібрати»)."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Runs whenever its trigger fires"
+msgstr "Запускається щоразу, коли спрацьовує тригер"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Saturday"
+msgstr "субота"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save"
+msgstr "Зберегти"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save and retry"
+msgstr "Зберегти й повторити"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Save record"
+msgstr "Зберегти запис"
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Save to the index"
+msgstr "Зберегти в індекс"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Saving…"
+msgstr "Збереження…"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Scheduled %{time}"
+msgstr "За розкладом %{time}"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Sends the item to true or false by rules."
+msgstr "Надсилає елемент на вихід true або false за правилами."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Set fields"
+msgstr "Задати поля"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Settings"
+msgstr "Налаштування"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Settings for this step"
+msgstr "Налаштування цього кроку"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Settings it ran with"
+msgstr "Налаштування, з якими виконувався"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Showing the newest %{count} run."
+msgid_plural "Showing the newest %{count} runs."
+msgstr[0] "Показано %{count} найновіший запуск."
+msgstr[1] "Показано %{count} найновіші запуски."
+msgstr[2] "Показано %{count} найновіших запусків."
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "Showing the newest %{shown} of %{count} record."
+msgid_plural "Showing the newest %{shown} of %{count} records."
+msgstr[0] "Показано найновіші %{shown} із %{count} запису."
+msgstr[1] "Показано найновіші %{shown} із %{count} записів."
+msgstr[2] "Показано найновіші %{shown} із %{count} записів."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Skip"
+msgstr "Пропустити"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Skip it: only what arrives from now on"
+msgstr "Пропустити: лише те, що надійде відтепер"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Skipped"
+msgstr "Пропущено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a new run with the same input and version"
+msgstr "Почати новий запуск із тим самим входом і версією"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a run of the draft now, with an empty item (it was never switched on)"
+msgstr "Запустити чернетку з порожнім елементом (процес жодного разу не вмикали)"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a run of the version it runs now, with an empty item"
+msgstr "Запустити чинну версію з порожнім елементом"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Start by hand"
+msgstr "Запуск вручну"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start from"
+msgstr "Почати з"
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Start, pause, step, retry, skip, edit and approve. Editing a step can send any stored file to an AI provider"
+msgstr "Запуск, призупинення, покрокове виконання, повтор, пропуск, зміна та схвалення. Змінивши крок, можна надіслати будь-який збережений файл постачальнику ШІ"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Started"
+msgstr "Розпочато"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Starting…"
+msgstr "Запуск…"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Starts a run at the times a cron expression names, in the site's time zone (Settings)."
+msgstr "Починає запуск у моменти, задані cron-виразом, у часовому поясі сайту (Налаштування)."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Starts a run by itself at the times the cron line names, on the site's clock (Settings → time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on."
+msgstr "Сам починає запуск у моменти, задані рядком cron, за часом сайту (Налаштування → часовий пояс). Запуск починається із заданих тут полів і поля scheduled_at — часу, на який його було призначено. Ззовні нічого не надходить: додайте вузол, який отримає те, над чим має працювати запуск."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Starts a run only when someone presses Run test in the editor (the run starts with the item typed or picked there, as JSON) or Run on the workflow's card on the workflows page (the run starts with an empty item). Use it for workflows you start by hand, or while building one."
+msgstr "Починає запуск лише коли хтось натискає «Запустити тест» у редакторі (запуск починається з введеного або вибраного там елемента у вигляді JSON) або «Запустити» на картці робочого процесу на сторінці робочих процесів (запуск починається з порожнього елемента). Використовуйте для процесів, які запускаєте вручну, або поки складаєте процес."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Starts another workflow with this item (and does not wait for it)."
+msgstr "Запускає інший робочий процес із цим елементом (і не чекає на нього)."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish. A workflow may start itself (to page through a list, say); a chain of runs started this way stops at 10 deep, with the 11th failing. A run a person starts begins a new count."
+msgstr "Запускає інший робочий процес із цим елементом як початковим і йде далі, не чекаючи на його завершення. Процес може запускати сам себе (наприклад, щоб пройти список посторінково); ланцюжок таких запусків зупиняється на глибині 10, 11-й завершується помилкою. Запуск, розпочатий людиною, починає відлік заново."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Starts on: %{triggers}"
+msgstr "Запускається: %{triggers}"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Status"
+msgstr "Статус"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Step"
+msgstr "Крок"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stepped one node"
+msgstr "Виконано один вузол"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the item here"
+msgstr "Зупинити елемент тут"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped"
+msgstr "Зупинено"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped by a Fail node"
+msgstr "Зупинено вузлом «Завершити з помилкою»"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads."
+msgstr "Зупиняється й чекає на людину: сторінка запуску показує елемент із кнопками «Схвалити» та «Відхилити», і він іде далі з відповідного виходу. Запуски, що чекають тут, перелічені в «Активних запусках»."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stops starting new runs; runs already going carry on"
+msgstr "Нові запуски не починаються; ті, що вже йдуть, продовжаться"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Stops the run as failed, with a message."
+msgstr "Зупиняє запуск як невдалий, з повідомленням."
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Sunday"
+msgstr "неділя"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Switch"
+msgstr "Вибір"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Switch off"
+msgstr "Вимкнути"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Switch on"
+msgstr "Увімкнути"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Switch on: when should it run?"
+msgstr "Увімкнення: коли запускати?"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Switched on. Triggers now run this version."
+msgstr "Увімкнено. Тригери тепер запускають цю версію."
+
+#: lib/phoenix_kit_automation/templates.ex
+#, elixir-autogen, elixir-format
+msgid "Tags"
+msgstr "Теги"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list."
+msgstr "Бере з елемента список (наприклад, медіафайли допису) і виконує наступні вузли по разу для кожного елемента списку, кожен як окремий елемент. Вузол «Зібрати», розміщений далі, знову об'єднує результати в один список."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test"
+msgstr "Тест"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Test item (JSON)"
+msgstr "Тестовий елемент (JSON)"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Test run"
+msgstr "Тестовий запуск"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test with one of %{trigger}'s latest items"
+msgstr "Тест з одним з останніх елементів вузла %{trigger}"
+
+#: lib/phoenix_kit_automation/editing.ex
+#, elixir-autogen, elixir-format
+msgid "That connection would make a loop. Use \"For each\" to repeat work."
+msgstr "Це з'єднання створило б цикл. Щоб повторювати роботу, скористайтеся «Для кожного»."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "That didn't work. The server log says what kind of failure it was."
+msgstr "Не вийшло. Вид помилки записано в журналі сервера."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "That didn't work: %{reason}"
+msgstr "Не вийшло: %{reason}"
+
+#: lib/phoenix_kit_automation/editing.ex
+#, elixir-autogen, elixir-format
+msgid "That node is no longer on the canvas; refresh and try again."
+msgstr "Цього вузла вже немає на полотні; оновіть сторінку і спробуйте ще раз."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "That node isn't in this run's version."
+msgstr "Цього вузла немає у версії цього запуску."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "That run doesn't exist."
+msgstr "Такого запуску немає."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "That run was deleted."
+msgstr "Цей запуск видалено."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "That schedule isn't valid."
+msgstr "Цей розклад некоректний."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "That step no longer exists."
+msgstr "Цього кроку більше немає."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "That version's saved graph is damaged: not loaded."
+msgstr "Збережений граф цієї версії пошкоджено: не завантажено."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "That workflow doesn't exist."
+msgstr "Такого робочого процесу немає."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address answered with HTTP %{status}"
+msgstr "Адреса відповіла HTTP %{status}"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address is missing or not valid"
+msgstr "Адреса відсутня або некоректна"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address points into this server's own network, which the HTTP node may not call"
+msgstr "Адреса веде в мережу самого сервера, куди HTTP-вузлу звертатися не можна"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address redirected from https to plain http, which is not followed"
+msgstr "Адреса перенаправила з https на звичайний http — такий перехід не виконується"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address redirected more than three times"
+msgstr "Адреса перенаправила понад три рази"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The address's host name does not resolve"
+msgstr "Ім'я хоста з адреси не знайдено"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The call failed: %{reason}"
+msgstr "Запит не вдався: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The change could not be saved: the workflow may have been deleted."
+msgstr "Не вдалося зберегти зміну: можливо, робочий процес видалено."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The change could not be saved: the workflow's saved graph is damaged."
+msgstr "Не вдалося зберегти зміну: збережений граф робочого процесу пошкоджено."
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "The connections form a loop; use \"For each\" to repeat work"
+msgstr "З'єднання утворюють цикл; щоб повторювати роботу, скористайтеся «Для кожного»"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The item the run started with"
+msgstr "Елемент, з якого почався запуск"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The item, as JSON"
+msgstr "Елемент у вигляді JSON"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The module that provides %{type} isn't installed or is switched off."
+msgstr "Модуль, що надає %{type}, не встановлено або вимкнено."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node answered on an output it does not have: %{port}"
+msgstr "Вузол відповів на вихід, якого в нього немає: %{port}"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node crashed: %{reason}"
+msgstr "Вузол аварійно завершився: %{reason}"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node failed. The reason was not recorded in words."
+msgstr "Вузол завершився помилкою. Причину не записано словами."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node failed. The server log says what kind of failure it was."
+msgstr "Вузол завершився помилкою. Вид помилки записано в журналі сервера."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node returned something that is not a result"
+msgstr "Вузол повернув не результат"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node threw: %{reason}"
+msgstr "Вузол перервався (throw): %{reason}"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The node took too long"
+msgstr "Вузол виконувався надто довго"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The record's collection came out empty"
+msgstr "Колекція запису вийшла порожньою"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The record's key came out empty"
+msgstr "Ключ запису вийшов порожнім"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The run passed its deadline"
+msgstr "Запуск перевищив граничну тривалість"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The run spent more than its budget of $%{amount}"
+msgstr "Запуск витратив більше за бюджет $%{amount}"
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "The run that wrote it"
+msgstr "Запуск, який це записав"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The running version's saved graph is damaged: nothing starts from it until the draft is published."
+msgstr "Збережений граф чинної версії пошкоджено: з неї нічого не запуститься, доки не опубліковано чернетку."
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "The saved graph is damaged"
+msgstr "Збережений граф пошкоджено"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The saved graph is damaged and cannot be run."
+msgstr "Збережений граф пошкоджено, виконати його неможливо."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The step changed meanwhile (it is %{status}); nothing was saved."
+msgstr "Крок тим часом змінився (статус: %{status}); нічого не збережено."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The step stopped answering (its worker was lost)"
+msgstr "Крок перестав відповідати (його обробник зник)"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test item isn't valid JSON."
+msgstr "Тестовий елемент — некоректний JSON."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger failed. The server log says what kind of failure it was."
+msgstr "Тригер завершився помилкою. Вид помилки записано в журналі сервера."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: %{reason}"
+msgstr "Тригер завершився помилкою: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it crashed. The server log says what kind of failure it was."
+msgstr "Тригер аварійно завершився. Вид помилки записано в журналі сервера."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it crashed: %{reason}"
+msgstr "Тригер аварійно завершився: %{reason}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it threw %{reason}"
+msgstr "Тригер завершився помилкою: викинуто %{reason}"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger has already started this item again, in a newer run."
+msgstr "Тригер уже знову запустив цей елемент у новішому запуску."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger is %{trigger}."
+msgstr "Тригер: %{trigger}."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The trigger this run started from is not in that version."
+msgstr "Тригера, з якого почався запуск, немає в цій версії."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The version it ran is gone."
+msgstr "Версії, що виконувалася, більше немає."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow has no trigger"
+msgstr "У робочому процесі немає тригера"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow needs a trigger: what starts it (by hand, a schedule, an event)"
+msgstr "Робочому процесу потрібен тригер: що його запускає (вручну, розклад, подія)"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow no longer exists."
+msgstr "Робочого процесу більше немає."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow to run does not exist"
+msgstr "Робочого процесу, який треба запустити, не існує"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow to run has never been switched on (or is archived)"
+msgstr "Процес, який треба запустити, жодного разу не вмикали (або він в архіві)"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow's saved graph is damaged"
+msgstr "Збережений граф робочого процесу пошкоджено"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow's version has no such trigger"
+msgstr "У версії робочого процесу немає такого тригера"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "The workflow's version is gone"
+msgstr "Версії робочого процесу більше немає"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is where the run starts: use Run again, at the top, for the whole run."
+msgstr "Тут запуск починається: щоб повторити весь запуск, натисніть «Запустити знову» вгорі."
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "This item already has a run"
+msgstr "Для цього елемента вже є запуск"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "This kind of node is not installed"
+msgstr "Такий вид вузла не встановлено"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "This node only starts runs; it has nothing to run"
+msgstr "Цей вузол лише починає запуски; виконувати йому нічого"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "This node runs once per item of a \"For each\": run again from the For each instead."
+msgstr "Цей вузол виконується по разу на кожен елемент «Для кожного»: виконайте знову від «Для кожного»."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "This step adds its result to the item under this name; later steps read its fields as %{example}."
+msgstr "Цей крок додає результат до елемента під цією назвою; наступні кроки читають його поля як %{example}."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "This trigger has nothing to fetch; type a test item instead."
+msgstr "Цьому тригеру нема чого отримувати; введіть тестовий елемент."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "This workflow has no nodes yet."
+msgstr "У цьому робочому процесі поки немає вузлів."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "This workflow was changed elsewhere; showing the latest."
+msgstr "Цей робочий процес змінили в іншому місці; показано найновіший стан."
+
+#: lib/phoenix_kit_automation/editing.ex
+#, elixir-autogen, elixir-format
+msgid "Those two are already connected."
+msgstr "Ці два вузли вже з'єднані."
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Thursday"
+msgstr "четвер"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tidy the layout"
+msgstr "Упорядкувати розташування"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "To fix before switching on"
+msgstr "Виправити перед увімкненням"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Took"
+msgstr "Тривалість"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Trigger held back"
+msgstr "Тригер притримано"
+
+#: lib/phoenix_kit_automation/node_words.ex
+#, elixir-autogen, elixir-format
+msgid "Triggers"
+msgstr "Тригери"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Triggers held back"
+msgstr "Притримані тригери"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Try changes"
+msgstr "Спробувати зміни"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Try failed items again"
+msgstr "Повторювати невдалі елементи"
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Tuesday"
+msgstr "вівторок"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"
+msgstr "До цього кроку ведуть два тригери через різні входи; запуск починається з одного тригера, тому крок чекав би на другий вічно. Дайте кожному тригеру власний шлях"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Type the item this run starts with below, as JSON."
+msgstr "Введіть нижче у вигляді JSON елемент, з якого почнеться запуск."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "URL"
+msgstr "URL"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Undo (Ctrl+Z)"
+msgstr "Скасувати (Ctrl+Z)"
+
+#: lib/phoenix_kit_automation/graph.ex
+#, elixir-autogen, elixir-format
+msgid "Unknown node type %{type} (is its module installed?)"
+msgstr "Невідомий тип вузла %{type} (чи встановлено його модуль?)"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgid "Unknown type %{type}"
+msgstr "Невідомий тип %{type}"
+
+#: lib/phoenix_kit_automation/web/records_live.ex
+#, elixir-autogen, elixir-format
+msgid "Updated"
+msgstr "Оновлено"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Use earlier results in text fields:"
+msgstr "У текстових полях можна використовувати попередні результати:"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Value"
+msgstr "Значення"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Values from the last test run. Click a name to copy it."
+msgstr "Значення з останнього тестового запуску. Натисніть на назву, щоб скопіювати."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "Versions"
+msgstr "Версії"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Wait"
+msgstr "Зачекати"
+
+#: lib/phoenix_kit_automation/web/helpers.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting"
+msgstr "Очікує"
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for a free slot"
+msgstr "Чекає на вільне місце"
+
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for a person"
+msgstr "Чекає на людину"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for every element of the For each and puts the results in a list."
+msgstr "Чекає на всі елементи «Для кожного» і складає результати в список."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for every incoming branch and combines what arrived."
+msgstr "Чекає на всі вхідні гілки й об'єднує те, що надійшло."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits until %{time}."
+msgstr "Чекає до %{time}."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side."
+msgstr "Чекає, доки надійдуть усі під'єднані до нього гілки, і надсилає далі один елемент з усіма їхніми полями. Використовуйте, щоб з'єднати гілки, що йшли паралельно."
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "Waits until someone approves or rejects the item on the run's page."
+msgstr "Чекає, доки хтось схвалить або відхилить елемент на сторінці запуску."
+
+#: lib/phoenix_kit_automation/cron.ex
+#, elixir-autogen, elixir-format
+msgid "Wednesday"
+msgstr "середа"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "What a test run starts with."
+msgstr "З чим починається тестовий запуск."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it does"
+msgstr "Що він робить"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it does (optional)"
+msgstr "Що він робить (необов'язково)"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "What the next step gets"
+msgstr "Що отримає наступний крок"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "What's already there"
+msgstr "Що вже є"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "When"
+msgstr "Коли"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects \"not done yet\" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts."
+msgstr "Коли запуск не вдається, його елемент може знову почати запуск, коли тригер запропонує його наступного разу (тригер, що вибирає «ще не зроблені» елементи, запропонує знову; той, що рухається лише вперед, — ні), до трьох запусків на елемент. Враховуються збережені невдалі запуски: доки завершені запуски не видаляються (нижче, за замовчуванням), елемент, що тричі не вдався, більше не пробують. З увімкненим видаленням невдалий запуск, старший за термін зберігання, не враховується."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "When it runs"
+msgstr "Коли запускається"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it."
+msgstr "Поки стільки запусків чекають на схвалення, нові не починаються, доки хтось не відповість. Уже запущені все ще можуть дійти до цього."
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/runs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow"
+msgstr "Робочий процес"
+
+#: lib/phoenix_kit_automation.ex
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflows"
+msgstr "Робочі процеси"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "Workflows started each other more than %{depth} deep; is one starting itself?"
+msgstr "Робочі процеси запускали один одного глибше ніж на %{depth} рівнів; чи не запускає якийсь сам себе?"
+
+#: lib/phoenix_kit_automation.ex
+#, elixir-autogen, elixir-format
+msgid "Workflows: see them and their runs"
+msgstr "Робочі процеси: перегляд самих процесів і їхніх запусків"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can look at this workflow but not change it."
+msgstr "Ви можете переглядати цей робочий процес, але не змінювати його."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can watch runs but not operate them."
+msgstr "Ви можете спостерігати за запусками, але не керувати ними."
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "[%{count} item]"
+msgid_plural "[%{count} items]"
+msgstr[0] "[%{count} елемент]"
+msgstr[1] "[%{count} елементи]"
+msgstr[2] "[%{count} елементів]"
+
+#: lib/phoenix_kit_automation/json.ex
+#, elixir-autogen, elixir-format
+msgid "a number is too large"
+msgstr "завелике число"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "a while"
+msgstr "деякий час тому"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "and the item's own fields, e.g. %{example}."
+msgstr "і власні поля елемента, наприклад %{example}."
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "attempt %{number}"
+msgstr "спроба %{number}"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "element %{number}"
+msgstr "елемент списку %{number}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "every %{input} hours"
+msgstr "кожні %{input} год"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "its saved graph is damaged"
+msgstr "його збережений граф пошкоджено"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "its trigger is not in that version"
+msgstr "його тригера немає в цій версії"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "needs the %{modules} module"
+msgid_plural "needs the %{modules} modules"
+msgstr[0] "потрібен модуль %{modules}"
+msgstr[1] "потрібні модулі %{modules}"
+msgstr[2] "потрібні модулі %{modules}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "no limit"
+msgstr "без обмеження"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "re-run from %{node} of run %{run}"
+msgstr "повтор із вузла %{node} запуску %{run}"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "re-run of an earlier run"
+msgstr "повтор попереднього запуску"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "running"
+msgstr "чинна"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "started %{time}"
+msgstr "розпочато %{time}"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "starting it failed; see the server log"
+msgstr "запустити не вдалося; дивіться журнал сервера"
+
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgid "stepping"
+msgstr "покроково"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "the answer says it is %{encoding} but can't be read as that"
+msgstr "відповідь заявлена як %{encoding}, але прочитати її так не можна"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the database could not be reached"
+msgstr "база даних недоступна"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the database refused the run"
+msgstr "база даних відхилила запуск"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the run could not be saved with this item"
+msgstr "запуск із цим елементом не вдалося зберегти"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the running version has no trigger"
+msgstr "у чинній версії немає тригера"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "the server log says what kind of failure it was"
+msgstr "вид помилки записано в журналі сервера"
+
+#: lib/phoenix_kit_automation/json.ex
+#, elixir-autogen, elixir-format
+msgid "the text ends too early"
+msgstr "текст обривається зарано"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the trigger is not in the running version"
+msgstr "тригера немає в чинній версії"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "the version it runs is gone"
+msgstr "версії, що виконується, більше немає"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the version the workflow runs is missing"
+msgstr "відсутня версія, яку виконує процес"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "the workflow has no trigger"
+msgstr "у робочому процесі немає тригера"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the workflow is missing"
+msgstr "робочий процес відсутній"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgid "the workflow no longer exists"
+msgstr "робочого процесу більше немає"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgid "the workflow's saved graph is damaged"
+msgstr "збережений граф процесу пошкоджено"
+
+#: lib/phoenix_kit_automation/json.ex
+#, elixir-autogen, elixir-format
+msgid "unexpected character at position %{position}"
+msgstr "неочікуваний символ у позиції %{position}"
+
+#: lib/phoenix_kit_automation/json.ex
+#, elixir-autogen, elixir-format
+msgid "unexpected text at position %{position}"
+msgstr "неочікуваний текст у позиції %{position}"
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex
+#, elixir-autogen, elixir-format
+msgid "{{ item }} keeps the whole item."
+msgstr "{{ item }} зберігає елемент повністю."
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "field"
+msgid "description"
+msgstr "опис"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "field"
+msgid "name"
+msgstr "назва"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "no number given"
+msgid "never"
+msgstr "ніколи"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "no number given"
+msgid "none"
+msgstr "без обмеження"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "contains"
+msgstr "містить"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "doesn't contain"
+msgstr "не містить"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "ends with"
+msgstr "закінчується на"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "exists"
+msgstr "є"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is empty"
+msgstr "порожнє"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is false"
+msgstr "хибне"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is missing"
+msgstr "відсутнє"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is one of"
+msgstr "одне з"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is true"
+msgstr "істинне"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "isn't empty"
+msgstr "не порожнє"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "matches regex"
+msgstr "відповідає regex"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "starts with"
+msgstr "починається з"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgctxt "placeholder"
+msgid "item"
+msgstr "елемент"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "rule"
+msgid "field"
+msgstr "поле"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgctxt "rule"
+msgid "value"
+msgstr "значення"
+
+#: lib/phoenix_kit_automation/web/editor_live.ex
+#: lib/phoenix_kit_automation/web/live_threads_live.ex
+#: lib/phoenix_kit_automation/web/run_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "run"
+msgid "Cancel"
+msgstr "Скасувати"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgctxt "setting value"
+msgid "no"
+msgstr "ні"
+
+#: lib/phoenix_kit_automation/web/display.ex
+#, elixir-autogen, elixir-format
+msgctxt "setting value"
+msgid "yes"
+msgstr "так"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "verb"
+msgid "Archive"
+msgstr "Архівувати"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "verb"
+msgid "Run"
+msgstr "Запустити"
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "tile"
+msgid "Failed"
+msgstr "Помилки"
+
+#: lib/phoenix_kit_automation/web/fields.ex
+#, elixir-autogen, elixir-format
+msgid "name = {{ value }}"
+msgstr "назва = {{ value }}"
+
+#: lib/phoenix_kit_automation/web/stored_words.ex
+#, elixir-autogen, elixir-format
+msgid "test run"
+msgstr "тестовий запуск"

@@ -9,6 +9,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   version, so editing never touches what is running.
   """
   use PhoenixKitWeb, :live_view
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   alias Phoenix.LiveView.JS
   alias PhoenixKitAutomation.{Crash, Json, Log}
@@ -19,8 +20,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   import PhoenixKitAutomation.Web.Helpers
   import PhoenixKitAutomation.Web.Fields
 
-  alias PhoenixKitAutomation.{Editing, Engine, Graph, Node, Registry, Workflows}
-  alias PhoenixKitAutomation.Web.{Display, Redact, WorkflowsLive}
+  alias PhoenixKitAutomation.{Editing, Engine, Graph, Node, NodeWords, Registry, Workflows}
+  alias PhoenixKitAutomation.Web.{Display, Redact, StoredWords, WorkflowsLive}
   alias PhoenixLiveFlow.History
 
   @impl true
@@ -29,7 +30,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       nil ->
         {:ok,
          socket
-         |> put_flash(:error, "That workflow doesn't exist.")
+         |> put_flash(:error, gettext("That workflow doesn't exist."))
          |> push_navigate(to: Paths.index())}
 
       wf ->
@@ -41,8 +42,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            page_title: wf.name,
            wf: wf,
            graph: normalize(wf.graph),
-           registry: Registry.all(),
-           palette: Registry.palette(),
+           registry: NodeWords.registry(Registry.all()),
+           palette: NodeWords.palette(Registry.palette()),
            history: History.new(),
            selected: [],
            selected_edges: [],
@@ -141,7 +142,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         {:error, message} -> {:noreply, put_flash(socket, :error, message)}
       end
     else
-      {:noreply, put_flash(socket, :error, "You can look at this workflow but not change it.")}
+      {:noreply,
+       put_flash(socket, :error, gettext("You can look at this workflow but not change it."))}
     end
   end
 
@@ -158,7 +160,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       put_flash(
         socket,
         :error,
-        "The change could not be saved: the workflow's saved graph is damaged."
+        gettext("The change could not be saved: the workflow's saved graph is damaged.")
       )
 
   defp commit_saved(socket, _before, _graph, {:error, _}),
@@ -166,7 +168,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       put_flash(
         socket,
         :error,
-        "The change could not be saved: the workflow may have been deleted."
+        gettext("The change could not be saved: the workflow may have been deleted.")
       )
 
   defp commit_saved(socket, before, graph, {:ok, wf}) do
@@ -311,7 +313,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     spec = node && socket.assigns.registry[node["type"]]
 
     if node && spec do
-      {settings, errors} = parse(params["s"] || %{}, spec.settings, node["settings"] || %{})
+      stored = node["settings"] || %{}
+      given = NodeWords.unshown_params(spec, params["s"] || %{}, stored)
+      {settings, errors} = parse(given, spec.settings, stored)
       json_errors = Map.put(socket.assigns.json_errors, id, errors)
 
       socket = assign(socket, json_errors: json_errors)
@@ -444,13 +448,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
            socket
            |> assign(wf: wf)
            |> check_running()
-           |> put_flash(:info, "Switched on. Triggers now run this version.")}
+           |> put_flash(:info, gettext("Switched on. Triggers now run this version."))}
 
         {:error, problems} when is_list(problems) ->
           {:noreply,
            socket
            |> assign(panel: :problems)
-           |> put_flash(:error, "Fix these first: " <> WorkflowsLive.problems_text(problems))}
+           |> put_flash(
+             :error,
+             gettext("Fix these first: %{problems}",
+               problems: WorkflowsLive.problems_text(problems)
+             )
+           )}
 
         {:error, other} ->
           {:noreply, put_flash(socket, :error, switch_on_error(other, socket.assigns.wf.uuid))}
@@ -539,7 +548,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
          put_flash(
            socket,
            :error,
-           "The change could not be saved: the workflow may have been deleted."
+           gettext("The change could not be saved: the workflow may have been deleted.")
          )}
 
       _ ->
@@ -554,8 +563,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     else
       # Nothing to check in this change: only a deleted row refuses it.
       {:error, _} ->
-        {:noreply,
-         put_flash(socket, :error, "Couldn't switch it off: the workflow no longer exists.")}
+        text = gettext("Couldn't switch it off: the workflow no longer exists.")
+        {:noreply, put_flash(socket, :error, text)}
 
       _ ->
         {:noreply, socket}
@@ -626,7 +635,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       _ ->
         {:noreply,
          assign(socket,
-           test_error: "This trigger has nothing to fetch; type a test item instead."
+           test_error: gettext("This trigger has nothing to fetch; type a test item instead.")
          )}
     end
   end
@@ -726,7 +735,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if n > max,
       do:
         {Map.put(acc, "max_concurrency", max),
-         Map.put(errors, "max_concurrency", "At most #{max}: saved as #{max}.")},
+         Map.put(errors, "max_concurrency", gettext("At most %{max}: saved as %{max}.", max: max))},
       else: {Map.put(acc, "max_concurrency", n), errors}
   end
 
@@ -738,16 +747,22 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp refused_text("budget", raw),
     do:
-      "Not saved: “#{shorten(raw)}” isn't an amount above 0 (such as 0.50). Empty means no limit."
+      gettext(
+        "Not saved: “%{value}” isn't an amount above 0 (such as 0.50). Empty means no limit.",
+        value: shorten(raw)
+      )
 
   defp refused_text(key, raw),
     do:
-      "Not saved: “#{shorten(raw)}” isn't a whole number above 0. Empty means #{blank_means(key)}."
+      gettext("Not saved: “%{value}” isn't a whole number above 0. Empty means %{default}.",
+        value: shorten(raw),
+        default: blank_means(key)
+      )
 
   defp blank_means("max_concurrency"), do: "4"
   defp blank_means("keep_days"), do: "30"
-  defp blank_means("max_waiting"), do: "never"
-  defp blank_means(_key), do: "none"
+  defp blank_means("max_waiting"), do: pgettext("no number given", "never")
+  defp blank_means(_key), do: pgettext("no number given", "none")
 
   # Params are the client's: a map or a list has no text to quote.
   defp shorten(raw) when is_binary(raw), do: String.slice(raw, 0, 20)
@@ -755,8 +770,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp meta_error(changeset) do
     if gone?(changeset),
-      do: "Couldn't save: the workflow no longer exists.",
-      else: "Couldn't save: the name can't be empty."
+      do: gettext("Couldn't save: the workflow no longer exists."),
+      else: gettext("Couldn't save: the name can't be empty.")
   end
 
   # The trigger the "When it runs" dialog edits: the one asked for, else the first.
@@ -806,14 +821,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         {:noreply, socket}
 
       {:error, :bad_json} ->
-        {:noreply, assign(socket, test_error: "The test item isn't valid JSON.")}
+        {:noreply, assign(socket, test_error: gettext("The test item isn't valid JSON."))}
 
       {:error, reason} ->
         {:noreply,
          assign(socket,
            test_error:
-             "Couldn't start: " <>
-               WorkflowsLive.reason_text(reason, "a test run of #{socket.assigns.wf.uuid}")
+             gettext("Couldn't start: %{reason}",
+               reason:
+                 WorkflowsLive.reason_text(reason, "a test run of #{socket.assigns.wf.uuid}")
+             )
          )}
     end
   end
@@ -1049,22 +1066,22 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     Log.failure(where, result)
 
     case kind do
-      :raised -> "The trigger failed: " <> Crash.clean(text)
-      :exit -> "The trigger failed: it crashed: " <> Crash.clean(text)
-      :throw -> "The trigger failed: it threw " <> Crash.clean(text)
+      :raised -> trigger_failed(Crash.clean(text))
+      :exit -> gettext("The trigger failed: it crashed: %{reason}", reason: Crash.clean(text))
+      :throw -> gettext("The trigger failed: it threw %{reason}", reason: Crash.clean(text))
     end
   end
 
   defp trigger_error({:error, {kind, _}} = result, where)
        when kind in [:raised, :exit, :throw, :error] do
     Log.failure(where, result)
-    "The trigger failed: it crashed. The server log says what kind of failure it was."
+    gettext("The trigger failed: it crashed. The server log says what kind of failure it was.")
   end
 
   defp trigger_error({:error, message} = result, where)
        when is_binary(message) and message != "" do
     if String.valid?(message),
-      do: "The trigger failed: " <> String.slice(message, 0, 300),
+      do: trigger_failed(String.slice(message, 0, 300)),
       else: unexplained_trigger_error(result, where)
   end
 
@@ -1072,8 +1089,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp unexplained_trigger_error(result, where) do
     Log.failure(where, result)
-    "The trigger failed. The server log says what kind of failure it was."
+    gettext("The trigger failed. The server log says what kind of failure it was.")
   end
+
+  defp trigger_failed(reason), do: gettext("The trigger failed: %{reason}", reason: reason)
 
   # The picked item keeps its mark where it is in the new list, if it is.
   defp still_at(%{sample_pick: i, samples: [_ | _] = old}, samples) when is_integer(i) do
@@ -1111,7 +1130,9 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
        put_flash(
          socket,
          :error,
-         "#{spec.name} comes from a module that is switched off (Settings → Modules)."
+         gettext("%{name} comes from a module that is switched off (Settings → Modules).",
+           name: spec.name
+         )
        )}
     end
   end
@@ -1207,7 +1228,8 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       |> Enum.map(fn {cat, specs} ->
         {cat,
          Enum.filter(specs, fn s ->
-           String.contains?(String.downcase("#{s.name} #{s.description} #{cat}"), q)
+           words = "#{s.name} #{s.description} #{s.key} #{NodeWords.category(cat)}"
+           String.contains?(String.downcase(words), q)
          end)}
       end)
       |> Enum.reject(fn {_, specs} -> specs == [] end)
@@ -1294,7 +1316,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       |> check_running()
       |> clean_selection()
       |> assign_display()
-      |> put_flash(:info, "This workflow was changed elsewhere; showing the latest.")
+      |> put_flash(:info, gettext("This workflow was changed elsewhere; showing the latest."))
     end
   end
 
@@ -1323,16 +1345,16 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ~H"""
     <div class="px-4 py-4 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        <.link navigate={Paths.index()} class="btn btn-ghost btn-sm btn-square" aria-label="Back to workflows">
+        <.link navigate={Paths.index()} class="btn btn-ghost btn-sm btn-square" aria-label={gettext("Back to workflows")}>
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <h1 class="text-lg font-semibold truncate max-w-xs">{@wf.name}</h1>
         <.workflow_badge status={@wf.status} />
         <span :if={@problems != []} class="badge badge-sm badge-warning cursor-pointer" phx-click="panel" phx-value-panel="problems">
-          {length(@problems)} to fix
+          {ngettext("%{count} to fix", "%{count} to fix", length(@problems))}
         </span>
         <span :if={@running_damaged} class="badge badge-sm badge-error cursor-pointer" phx-click="panel" phx-value-panel="problems">
-          Running version damaged
+          {gettext("Running version damaged")}
         </span>
         <%!-- A button, not a hover title: the problems panel says which
               trigger, which item, since when and why, in words. --%>
@@ -1344,7 +1366,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           phx-click="panel"
           phx-value-panel="problems"
         >
-          Trigger held back
+          {gettext("Trigger held back")}
         </button>
         <div class="flex-1"></div>
         <button
@@ -1354,35 +1376,35 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           class="btn btn-sm btn-primary"
           phx-click={JS.toggle(to: "#flow-palette", display: "flex")}
         >
-          <.icon name="hero-squares-plus" class="w-4 h-4" /> Nodes
+          <.icon name="hero-squares-plus" class="w-4 h-4" /> {gettext("Nodes")}
         </button>
         <div class="join">
-          <button type="button" class="btn btn-sm join-item" phx-click="flow:undo" disabled={!@edit or !History.can_undo?(@history)} title="Undo (Ctrl+Z)">
+          <button type="button" class="btn btn-sm join-item" phx-click="flow:undo" disabled={!@edit or !History.can_undo?(@history)} title={gettext("Undo (Ctrl+Z)")}>
             <.icon name="hero-arrow-uturn-left" class="w-4 h-4" />
           </button>
-          <button type="button" class="btn btn-sm join-item" phx-click="flow:redo" disabled={!@edit or !History.can_redo?(@history)} title="Redo (Ctrl+Shift+Z)">
+          <button type="button" class="btn btn-sm join-item" phx-click="flow:redo" disabled={!@edit or !History.can_redo?(@history)} title={gettext("Redo (Ctrl+Shift+Z)")}>
             <.icon name="hero-arrow-uturn-right" class="w-4 h-4" />
           </button>
-          <button type="button" class="btn btn-sm join-item" phx-click="layout" disabled={!@edit} title="Tidy the layout">
+          <button type="button" class="btn btn-sm join-item" phx-click="layout" disabled={!@edit} title={gettext("Tidy the layout")}>
             <.icon name="hero-squares-2x2" class="w-4 h-4" />
           </button>
-          <button type="button" class="btn btn-sm join-item" phx-click="fit" title="Fit to screen (F)">
+          <button type="button" class="btn btn-sm join-item" phx-click="fit" title={gettext("Fit to screen (F)")}>
             <.icon name="hero-arrows-pointing-out" class="w-4 h-4" />
           </button>
         </div>
         <button type="button" class={["btn btn-sm", @panel == :test && "btn-active"]} phx-click="panel" phx-value-panel="test">
-          <.icon name="hero-beaker" class="w-4 h-4" /> Test
+          <.icon name="hero-beaker" class="w-4 h-4" /> {gettext("Test")}
         </button>
         <button type="button" class={["btn btn-sm", @panel == :workflow && "btn-active"]} phx-click="panel" phx-value-panel="workflow">
-          <.icon name="hero-cog-6-tooth" class="w-4 h-4" /> Settings
+          <.icon name="hero-cog-6-tooth" class="w-4 h-4" /> {gettext("Settings")}
         </button>
         <button :if={@edit and @wf.status != "active"} type="button" class="btn btn-sm btn-success" phx-click="when_open" phx-value-activate="true">
-          <.icon name="hero-power" class="w-4 h-4" /> Switch on
+          <.icon name="hero-power" class="w-4 h-4" /> {gettext("Switch on")}
         </button>
-        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-outline" phx-click="activate" title="Make the current draft the running version">
-          Publish changes
+        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-outline" phx-click="activate" title={gettext("Make the current draft the running version")}>
+          {gettext("Publish changes")}
         </button>
-        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-ghost" phx-click="deactivate">Switch off</button>
+        <button :if={@edit and @wf.status == "active"} type="button" class="btn btn-sm btn-ghost" phx-click="deactivate">{gettext("Switch off")}</button>
       </div>
 
       <%!-- The canvas takes the page; the node list and the panel float over
@@ -1398,7 +1420,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           badges={@overlay.badges}
           selected={%{nodes: @selected, edges: @selected_edges}}
           readonly={!@edit}
-          empty={if @edit, do: "Open Nodes and add a trigger to begin.", else: "This workflow has no nodes yet."}
+          empty={if @edit, do: gettext("Open Nodes and add a trigger to begin."), else: gettext("This workflow has no nodes yet.")}
           class="h-[calc(100vh-9.5rem)]"
         />
 
@@ -1410,19 +1432,19 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           class="hidden absolute left-3 top-3 bottom-3 z-20 w-72 flex-col rounded-box border border-base-300 bg-base-100 shadow-xl overflow-hidden"
         >
           <div class="flex items-center gap-2 border-b border-base-300 p-3">
-            <span class="text-sm font-semibold flex-1">Nodes</span>
-            <button type="button" class="btn btn-ghost btn-xs btn-square" phx-click={JS.hide(to: "#flow-palette")} aria-label="Close">
+            <span class="text-sm font-semibold flex-1">{gettext("Nodes")}</span>
+            <button type="button" class="btn btn-ghost btn-xs btn-square" phx-click={JS.hide(to: "#flow-palette")} aria-label={gettext("Close")}>
               <.icon name="hero-x-mark" class="w-4 h-4" />
             </button>
           </div>
           <div class="p-2 border-b border-base-300">
             <form id="palette-search-pop" phx-change="palette_search" phx-submit="palette_search">
-              <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input input-sm w-full" phx-debounce="150" />
+              <input type="search" name="q" value={@palette_query} placeholder={gettext("Find a node")} class="input input-sm w-full" phx-debounce="150" />
             </form>
           </div>
           <div class="overflow-y-auto p-2 space-y-3 flex-1">
             <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
-              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/50 px-2 mb-1">{cat}</p>
+              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/50 px-2 mb-1">{NodeWords.category(cat)}</p>
               <div
                 :for={s <- specs}
                 draggable="true"
@@ -1440,7 +1462,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
               </div>
             </div>
           </div>
-          <p class="text-xs text-base-content/60 p-2 border-t border-base-300">Drag onto the canvas, or click to add.</p>
+          <p class="text-xs text-base-content/60 p-2 border-t border-base-300">{gettext("Drag onto the canvas, or click to add.")}</p>
         </aside>
 
         <%!-- panel: only while something is open; not card-body, which spreads a
@@ -1450,7 +1472,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           id="flow-panel"
           class="absolute right-3 top-3 bottom-3 z-20 w-[26rem] max-w-[calc(100%-1.5rem)] rounded-box border border-base-300 bg-base-100 shadow-xl overflow-y-auto"
         >
-          <button :if={@panel != :node} type="button" class="btn btn-ghost btn-xs btn-square absolute right-2 top-2 z-10" phx-click="panel" phx-value-panel="close" aria-label="Close">
+          <button :if={@panel != :node} type="button" class="btn btn-ghost btn-xs btn-square absolute right-2 top-2 z-10" phx-click="panel" phx-value-panel="close" aria-label={gettext("Close")}>
             <.icon name="hero-x-mark" class="w-4 h-4" />
           </button>
           <div class={["p-4 flex flex-col gap-3", @panel != :node && "pr-10"]}>
@@ -1469,18 +1491,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </div>
 
       <.modal show={@when_form != nil} on_close="when_close" id="automation-when" max_width="lg">
-        <:title>{if @when_form && @when_form.activate, do: "Switch on: when should it run?", else: "When it runs"}</:title>
+        <:title>{if @when_form && @when_form.activate, do: gettext("Switch on: when should it run?"), else: gettext("When it runs")}</:title>
         <.when_dialog :if={@when_form} form={@when_form} zone={PhoenixKit.Utils.TimeZone.label(PhoenixKit.Utils.TimeZone.for_viewer(nil))} />
       </.modal>
 
       <.modal show={@pending_wire != nil} on_close="close_wire" id="automation-wire" max_width="lg">
-        <:title>Add a node here</:title>
+        <:title>{gettext("Add a node here")}</:title>
         <form id="palette-search" phx-change="palette_search" phx-submit="palette_search" class="mb-3">
-          <input type="search" name="q" value={@palette_query} placeholder="Find a node" class="input w-full" autofocus phx-debounce="150" />
+          <input type="search" name="q" value={@palette_query} placeholder={gettext("Find a node")} class="input w-full" autofocus phx-debounce="150" />
         </form>
         <div class="max-h-96 overflow-y-auto space-y-3">
           <div :for={{cat, specs} <- filter_palette(@palette, @palette_query)}>
-            <p class="text-xs font-semibold uppercase opacity-60 mb-1">{cat}</p>
+            <p class="text-xs font-semibold uppercase opacity-60 mb-1">{NodeWords.category(cat)}</p>
             <div class="grid grid-cols-2 gap-1">
               <button
                 :for={s <- specs}
@@ -1525,7 +1547,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     )
     |> Map.merge(%{
       node_id: node["id"],
-      name: node["name"] || spec.name,
+      name: StoredWords.node_name(node) || spec.name,
       kind: kind,
       activate: activate?,
       ask_start: has_start? and not polled_before?,
@@ -1593,7 +1615,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         {:ok, Map.merge(%{"when" => "arrives"}, start)}
 
       not Cron.valid?(cron) ->
-        {:error, "That schedule isn't valid."}
+        {:error, gettext("That schedule isn't valid.")}
 
       kind == :schedule ->
         {:ok, %{"cron" => cron}}
@@ -1609,12 +1631,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         Cron.describe(get_in(node, ["settings", "cron"]))
 
       spec.poll == nil ->
-        "Only when someone starts it"
+        gettext("Only when someone starts it")
 
       true ->
         case Triggers.run_mode(node) do
-          {:schedule, cron} -> "In a batch: " <> String.downcase(Cron.describe(cron))
-          _ -> "As soon as something new arrives (checked every minute)"
+          {:schedule, cron} ->
+            gettext("In a batch: %{schedule}", schedule: String.downcase(Cron.describe(cron)))
+
+          _ ->
+            gettext("As soon as something new arrives (checked every minute)")
         end
     end
   end
@@ -1634,6 +1659,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         step: List.last(steps),
         errors: Map.get(assigns.json_errors, assigns.node["id"], %{}),
         node_problems: node_problems(assigns.problems, assigns.node["id"]),
+        problem_fields: problem_fields(assigns.node, spec),
         upstream: upstream_fields(assigns.graph, assigns.node["id"])
       )
 
@@ -1652,9 +1678,12 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           nil
       end
 
+    seen = if assigns.edit, do: settings, else: Redact.settings(settings)
+
     assigns =
       assign(assigns,
-        settings: if(assigns.edit, do: settings, else: Redact.settings(settings)),
+        settings: seen,
+        shown: NodeWords.shown_settings(spec, seen),
         out_key: out_key,
         result_fields: if(spec, do: Node.result_fields(spec, settings), else: []),
         last_values: last_values,
@@ -1665,17 +1694,17 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <div class="flex items-center gap-2">
       <.icon name={(@spec && @spec.icon) || "hero-question-mark-circle"} class="w-5 h-5 shrink-0" />
       <div class="flex-1 min-w-0">
-        <p class="font-semibold leading-tight truncate">{@node["name"] || @node["id"]}</p>
+        <p class="font-semibold leading-tight truncate">{StoredWords.node_name(@node) || @node["id"]}</p>
         <p class="text-xs opacity-60 truncate">{@spec && @spec.name} · <code>{@node["id"]}</code></p>
       </div>
       <div class="flex items-center gap-0.5 shrink-0">
-        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square" phx-click="node_duplicate" phx-value-node={@node["id"]} title="Duplicate" aria-label="Duplicate">
+        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square" phx-click="node_duplicate" phx-value-node={@node["id"]} title={gettext("Duplicate")} aria-label={gettext("Duplicate")}>
           <.icon name="hero-document-duplicate" class="w-4 h-4" />
         </button>
-        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square text-error" phx-click="node_delete" phx-value-node={@node["id"]} title="Delete" aria-label="Delete">
+        <button :if={@edit} type="button" class="btn btn-ghost btn-sm btn-square text-error" phx-click="node_delete" phx-value-node={@node["id"]} title={gettext("Delete")} aria-label={gettext("Delete")}>
           <.icon name="hero-trash" class="w-4 h-4" />
         </button>
-        <button type="button" class="btn btn-ghost btn-sm btn-square" phx-click="panel" phx-value-panel="close" title="Close" aria-label="Close">
+        <button type="button" class="btn btn-ghost btn-sm btn-square" phx-click="panel" phx-value-panel="close" title={gettext("Close")} aria-label={gettext("Close")}>
           <.icon name="hero-x-mark" class="w-4 h-4" />
         </button>
       </div>
@@ -1684,10 +1713,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <div :if={@spec && @spec.kind == :trigger} class="rounded-box border border-base-300 p-3 flex items-center gap-2">
       <.icon name="hero-clock" class="w-4 h-4 shrink-0 text-base-content/60" />
       <div class="flex-1 min-w-0">
-        <p class="text-xs uppercase tracking-wide text-base-content/50">When it runs</p>
+        <p class="text-xs uppercase tracking-wide text-base-content/50">{gettext("When it runs")}</p>
         <p class="text-sm">{when_summary(@node, @spec)}</p>
       </div>
-      <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="when_open" phx-value-node={@node["id"]}>Change</button>
+      <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="when_open" phx-value-node={@node["id"]}>{gettext("Change")}</button>
     </div>
     <div :for={msg <- @node_problems} class="alert alert-warning py-2 text-sm">{msg}</div>
 
@@ -1695,14 +1724,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <form id={"node-form-" <> @node["id"]} phx-change="node_settings" phx-submit="node_settings" class="space-y-1">
         <input type="hidden" name="node" value={@node["id"]} />
         <div class="flex flex-col gap-1">
-          <span class="text-sm font-medium">Name</span>
+          <span class="text-sm font-medium">{gettext("Name")}</span>
           <input type="text" name="name" value={@node["name"]} class="input input-sm w-full" disabled={!@edit} phx-debounce="400" />
         </div>
         <.field_input
           :for={f <- panel_fields(@spec, false)}
           field={f}
           settings={@settings}
-          value={Map.get(@settings, f.key)}
+          value={Map.get(@shown, f.key)}
           error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
           raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
           disabled={!@edit}
@@ -1714,18 +1743,18 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           :if={@advanced != []}
           id={"node-advanced-" <> @node["id"]}
           class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2"
-          open={advanced_open?(@advanced, @settings, @errors, @node_problems)}
+          open={advanced_open?(@advanced, @settings, @errors, @problem_fields)}
           phx-mounted={JS.ignore_attributes("open")}
         >
           <summary class="collapse-title text-sm py-2 min-h-0">
-            Advanced <span class="text-xs text-base-content/60">({length(@advanced)})</span>
+            {gettext("Advanced")} <span class="text-xs text-base-content/60">({length(@advanced)})</span>
           </summary>
           <div class="collapse-content space-y-1">
             <.field_input
               :for={f <- @advanced}
               field={f}
               settings={@settings}
-              value={Map.get(@settings, f.key)}
+              value={Map.get(@shown, f.key)}
               error={case @errors[f.key] do {_, msg} -> msg; _ -> nil end}
               raw={case @errors[f.key] do {raw, _} -> raw; _ -> nil end}
               disabled={!@edit}
@@ -1733,31 +1762,33 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
           </div>
         </details>
         <div :if={@spec.output == :put} class="rounded-box border border-base-300 p-3 mt-3 space-y-2">
-          <p class="text-xs uppercase tracking-wide text-base-content/50">Output</p>
+          <p class="text-xs uppercase tracking-wide text-base-content/50">{gettext("Output")}</p>
           <div class="flex flex-col gap-1">
-            <span class="text-sm font-medium">Result name</span>
+            <span class="text-sm font-medium">{gettext("Result name")}</span>
             <input type="text" name="output_key" value={@out_key} class="input input-sm w-full font-mono" disabled={!@edit} phx-debounce="400" />
             <p class="text-xs text-base-content/60">
-              This step adds its result to the item under this name; later steps read its fields as <code>{"{{ " <> @out_key <> ".field }}"}</code>.
+              <.sentence text={gettext("This step adds its result to the item under this name; later steps read its fields as %{example}.", example: mark("example"))}><:part name="example"><code>{"{{ " <> @out_key <> ".field }}"}</code></:part></.sentence>
             </p>
           </div>
           <div :if={@result_fields != []} class="space-y-1">
-            <span class="text-sm font-medium">What the next step gets</span>
+            <span class="text-sm font-medium">{gettext("What the next step gets")}</span>
             <div :for={{name, about} <- @result_fields} class="flex items-baseline gap-2 text-xs">
-              <code class="shrink-0 cursor-pointer hover:text-primary" title="Copy" data-pk-copy={"{{ " <> @out_key <> "." <> name <> " }}"}>{@out_key <> "." <> name}</code>
+              <code class="shrink-0 cursor-pointer hover:text-primary" title={gettext("Copy")} data-pk-copy={"{{ " <> @out_key <> "." <> name <> " }}"}>{@out_key <> "." <> name}</code>
               <span :if={@last_values} class="truncate text-base-content/80" title={short_value(Map.get(@last_values, name))}>{short_value(Map.get(@last_values, name))}</span>
               <span :if={!@last_values and about} class="text-base-content/60">{about}</span>
             </div>
             <p class="text-xs text-base-content/50">
-              {if @last_values, do: "Values from the last test run. Click a name to copy it.", else: "Click a name to copy it; a test run shows real values here."}
+              {if @last_values,
+                do: gettext("Values from the last test run. Click a name to copy it."),
+                else: gettext("Click a name to copy it; a test run shows real values here.")}
             </p>
           </div>
         </div>
         <details class="collapse collapse-arrow bg-base-200/50 rounded-box mt-2">
-          <summary class="collapse-title text-sm py-2 min-h-0">More</summary>
+          <summary class="collapse-title text-sm py-2 min-h-0">{gettext("More")}</summary>
           <div class="collapse-content space-y-1">
             <div class="flex flex-col gap-1">
-              <span class="text-sm">Note</span>
+              <span class="text-sm">{gettext("Note")}</span>
               <textarea name="note" rows="2" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="400">{@node["note"]}</textarea>
             </div>
           </div>
@@ -1765,28 +1796,30 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       </form>
       <label :if={@edit} class="label cursor-pointer justify-start gap-2">
         <input type="checkbox" class="toggle toggle-sm" checked={@node["disabled"] != true} phx-click="node_toggle" phx-value-node={@node["id"]} />
-        <span class="text-sm">Enabled</span>
+        <span class="text-sm">{gettext("Enabled")}</span>
       </label>
       <div :if={@upstream != []} class="text-xs text-base-content/60">
-        Use earlier results in text fields:
+        {gettext("Use earlier results in text fields:")}
         <code :for={u <- @upstream} class="mr-1">{"{{ " <> u <> " }}"}</code>
-        <span>and the item's own fields, e.g. <code>{"{{ caption }}"}</code>.</span>
+        <span><.sentence text={gettext("and the item's own fields, e.g. %{example}.", example: mark("example"))}><:part name="example"><code>{"{{ caption }}"}</code></:part></.sentence></span>
       </div>
     <% else %>
-      <div class="alert alert-error text-sm">The module that provides <code>{@node["type"]}</code> isn't installed or is switched off.</div>
+      <div class="alert alert-error text-sm">
+        <span><.sentence text={gettext("The module that provides %{type} isn't installed or is switched off.", type: mark("type"))}><:part name="type"><code>{@node["type"]}</code></:part></.sentence></span>
+      </div>
     <% end %>
 
-    <div :if={@step} class="divider my-1 text-xs">Last test run</div>
+    <div :if={@step} class="divider my-1 text-xs">{gettext("Last test run")}</div>
     <div :if={@step} class="space-y-2">
       <div class="flex items-center gap-2 text-sm">
         <.run_badge status={@step.status} />
-        <span :if={length(@steps) > 1} class="text-xs opacity-60">{length(@steps)} times (loop); showing the last</span>
-        <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: "#{@step.duration_ms} ms"}</span>
+        <span :if={length(@steps) > 1} class="text-xs opacity-60">{ngettext("%{count} time (loop); showing the last", "%{count} times (loop); showing the last", length(@steps))}</span>
+        <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: milliseconds(@step.duration_ms)}</span>
         <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
       </div>
       <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">{error_words(@step.error)}</div>
-      <.json_block label="Input" value={@step.input} open={false} />
-      <.json_block :if={@step.output} label={"Output" <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
+      <.json_block label={gettext("Input")} value={@step.input} open={false} />
+      <.json_block :if={@step.output} label={gettext("Output") <> if(@step.ports != [], do: " → " <> Enum.join(@step.ports, ", "), else: "")} value={@step.output} />
     </div>
     """
   end
@@ -1807,12 +1840,15 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
   defp shown_advanced(spec, settings),
     do: spec |> panel_fields(true) |> Enum.filter(&Node.shown?(&1, settings))
 
+  defp problem_fields(_node, nil), do: []
+  defp problem_fields(node, spec), do: Graph.problem_fields(node, spec)
+
   # Open while one of them holds something other than its default, has a
-  # typing error, or is named by a problem: nothing set is ever out of sight.
-  defp advanced_open?(fields, settings, errors, problems) do
+  # typing error, or has a problem: nothing set is ever out of sight.
+  defp advanced_open?(fields, settings, errors, problem_fields) do
     Enum.any?(fields, fn f ->
       Map.has_key?(errors, f.key) or set?(Map.get(settings, f.key), f.default) or
-        Enum.any?(problems, &String.contains?(&1, ": " <> f.label <> " "))
+        f.key in problem_fields
     end)
   end
 
@@ -1830,7 +1866,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp short_value(nil), do: "—"
   defp short_value(v) when is_binary(v), do: String.slice(v, 0, 120)
-  defp short_value(v) when is_list(v) and length(v) > 12, do: "[#{length(v)} items]"
+
+  defp short_value(v) when is_list(v) and length(v) > 12,
+    do: ngettext("[%{count} item]", "[%{count} items]", length(v))
+
   defp short_value(v), do: v |> JSON.encode!() |> String.slice(0, 120)
 
   # The nodes in the order they first ran, not by id.
@@ -1856,27 +1895,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       )
 
     ~H"""
-    <p class="font-semibold">Test run</p>
+    <p class="font-semibold">{gettext("Test run")}</p>
     <p class="text-sm text-base-content/70">
-      Runs the draft as it is now with one item, and colours each node on the canvas as it goes. Click a node to see what it got and gave.
+      {gettext("Runs the draft as it is now with one item, and colours each node on the canvas as it goes. Click a node to see what it got and gave.")}
     </p>
 
     <%= cond do %>
       <% @trigger == nil -> %>
-        <p class="text-sm text-warning">Add a trigger first: it decides what a run starts with.</p>
+        <p class="text-sm text-warning">{gettext("Add a trigger first: it decides what a run starts with.")}</p>
       <% @can_fetch -> %>
         <div class="flex items-center gap-2">
           <span class="text-sm font-medium flex-1">
-            Test with one of <span class="text-base-content/70">{elem(@trigger, 1).name}</span>'s latest items
+            <.sentence text={gettext("Test with one of %{trigger}'s latest items", trigger: mark("trigger"))}><:part name="trigger"><span class="text-base-content/70">{elem(@trigger, 1).name}</span></:part></.sentence>
           </span>
-          <button type="button" class="btn btn-ghost btn-xs" phx-click="fetch_sample" disabled={@fetching_sample} title="Fetch the latest items again">
-            <.icon name="hero-arrow-path" class={"w-3.5 h-3.5" <> if(@fetching_sample, do: " animate-spin", else: "")} /> Refresh
+          <button type="button" class="btn btn-ghost btn-xs" phx-click="fetch_sample" disabled={@fetching_sample} title={gettext("Fetch the latest items again")}>
+            <.icon name="hero-arrow-path" class={"w-3.5 h-3.5" <> if(@fetching_sample, do: " animate-spin", else: "")} /> {gettext("Refresh")}
           </button>
         </div>
         <div :if={@fetching_sample and @samples == nil} class="grid grid-cols-4 gap-2">
           <div :for={_ <- 1..4} class="skeleton aspect-square rounded-lg"></div>
         </div>
-        <p :if={@samples == [] and not @fetching_sample} class="text-sm text-base-content/60">Nothing has arrived yet.</p>
+        <p :if={@samples == [] and not @fetching_sample} class="text-sm text-base-content/60">{gettext("Nothing has arrived yet.")}</p>
         <div :if={@samples not in [nil, []]} class="grid grid-cols-4 gap-2">
           <button
             :for={{sample, i} <- Enum.with_index(@samples)}
@@ -1902,14 +1941,14 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
         </div>
         <p :if={pick = @samples && @sample_pick && Enum.at(@samples, @sample_pick)} class="text-xs text-base-content/60 truncate">{pick.title}</p>
       <% elem(@trigger, 1).key == "automation.schedule" -> %>
-        <p class="text-sm text-base-content/70">A scheduled run starts with the item set on the trigger plus scheduled_at (now, for a test). Type an item below to test with another.</p>
+        <p class="text-sm text-base-content/70">{gettext("A scheduled run starts with the item set on the trigger plus scheduled_at (now, for a test). Type an item below to test with another.")}</p>
       <% true -> %>
-        <p class="text-sm text-base-content/70">Type the item this run starts with below, as JSON.</p>
+        <p class="text-sm text-base-content/70">{gettext("Type the item this run starts with below, as JSON.")}</p>
     <% end %>
 
     <details class="group" open={!@can_fetch and @trigger != nil}>
       <summary class="cursor-pointer text-xs text-base-content/60 select-none">
-        {if @can_fetch, do: "Edit the item as JSON", else: "The item, as JSON"}
+        {if @can_fetch, do: gettext("Edit the item as JSON"), else: gettext("The item, as JSON")}
       </summary>
       <form id="test-input" phx-change="test_input" class="mt-2">
         <textarea name="input" rows="8" class="textarea textarea-sm w-full font-mono text-xs"
@@ -1919,7 +1958,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     <p :if={@test_error} class="text-error text-sm">{@test_error}</p>
     <div>
       <button :if={@operate} type="button" class="btn btn-sm btn-primary" phx-click="test_run" disabled={@trigger == nil or @fetching_sample}>
-        <.icon name="hero-play" class="w-4 h-4" /> Run test
+        <.icon name="hero-play" class="w-4 h-4" /> {gettext("Run test")}
       </button>
     </div>
 
@@ -1927,30 +1966,30 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
       <div class="flex items-center gap-2">
         <.run_badge status={@test_run.status} />
         <span class="text-xs opacity-60">{money(@test_run.cost)}</span>
-        <.link navigate={Paths.run(@test_run)} class="link text-xs ml-auto">Open in inspector</.link>
+        <.link navigate={Paths.run(@test_run)} class="link text-xs ml-auto">{gettext("Open in inspector")}</.link>
       </div>
       <div :if={@operate and @test_run.status in ["queued", "running", "paused"]} class="join">
         <button :if={@test_run.status != "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="pause">
-          <.icon name="hero-pause" class="w-3.5 h-3.5" /> Pause
+          <.icon name="hero-pause" class="w-3.5 h-3.5" /> {gettext("Pause")}
         </button>
         <button :if={@test_run.status == "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="step">
-          <.icon name="hero-forward" class="w-3.5 h-3.5" /> Step
+          <.icon name="hero-forward" class="w-3.5 h-3.5" /> {gettext("Step")}
         </button>
         <button :if={@test_run.status == "paused"} type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="resume">
-          <.icon name="hero-play" class="w-3.5 h-3.5" /> Resume
+          <.icon name="hero-play" class="w-3.5 h-3.5" /> {gettext("Resume")}
         </button>
         <button type="button" class="btn btn-xs join-item" phx-click="test_control" phx-value-action="cancel"
-          data-confirm="Cancel this test run? Steps still waiting are dropped.">Cancel</button>
+          data-confirm={gettext("Cancel this test run? Steps still waiting are dropped.")}>{pgettext("run", "Cancel")}</button>
       </div>
       <div :if={@test_run.error} class="alert alert-error text-xs py-2 break-all">{error_words(@test_run.error)}</div>
       <ul class="text-sm space-y-1">
         <li :for={{id, steps} <- in_run_order(@test_steps)} class="flex items-center gap-2 cursor-pointer hover:bg-base-200 rounded px-1" phx-click="focus_node" phx-value-node={id}>
           <.run_badge status={List.last(steps).status} />
-          <span class="truncate flex-1">{(Graph.node(@graph, id) || %{})["name"] || id}</span>
+          <span class="truncate flex-1">{StoredWords.node_name(Graph.node(@graph, id)) || id}</span>
           <span :if={length(steps) > 1} class="text-xs opacity-60">×{length(steps)}</span>
         </li>
       </ul>
-      <button type="button" class="btn btn-ghost btn-xs" phx-click="clear_test">Clear the test</button>
+      <button type="button" class="btn btn-ghost btn-xs" phx-click="clear_test">{gettext("Clear the test")}</button>
     </div>
     """
   end
@@ -1960,7 +1999,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     if StoredGraph.damaged?(graph),
       do:
         {:noreply,
-         put_flash(socket, :error, "That version's saved graph is damaged: not loaded.")},
+         put_flash(socket, :error, gettext("That version's saved graph is damaged: not loaded."))},
       else: change(socket, fn _ -> {:ok, normalize(graph)} end)
   end
 
@@ -1982,71 +2021,71 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp workflow_panel(assigns) do
     ~H"""
-    <p class="font-semibold">Workflow</p>
+    <p class="font-semibold">{gettext("Workflow")}</p>
     <form id="workflow-meta" phx-change="workflow_meta" phx-submit="workflow_meta" class="space-y-2">
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Name</span>
-        <input type="text" name="name" value={@wf.name} placeholder="Name" class="input input-sm w-full" disabled={!@edit} phx-debounce="500" />
+        <span class="text-sm">{gettext("Name")}</span>
+        <input type="text" name="name" value={@wf.name} placeholder={gettext("Name")} class="input input-sm w-full" disabled={!@edit} phx-debounce="500" />
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Description</span>
-        <textarea name="description" rows="2" placeholder="What it does" class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
+        <span class="text-sm">{gettext("Description")}</span>
+        <textarea name="description" rows="2" placeholder={gettext("What it does")} class="textarea textarea-sm w-full" disabled={!@edit} phx-debounce="500">{@wf.description}</textarea>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Runs at once</span>
+        <span class="text-sm">{gettext("Runs at once")}</span>
         <input type="number" min="1" max={Engine.max_runs()} name="max_concurrency" value={@wf.settings["max_concurrency"] || 4} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <.refused_note errors={@meta_errors} key="max_concurrency" />
-        <span class="text-xs opacity-60">More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.</span>
+        <span class="text-xs opacity-60">{gettext("More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers.")}</span>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Hold the queue when this many wait for a person</span>
-        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder="never" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-sm">{gettext("Hold the queue when this many wait for a person")}</span>
+        <input type="number" min="1" name="max_waiting" value={@wf.settings["max_waiting"]} placeholder={pgettext("no number given", "never")} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <.refused_note errors={@meta_errors} key="max_waiting" />
-        <span class="text-xs opacity-60">While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it.</span>
+        <span class="text-xs opacity-60">{gettext("While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it.")}</span>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Budget per run (US $)</span>
-        <input type="text" name="budget" value={@wf.settings["budget"]} placeholder="no limit" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-sm">{gettext("Budget per run (US $)")}</span>
+        <input type="text" name="budget" value={@wf.settings["budget"]} placeholder={gettext("no limit")} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <.refused_note errors={@meta_errors} key="budget" />
-        <span class="text-xs opacity-60">A run that spends more stops as failed. AI nodes are also refused past it.</span>
+        <span class="text-xs opacity-60">{gettext("A run that spends more stops as failed. AI nodes are also refused past it.")}</span>
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-sm">Deadline per run (minutes)</span>
-        <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder="none" class="input input-sm" disabled={!@edit} phx-debounce="500" />
+        <span class="text-sm">{gettext("Deadline per run (minutes)")}</span>
+        <input type="number" min="1" name="deadline_minutes" value={@wf.settings["deadline_minutes"]} placeholder={pgettext("no number given", "none")} class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <.refused_note errors={@meta_errors} key="deadline_minutes" />
       </label>
       <label class="flex items-start gap-2 cursor-pointer">
         <input type="hidden" name="retry_failed_items" value="false" />
         <input type="checkbox" name="retry_failed_items" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["retry_failed_items"] == true} disabled={!@edit} />
         <span>
-          <span class="block text-sm">Try failed items again</span>
-          <span class="block text-xs opacity-60">When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects "not done yet" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts.</span>
+          <span class="block text-sm">{gettext("Try failed items again")}</span>
+          <span class="block text-xs opacity-60">{gettext("When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects \"not done yet\" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts.")}</span>
         </span>
       </label>
       <label class="flex items-start gap-2 cursor-pointer">
         <input type="hidden" name="delete_old_runs" value="false" />
         <input type="checkbox" name="delete_old_runs" value="true" class="checkbox checkbox-sm mt-0.5" checked={@wf.settings["delete_old_runs"] == true} disabled={!@edit} />
         <span>
-          <span class="block text-sm">Delete finished runs automatically</span>
-          <span class="block text-xs opacity-60">Off by default: every run is kept. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.</span>
+          <span class="block text-sm">{gettext("Delete finished runs automatically")}</span>
+          <span class="block text-xs opacity-60">{gettext("Off by default: every run is kept. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays.")}</span>
         </span>
       </label>
       <label :if={@wf.settings["delete_old_runs"] == true} class="flex flex-col gap-1">
-        <span class="text-sm">Keep finished runs for (days)</span>
+        <span class="text-sm">{gettext("Keep finished runs for (days)")}</span>
         <input type="number" min="1" name="keep_days" value={@wf.settings["keep_days"]} placeholder="30" class="input input-sm" disabled={!@edit} phx-debounce="500" />
         <.refused_note errors={@meta_errors} key="keep_days" />
-        <span class="text-xs opacity-60">Blank means 30.</span>
+        <span class="text-xs opacity-60">{gettext("Blank means 30.")}</span>
       </label>
     </form>
-    <div class="divider my-1 text-xs">Versions</div>
-    <p :if={@versions == []} class="text-sm opacity-60">None yet: switching on or a test run saves one.</p>
+    <div class="divider my-1 text-xs">{gettext("Versions")}</div>
+    <p :if={@versions == []} class="text-sm opacity-60">{gettext("None yet: switching on or a test run saves one.")}</p>
     <ul class="text-sm space-y-1">
-      <li :for={v <- @versions} class="flex items-center gap-2">
+      <li :for={v <- @versions} class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="badge badge-sm">v{v.number}</span>
-        <span :if={v.uuid == @wf.active_version_uuid} class="badge badge-sm badge-success">running</span>
-        <span class="text-xs opacity-60 truncate flex-1">{v.note} · {ago(v.inserted_at)}</span>
+        <span :if={v.uuid == @wf.active_version_uuid} class="badge badge-sm badge-success">{gettext("running")}</span>
+        <span class="text-xs opacity-60 truncate flex-1 min-w-24">{StoredWords.version_note(v.note)} · {ago(v.inserted_at)}</span>
         <button :if={@edit} type="button" class="btn btn-ghost btn-xs" phx-click="restore_version" phx-value-uuid={v.uuid}
-          data-confirm="Replace the draft with this version? Undo brings the draft back.">Load</button>
+          data-confirm={gettext("Replace the draft with this version? Undo brings the draft back.")}>{gettext("Load")}</button>
       </li>
     </ul>
     """
@@ -2057,22 +2096,23 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
     ~H"""
     <div :if={@held != %{}} class="space-y-1 mb-3">
-      <p class="font-semibold">Triggers held back</p>
+      <p class="font-semibold">{gettext("Triggers held back")}</p>
       <ul class="space-y-1">
         <li :for={{node_id, held} <- @held} id={"held-" <> node_id} class="text-sm rounded px-2 py-1 bg-error/10 cursor-pointer hover:bg-error/20"
           phx-click="focus_node" phx-value-node={node_id}>
-          <span class="font-medium">{trigger_label(@graph, node_id)}</span>:
-          the item <span class="font-mono text-xs">{held["key"]}</span>
-          has not started a run since <span title={held["since"]}>{held_since(held["since"])}</span>
-          ({held_reason(held["reason"])}). It is offered again on every poll, and the items after it wait until it starts.
+          <.sentence text={gettext("%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts.", trigger: mark("trigger"), item: mark("item"), since: mark("since"), reason: held_reason(held["reason"]))}>
+            <:part name="trigger"><span class="font-medium">{trigger_label(@graph, node_id)}</span></:part>
+            <:part name="item"><span class="font-mono text-xs">{held["key"]}</span></:part>
+            <:part name="since"><span title={held["since"]}>{held_since(held["since"])}</span></:part>
+          </.sentence>
         </li>
       </ul>
     </div>
     <p :if={@running_damaged} class="text-sm rounded px-2 py-1 mb-3 bg-error/10">
-      The running version's saved graph is damaged: nothing starts from it until the draft is published.
+      {gettext("The running version's saved graph is damaged: nothing starts from it until the draft is published.")}
     </p>
-    <p class="font-semibold">To fix before switching on</p>
-    <p :if={@problems == [] and not @running_damaged} class="text-sm text-success">Nothing: the workflow is ready.</p>
+    <p class="font-semibold">{gettext("To fix before switching on")}</p>
+    <p :if={@problems == [] and not @running_damaged} class="text-sm text-success">{gettext("Nothing: the workflow is ready.")}</p>
     <ul class="space-y-1">
       <li :for={{id, msg} <- @problems} class={["text-sm rounded px-2 py-1 bg-warning/10", id && "cursor-pointer hover:bg-warning/20"]}
         phx-click={id && "focus_node"} phx-value-node={id}>
@@ -2084,7 +2124,7 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
   defp trigger_label(graph, node_id) do
     case Graph.node(graph, node_id) do
-      %{"name" => name} when is_binary(name) and name != "" -> name
+      %{"name" => name} = node when is_binary(name) and name != "" -> StoredWords.node_name(node)
       _ -> node_id
     end
   end
@@ -2096,22 +2136,24 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     end
   end
 
-  defp held_since(_), do: "a while"
+  defp held_since(_), do: gettext("a while")
 
   # The hold keeps a tag, never the reason itself (it can carry item values).
-  @held_reasons %{
-    "version_not_found" => "the version the workflow runs is missing",
-    "damaged_graph" => "the workflow's saved graph is damaged",
-    "workflow_not_found" => "the workflow is missing",
-    "no_trigger" => "the running version has no trigger",
-    "not_a_trigger" => "the trigger is not in the running version",
-    "Ecto.Changeset" => "the run could not be saved with this item",
-    "Postgrex.Error" => "the database refused the run",
-    "DBConnection.ConnectionError" => "the database could not be reached",
-    "Ecto.ConstraintError" => "the database refused the run"
-  }
+  defp held_reason("version_not_found"),
+    do: gettext("the version the workflow runs is missing")
 
-  defp held_reason(tag), do: Map.get(@held_reasons, tag, "starting it failed; see the server log")
+  defp held_reason("damaged_graph"), do: gettext("the workflow's saved graph is damaged")
+  defp held_reason("workflow_not_found"), do: gettext("the workflow is missing")
+  defp held_reason("no_trigger"), do: gettext("the running version has no trigger")
+  defp held_reason("not_a_trigger"), do: gettext("the trigger is not in the running version")
+  defp held_reason("Ecto.Changeset"), do: gettext("the run could not be saved with this item")
+  defp held_reason("Postgrex.Error"), do: gettext("the database refused the run")
+
+  defp held_reason("DBConnection.ConnectionError"),
+    do: gettext("the database could not be reached")
+
+  defp held_reason("Ecto.ConstraintError"), do: gettext("the database refused the run")
+  defp held_reason(_tag), do: gettext("starting it failed; see the server log")
 
   attr(:form, :map, required: true)
   attr(:zone, :string, default: nil)
@@ -2120,27 +2162,27 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
     ~H"""
     <form id="when-form" phx-change="when_change" phx-submit="when_apply" class="flex flex-col gap-4">
       <p class="text-sm text-base-content/70">
-        The trigger is <span class="font-medium text-base-content">{@form.name}</span>.
+        <.sentence text={gettext("The trigger is %{trigger}.", trigger: mark("trigger"))}><:part name="trigger"><span class="font-medium text-base-content">{@form.name}</span></:part></.sentence>
       </p>
 
       <%= if @form.kind == :manual do %>
         <p class="text-sm">
-          It runs only when someone starts it: Run test here, or Run on the workflows page. To run by itself, replace it with a schedule or another trigger.
+          {gettext("It runs only when someone starts it: Run test here, or Run on the workflows page. To run by itself, replace it with a schedule or another trigger.")}
         </p>
       <% else %>
         <div :if={@form.kind == :poll} class="flex flex-col gap-2">
           <label class="flex items-start gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
             <input type="radio" name="w[mode]" value="arrives" class="radio radio-sm radio-primary mt-0.5" checked={@form["mode"] != "schedule"} />
             <span>
-              <span class="block text-sm font-medium">As soon as something new arrives</span>
-              <span class="block text-xs text-base-content/60">Checked every minute, and right away when the source says something came in. One run per new item.</span>
+              <span class="block text-sm font-medium">{gettext("As soon as something new arrives")}</span>
+              <span class="block text-xs text-base-content/60">{gettext("Checked every minute, and right away when the source says something came in. One run per new item.")}</span>
             </span>
           </label>
           <label class="flex items-start gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
             <input type="radio" name="w[mode]" value="schedule" class="radio radio-sm radio-primary mt-0.5" checked={@form["mode"] == "schedule"} />
             <span>
-              <span class="block text-sm font-medium">In a batch, on a schedule</span>
-              <span class="block text-xs text-base-content/60">At the times below it takes everything new since the last batch, one run per item. Like a nightly job.</span>
+              <span class="block text-sm font-medium">{gettext("In a batch, on a schedule")}</span>
+              <span class="block text-xs text-base-content/60">{gettext("At the times below it takes everything new since the last batch, one run per item. Like a nightly job.")}</span>
             </span>
           </label>
         </div>
@@ -2151,10 +2193,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
               name="w[freq]"
               value={@form["freq"]}
               options={[
-                {"Every day at", "daily"},
-                {"Every week on", "weekly"},
-                {"Every few hours", "hours"},
-                {"Custom (cron)", "custom"}
+                {gettext("Every day at"), "daily"},
+                {gettext("Every week on"), "weekly"},
+                {gettext("Every few hours"), "hours"},
+                {gettext("Custom (cron)"), "custom"}
               ]}
               class="select-sm"
             />
@@ -2167,23 +2209,25 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
             />
             <input :if={@form["freq"] in ["daily", "weekly"]} type="time" name="w[time]" value={@form["time"]} class="input input-sm w-32" />
             <span :if={@form["freq"] == "hours"} class="flex items-center gap-2 text-sm">
-              every <input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm w-20" /> hours
+              <.sentence text={gettext("every %{input} hours", input: mark("input"))}><:part name="input"><input type="number" name="w[hours]" min="1" max="23" value={@form["hours"]} class="input input-sm w-20" /></:part></.sentence>
             </span>
             <input :if={@form["freq"] == "custom"} type="text" name="w[custom]" value={@form["custom"]} placeholder="0 3 * * *" class="input input-sm font-mono w-40" />
           </div>
           <p class="text-xs text-base-content/60">
-            On the site's clock{if @zone, do: " (#{@zone})", else: ""}, set in Settings.
+            {if @zone,
+              do: gettext("On the site's clock (%{zone}), set in Settings.", zone: @zone),
+              else: gettext("On the site's clock, set in Settings.")}
           </p>
         </div>
 
         <div :if={@form.ask_start} class="flex flex-col gap-1">
-          <span class="text-sm font-medium">What's already there</span>
+          <span class="text-sm font-medium">{gettext("What's already there")}</span>
           <.select
             name="w[start]"
             value={if @form["start"] == "all", do: "all", else: "new"}
             options={[
-              {"Skip it: only what arrives from now on", "new"},
-              {"Include it: also everything already there", "all"}
+              {gettext("Skip it: only what arrives from now on"), "new"},
+              {gettext("Include it: also everything already there"), "all"}
             ]}
             class="select-sm"
           />
@@ -2192,10 +2236,10 @@ defmodule PhoenixKitAutomation.Web.EditorLive do
 
       <p :if={@form.error} class="text-sm text-error">{@form.error}</p>
 
-      <div class="flex justify-end gap-2">
-        <button type="button" class="btn btn-sm btn-ghost" phx-click="when_close">Cancel</button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn btn-sm btn-ghost" phx-click="when_close">{gettext("Cancel")}</button>
         <button type="submit" class={["btn btn-sm", if(@form.activate, do: "btn-success", else: "btn-primary")]}>
-          {if @form.activate, do: "Switch on", else: "Save"}
+          {if @form.activate, do: gettext("Switch on"), else: gettext("Save")}
         </button>
       </div>
     </form>

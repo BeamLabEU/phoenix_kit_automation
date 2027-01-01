@@ -29,4 +29,7 @@ defmodule PhoenixKitAutomation.LiveCase do
   end
 
   def as_viewer(conn), do: Plug.Test.init_test_session(conn, %{"role" => "viewer"})
+
+  @doc "The same visitor, reading the pages in `locale`."
+  def in_locale(conn, locale), do: Plug.Conn.put_session(conn, "locale", locale)
 end

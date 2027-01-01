@@ -18,7 +18,9 @@ defmodule PhoenixKitAutomation.Graph do
   draft may be incomplete.
   """
 
-  alias PhoenixKitAutomation.{Node, Registry, Template}
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
+  alias PhoenixKitAutomation.{Node, NodeWords, Registry, Template}
   alias PhoenixKitAutomation.Schemas.StoredGraph
 
   @split "automation.for_each"
@@ -83,7 +85,7 @@ defmodule PhoenixKitAutomation.Graph do
   def validate(graph, opts \\ []) do
     # A damaged value would otherwise read as a graph with no trigger.
     if StoredGraph.damaged?(graph),
-      do: {:error, [{nil, "The saved graph is damaged"}]},
+      do: {:error, [{nil, gettext("The saved graph is damaged")}]},
       else: check(graph, opts)
   end
 
@@ -118,21 +120,26 @@ defmodule PhoenixKitAutomation.Graph do
   end
 
   defp duplicate_ids(nodes, edges) do
-    dup = fn list, what ->
+    dup = fn list, words ->
       list
       |> Enum.map(& &1["id"])
       |> Enum.frequencies()
       |> Enum.filter(fn {id, n} -> n > 1 or not is_binary(id) or id == "" end)
-      |> Enum.map(fn {id, _} -> {nil, "#{what} id #{inspect(id)} is missing or used twice"} end)
+      |> Enum.map(fn {id, _} -> {nil, words.(inspect(id))} end)
     end
 
-    dup.(nodes, "Node") ++ dup.(edges, "Connection")
+    dup.(nodes, &gettext("Node id %{id} is missing or used twice", id: &1)) ++
+      dup.(edges, &gettext("Connection id %{id} is missing or used twice", id: &1))
   end
 
   defp unknown_types(nodes, reg) do
     for n <- nodes,
         not Map.has_key?(reg, n["type"]),
-        do: {n["id"], "Unknown node type #{n["type"]} (is its module installed?)"}
+        do:
+          {n["id"],
+           gettext("Unknown node type %{type} (is its module installed?)",
+             type: to_string(n["type"])
+           )}
   end
 
   defp bad_edges(graph, reg) do
@@ -145,16 +152,28 @@ defmodule PhoenixKitAutomation.Graph do
 
     cond do
       from == nil or to == nil ->
-        [{nil, "A connection points at a node that does not exist"}]
+        [{nil, gettext("A connection points at a node that does not exist")}]
 
       e["from"] == e["to"] ->
-        [{e["from"], "A node cannot connect to itself"}]
+        [{e["from"], gettext("A node cannot connect to itself")}]
 
       not port?(reg[from["type"]], :outputs, e["from_port"] || "out") ->
-        [{e["from"], "#{node_label(from)} has no output #{e["from_port"]}"}]
+        [
+          {e["from"],
+           gettext("%{node} has no output %{port}",
+             node: node_label(from),
+             port: to_string(e["from_port"])
+           )}
+        ]
 
       not port?(reg[to["type"]], :inputs, e["to_port"] || "in") ->
-        [{e["to"], "#{node_label(to)} has no input #{e["to_port"]}"}]
+        [
+          {e["to"],
+           gettext("%{node} has no input %{port}",
+             node: node_label(to),
+             port: to_string(e["to_port"])
+           )}
+        ]
 
       true ->
         []
@@ -173,14 +192,15 @@ defmodule PhoenixKitAutomation.Graph do
     none =
       if triggers == [],
         do: [
-          {nil, "The workflow needs a trigger: what starts it (by hand, a schedule, an event)"}
+          {nil,
+           gettext("The workflow needs a trigger: what starts it (by hand, a schedule, an event)")}
         ],
         else: []
 
     fed =
       for t <- triggers,
           incoming(graph, t["id"]) != [],
-          do: {t["id"], "A trigger cannot have an incoming connection"}
+          do: {t["id"], gettext("A trigger cannot have an incoming connection")}
 
     none ++ fed ++ shared_joins(graph, triggers) ++ unfed_joins(graph, triggers)
   end
@@ -197,7 +217,11 @@ defmodule PhoenixKitAutomation.Graph do
         source = node(graph, e["from"]),
         do:
           {e["from"],
-           "No trigger leads to #{node_label(source)}, so #{node_label(n)} would wait for it forever. Connect it or remove it"}
+           gettext(
+             "No trigger leads to %{source}, so %{node} would wait for it forever. Connect it or remove it",
+             source: node_label(source),
+             node: node_label(n)
+           )}
   end
 
   # Other nodes pass the item on when disabled; a "For each" has no item to
@@ -206,7 +230,9 @@ defmodule PhoenixKitAutomation.Graph do
     for %{"type" => @split, "disabled" => true} = n <- nodes,
         do:
           {n["id"],
-           "#{node_label(n)} is a \"For each\" and can't be disabled: nothing after it would run"}
+           gettext("%{node} is a \"For each\" and can't be disabled: nothing after it would run",
+             node: node_label(n)
+           )}
   end
 
   # A run starts from one trigger; a node waiting for every input that two
@@ -224,7 +250,9 @@ defmodule PhoenixKitAutomation.Graph do
           1,
         do:
           {n["id"],
-           "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"}
+           gettext(
+             "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"
+           )}
   end
 
   # The ids reached, as the keys of a map.
@@ -247,19 +275,42 @@ defmodule PhoenixKitAutomation.Graph do
         []
 
       {:error, ids} ->
-        [{List.first(ids), "The connections form a loop; use \"For each\" to repeat work"}]
+        [
+          {List.first(ids),
+           gettext("The connections form a loop; use \"For each\" to repeat work")}
+        ]
     end
   end
 
   defp settings_problems(nodes, reg) do
     for n <- nodes,
         n["disabled"] != true,
-        %Node{settings: fields} <- [reg[n["type"]]],
-        f <- fields,
-        f.required,
-        missing?(node_settings(n), f, settings(n, reg[n["type"]])),
-        do: {n["id"], "#{n["name"] || n["id"]}: #{f.label} is required"}
+        %Node{} = spec <- [reg[n["type"]]],
+        f <- spec.settings,
+        required_missing?(n, spec, f),
+        do:
+          {n["id"],
+           gettext("%{node}: %{field} is required",
+             node: node_label(n),
+             field: NodeWords.field_label(spec, f)
+           )}
   end
+
+  @doc false
+  # The keys of the settings `validate/2` with `strict: true` has a problem
+  # with, so the editor can show them without reading the problems' words.
+  def problem_fields(%{"disabled" => true}, %Node{}), do: []
+
+  def problem_fields(node, %Node{} = spec) do
+    for f <- spec.settings,
+        required_missing?(node, spec, f) or
+          (f.type == :conditions and
+             rules_problems(node_settings(node)[f.key], node, spec, f) != []),
+        do: f.key
+  end
+
+  defp required_missing?(node, spec, field),
+    do: field.required and missing?(node_settings(node), field, settings(node, spec))
 
   # A required setting is missing when nothing is stored and it has no
   # default, and also when it was stored empty: `settings/2` lets a stored
@@ -279,24 +330,36 @@ defmodule PhoenixKitAutomation.Graph do
   defp conditions_problems(nodes, reg) do
     for n <- nodes,
         n["disabled"] != true,
-        %Node{settings: fields} <- [reg[n["type"]]],
-        f <- fields,
+        %Node{} = spec <- [reg[n["type"]]],
+        f <- spec.settings,
         f.type == :conditions,
-        problem <- rules_problems(node_settings(n)[f.key], n, f) do
+        problem <- rules_problems(node_settings(n)[f.key], n, spec, f) do
       problem
     end
   end
 
-  defp rules_problems(nil, _n, _f), do: []
+  defp rules_problems(nil, _n, _spec, _f), do: []
 
-  defp rules_problems(rules, n, f) when is_list(rules) do
+  defp rules_problems(rules, n, spec, f) when is_list(rules) do
     for {r, i} <- Enum.with_index(rules, 1),
         blank_path?(r),
-        do: {n["id"], "#{n["name"] || n["id"]}: #{f.label} row #{i} has no field"}
+        do:
+          {n["id"],
+           gettext("%{node}: %{field} row %{row} has no field",
+             node: node_label(n),
+             field: NodeWords.field_label(spec, f),
+             row: i
+           )}
   end
 
-  defp rules_problems(_rules, n, f),
-    do: [{n["id"], "#{n["name"] || n["id"]}: #{f.label} must be a list of rules"}]
+  defp rules_problems(_rules, n, spec, f),
+    do: [
+      {n["id"],
+       gettext("%{node}: %{field} must be a list of rules",
+         node: node_label(n),
+         field: NodeWords.field_label(spec, f)
+       )}
+    ]
 
   defp blank_path?(%{} = r) do
     case r["path"] || r[:path] do
@@ -362,9 +425,12 @@ defmodule PhoenixKitAutomation.Graph do
 
     cond do
       length(in_stacks) > 1 ->
-        {:halt,
-         {:error,
-          [{id, "#{node["name"] || id} mixes items from inside and outside a \"For each\""}]}}
+        message =
+          gettext("%{node} mixes items from inside and outside a \"For each\"",
+            node: node["name"] || id
+          )
+
+        {:halt, {:error, [{id, message}]}}
 
       node["type"] == @collect ->
         close_scope(id, ins, in_stacks, stacks, closes)
@@ -377,14 +443,15 @@ defmodule PhoenixKitAutomation.Graph do
   defp close_scope(id, ins, in_stacks, stacks, closes) do
     cond do
       in_stacks in [[], [[]]] ->
-        {:halt, {:error, [{id, "\"Collect\" must come after a \"For each\""}]}}
+        {:halt, {:error, [{id, gettext(~s("Collect" must come after a "For each"))}]}}
 
       length(ins) > 1 ->
-        {:halt, {:error, [{id, "\"Collect\" takes one connection; merge first"}]}}
+        {:halt, {:error, [{id, gettext(~s("Collect" takes one connection; merge first))}]}}
 
       # Nothing in between: no item would ever arrive inside the scope.
       Enum.any?(ins, &(&1["from"] == List.last(hd(in_stacks)))) ->
-        {:halt, {:error, [{id, "Put at least one node between \"For each\" and \"Collect\""}]}}
+        message = gettext(~s(Put at least one node between "For each" and "Collect"))
+        {:halt, {:error, [{id, message}]}}
 
       true ->
         [stack] = in_stacks

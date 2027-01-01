@@ -8,20 +8,23 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   reject, run again from here as a new run.
   """
   use PhoenixKitWeb, :live_view
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, NodeWords, Registry, Workflows}
   alias PhoenixKitAutomation.{Json, Log}
   alias PhoenixKitAutomation.Paths
-  alias PhoenixKitAutomation.Web.{Display, EditorLive, Redact}
+  alias PhoenixKitAutomation.Web.{Display, EditorLive, Redact, StoredWords}
 
   @impl true
   def mount(%{"uuid" => uuid}, _session, socket) do
     case Workflows.get_run(uuid) do
       nil ->
         {:ok,
-         socket |> put_flash(:error, "That run doesn't exist.") |> push_navigate(to: Paths.runs())}
+         socket
+         |> put_flash(:error, gettext("That run doesn't exist."))
+         |> push_navigate(to: Paths.runs())}
 
       run ->
         if connected?(socket) do
@@ -35,12 +38,12 @@ defmodule PhoenixKitAutomation.Web.RunLive do
         {:ok,
          socket
          |> assign(
-           page_title: run.title || "Run",
+           page_title: StoredWords.run_title(run.title) || gettext("Run"),
            run: run,
            wf: Workflows.get(run.workflow_uuid),
            version: version,
            graph: graph,
-           registry: Registry.all(),
+           registry: NodeWords.registry(Registry.all()),
            selected: nil,
            step_uuid: nil,
            editing: nil,
@@ -63,7 +66,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp load(socket) do
     case Workflows.get_run(socket.assigns.run.uuid) do
       nil ->
-        socket |> put_flash(:error, "That run was deleted.") |> push_navigate(to: Paths.runs())
+        socket
+        |> put_flash(:error, gettext("That run was deleted."))
+        |> push_navigate(to: Paths.runs())
 
       run ->
         load(socket, run)
@@ -164,9 +169,14 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
   def handle_event("edit", %{"uuid" => uuid}, socket) do
     case operate?(socket) && own_step(socket, uuid) do
-      false -> {:noreply, socket}
-      nil -> {:noreply, socket |> put_flash(:error, "That step no longer exists.") |> load()}
-      step -> {:noreply, start_edit(socket, uuid, step)}
+      false ->
+        {:noreply, socket}
+
+      nil ->
+        {:noreply, socket |> put_flash(:error, gettext("That step no longer exists.")) |> load()}
+
+      step ->
+        {:noreply, start_edit(socket, uuid, step)}
     end
   end
 
@@ -190,7 +200,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   end
 
   def handle_event("rerun", _, %{assigns: %{wf: nil}} = socket),
-    do: {:noreply, put_flash(socket, :error, "The workflow no longer exists.")}
+    do: {:noreply, put_flash(socket, :error, gettext("The workflow no longer exists."))}
 
   def handle_event("rerun", _, socket) do
     act(socket, fn actor ->
@@ -239,7 +249,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
       %{status: now} ->
         {:error,
-         "The step changed meanwhile (it is #{status_label(now) |> String.downcase()}); nothing was saved."}
+         gettext("The step changed meanwhile (it is %{status}); nothing was saved.",
+           status: status_label(now) |> String.downcase()
+         )}
     end
   end
 
@@ -265,43 +277,55 @@ defmodule PhoenixKitAutomation.Web.RunLive do
           {:noreply, load(socket)}
       end
     else
-      {:noreply, put_flash(socket, :error, "You can watch runs but not operate them.")}
+      {:noreply, put_flash(socket, :error, watch_only())}
     end
   end
+
+  defp watch_only, do: gettext("You can watch runs but not operate them.")
 
   # A reason with no words of its own goes to the log.
   defp failure_text(reason, socket) do
     with nil <- error_text(reason) do
       run = socket.assigns.run
       Log.failure("an action on run #{run.uuid} of workflow #{run.workflow_uuid}", reason)
-      "That didn't work. The server log says what kind of failure it was."
+      gettext("That didn't work. The server log says what kind of failure it was.")
     end
   end
 
   defp error_text({:not_allowed, :error_routed}),
     do:
-      "Its failure already went on along the error output. Run again from here as a new run instead."
+      gettext(
+        "Its failure already went on along the error output. Run again from here as a new run instead."
+      )
 
   defp error_text({:not_allowed, :item_started_again}),
-    do: "The trigger has already started this item again, in a newer run."
+    do: gettext("The trigger has already started this item again, in a newer run.")
 
   defp error_text({:not_allowed, status}),
-    do: "Not possible while it is #{status_label(status) |> String.downcase()}."
+    do:
+      gettext("Not possible while it is %{status}.",
+        status: status_label(status) |> String.downcase()
+      )
 
-  defp error_text(:not_found), do: "It no longer exists."
+  defp error_text(:not_found), do: gettext("It no longer exists.")
 
   defp error_text(:inside_loop),
-    do: "This node runs once per item of a \"For each\": run again from the For each instead."
+    do:
+      gettext(
+        "This node runs once per item of a \"For each\": run again from the For each instead."
+      )
 
   defp error_text(:is_trigger),
-    do: "This is where the run starts: use Run again, at the top, for the whole run."
+    do: gettext("This is where the run starts: use Run again, at the top, for the whole run.")
 
-  defp error_text(:no_such_node), do: "That node isn't in this run's version."
-  defp error_text(:version_not_found), do: "The version it ran is gone."
-  defp error_text(:damaged_graph), do: "The saved graph is damaged and cannot be run."
+  defp error_text(:no_such_node), do: gettext("That node isn't in this run's version.")
+  defp error_text(:version_not_found), do: gettext("The version it ran is gone.")
+
+  defp error_text(:damaged_graph),
+    do: gettext("The saved graph is damaged and cannot be run.")
 
   defp error_text({:not_a_trigger, _}),
-    do: "The trigger this run started from is not in that version."
+    do: gettext("The trigger this run started from is not in that version.")
 
   defp error_text(_), do: nil
 
@@ -314,6 +338,9 @@ defmodule PhoenixKitAutomation.Web.RunLive do
   defp seen_settings(false, settings), do: Redact.settings(settings)
 
   # ── view helpers ─────────────────────────────────────────────────────
+
+  # A port is shown by its name in the graph, as the canvas draws it.
+  defp port_names(ports), do: Enum.join(ports, ", ")
 
   defp current_step(assigns, node_steps) do
     Enum.find(node_steps, &(&1.uuid == assigns.step_uuid)) ||
@@ -330,29 +357,34 @@ defmodule PhoenixKitAutomation.Web.RunLive do
          |> String.split(".")
          |> Enum.map_join(".", &((String.to_integer(&1) + 1) |> to_string())))
 
-  @event_texts %{
-    "run_created" => "Run created",
-    "run_started" => "Started",
-    "run_succeeded" => "Finished",
-    "run_failed" => "Failed",
-    "paused" => "Paused",
-    "resumed" => "Resumed",
-    "stepped" => "Stepped one node",
-    "cancelled" => "Cancelled",
-    "breakpoint" => "Paused at a breakpoint",
-    "breakpoints_set" => "Breakpoints changed",
-    "step_retried" => "Retried",
-    "step_skipped" => "Skipped",
-    "step_edited" => "Edited",
-    "decided" => "Decided",
-    "late_result_carried" =>
-      "Finished after the run had stopped: its answer went on, not run again",
-    "late_result_left" =>
-      "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
-  }
+  defp event_words("run_created"), do: gettext("Run created")
+  defp event_words("run_started"), do: gettext("Started")
+  defp event_words("run_succeeded"), do: gettext("Finished")
+  defp event_words("run_failed"), do: gettext("Failed")
+  defp event_words("paused"), do: gettext("Paused")
+  defp event_words("resumed"), do: gettext("Resumed")
+  defp event_words("stepped"), do: gettext("Stepped one node")
+  defp event_words("cancelled"), do: gettext("Cancelled")
+  defp event_words("breakpoint"), do: gettext("Paused at a breakpoint")
+  defp event_words("breakpoints_set"), do: gettext("Breakpoints changed")
+  defp event_words("step_retried"), do: gettext("Retried")
+  defp event_words("step_skipped"), do: gettext("Skipped")
+  defp event_words("step_edited"), do: gettext("Edited")
+  defp event_words("decided"), do: gettext("Decided")
+
+  defp event_words("late_result_carried"),
+    do: gettext("Finished after the run had stopped: its answer went on, not run again")
+
+  defp event_words("late_result_left"),
+    do:
+      gettext(
+        "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
+      )
+
+  defp event_words(kind), do: String.replace(kind, "_", " ")
 
   defp event_text(e) do
-    base = Map.get_lazy(@event_texts, e.kind, fn -> String.replace(e.kind, "_", " ") end)
+    base = event_words(e.kind)
     if node = e.data["node"], do: "#{base} · #{node}", else: base
   end
 
@@ -399,10 +431,10 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       end
     else
       {:error, :not_operator} ->
-        {:noreply, put_flash(socket, :error, "You can watch runs but not operate them.")}
+        {:noreply, put_flash(socket, :error, watch_only())}
 
       _ ->
-        {:noreply, assign(socket, edit_error: "Both boxes must hold a JSON object.")}
+        {:noreply, assign(socket, edit_error: gettext("Both boxes must hold a JSON object."))}
     end
   end
 
@@ -438,38 +470,38 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     ~H"""
     <div class="px-4 py-4 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        <.link navigate={Paths.runs(if(@wf, do: %{"workflow" => @wf.uuid}, else: %{}))} class="btn btn-ghost btn-sm btn-square" aria-label="Back to runs">
+        <.link navigate={Paths.runs(if(@wf, do: %{"workflow" => @wf.uuid}, else: %{}))} class="btn btn-ghost btn-sm btn-square" aria-label={gettext("Back to runs")}>
           <.icon name="hero-arrow-left" class="w-4 h-4" />
         </.link>
         <div class="min-w-0">
-          <h1 class="text-lg font-semibold truncate">{@run.title || (@wf && @wf.name) || "Run"}</h1>
+          <h1 class="text-lg font-semibold truncate">{StoredWords.run_title(@run.title) || (@wf && @wf.name) || gettext("Run")}</h1>
           <p class="text-xs opacity-60">
             <.link :if={@wf} navigate={Paths.workflow(@wf)} class="link link-hover">{@wf.name}</.link>
             <span :if={@version}> · v{@version.number}</span>
-            · started {ago(@run.started_at || @run.inserted_at)} · {duration(@run.started_at, @run.finished_at)}
+            · {gettext("started %{time}", time: ago(@run.started_at || @run.inserted_at))} · {duration(@run.started_at, @run.finished_at)}
             · {money(@run.cost)}
-            <.link :if={@run.parent_run_uuid} navigate={Paths.run(@run.parent_run_uuid)} class="link">· re-run of an earlier run</.link>
+            <.link :if={@run.parent_run_uuid} navigate={Paths.run(@run.parent_run_uuid)} class="link">· {gettext("re-run of an earlier run")}</.link>
           </p>
         </div>
         <.run_badge status={@run.status} class="ml-1" />
-        <span :if={@run.stepping and @run.status == "paused"} class="badge badge-sm badge-outline">stepping</span>
+        <span :if={@run.stepping and @run.status == "paused"} class="badge badge-sm badge-outline">{gettext("stepping")}</span>
         <div class="flex-1"></div>
         <div :if={@operate and @live?} class="join">
           <button :if={@run.status != "paused"} type="button" class="btn btn-sm join-item" phx-click="control" phx-value-action="pause">
-            <.icon name="hero-pause" class="w-4 h-4" /> Pause
+            <.icon name="hero-pause" class="w-4 h-4" /> {gettext("Pause")}
           </button>
-          <button :if={@run.status == "paused"} type="button" class="btn btn-sm join-item btn-primary" phx-click="control" phx-value-action="step" title="Run the next ready node only">
-            <.icon name="hero-forward" class="w-4 h-4" /> Step
+          <button :if={@run.status == "paused"} type="button" class="btn btn-sm join-item btn-primary" phx-click="control" phx-value-action="step" title={gettext("Run the next ready node only")}>
+            <.icon name="hero-forward" class="w-4 h-4" /> {gettext("Step")}
           </button>
           <button :if={@run.status == "paused"} type="button" class="btn btn-sm join-item" phx-click="control" phx-value-action="resume">
-            <.icon name="hero-play" class="w-4 h-4" /> Resume
+            <.icon name="hero-play" class="w-4 h-4" /> {gettext("Resume")}
           </button>
-          <button type="button" class="btn btn-sm join-item" phx-click="control" phx-value-action="cancel" data-confirm="Cancel this run? Steps still waiting are dropped.">
-            <.icon name="hero-stop" class="w-4 h-4" /> Cancel
+          <button type="button" class="btn btn-sm join-item" phx-click="control" phx-value-action="cancel" data-confirm={gettext("Cancel this run? Steps still waiting are dropped.")}>
+            <.icon name="hero-stop" class="w-4 h-4" /> {pgettext("run", "Cancel")}
           </button>
         </div>
-        <button :if={@operate and !@live? and @wf} type="button" class="btn btn-sm" phx-click="rerun" phx-disable-with="Starting…" title="Start a new run with the same input and version">
-          <.icon name="hero-arrow-path" class="w-4 h-4" /> Run again
+        <button :if={@operate and !@live? and @wf} type="button" class="btn btn-sm" phx-click="rerun" phx-disable-with={gettext("Starting…")} title={gettext("Start a new run with the same input and version")}>
+          <.icon name="hero-arrow-path" class="w-4 h-4" /> {gettext("Run again")}
         </button>
       </div>
 
@@ -493,7 +525,7 @@ defmodule PhoenixKitAutomation.Web.RunLive do
             readonly={true}
             class="h-[55vh] xl:h-[calc(100vh-12rem)]"
           />
-          <p class="text-xs opacity-60">Click a node to inspect it. Green connections carried an item, dashed ones were not taken.</p>
+          <p class="text-xs opacity-60">{gettext("Click a node to inspect it. Green connections carried an item, dashed ones were not taken.")}</p>
         </div>
 
         <aside class="card bg-base-100 border border-base-300 xl:h-[calc(100vh-12rem)] overflow-y-auto">
@@ -503,15 +535,15 @@ defmodule PhoenixKitAutomation.Web.RunLive do
               active_tab={Atom.to_string(@tab)}
               on_change="tab"
               tabs={[
-                %{id: "steps", label: "Inspector"},
-                %{id: "item", label: "Run input"},
-                %{id: "log", label: "Log (#{length(@events)})"}
+                %{id: "steps", label: gettext("Inspector")},
+                %{id: "item", label: gettext("Run input")},
+                %{id: "log", label: gettext("Log (%{count})", count: length(@events))}
               ]}
             />
 
             <%= case @tab do %>
               <% :item -> %>
-                <.json_block label="The item the run started with" value={@run.input} />
+                <.json_block label={gettext("The item the run started with")} value={@run.input} />
               <% :log -> %>
                 <ul class="text-sm space-y-1">
                   <li :for={e <- Enum.reverse(@events)} class="flex gap-2">
@@ -547,23 +579,25 @@ defmodule PhoenixKitAutomation.Web.RunLive do
     assigns = assign(assigns, spec: spec, open?: open?, from_here?: from_here?)
 
     ~H"""
-    <p :if={!@node} class="text-sm opacity-60">Click a node on the canvas.</p>
+    <p :if={!@node} class="text-sm opacity-60">{gettext("Click a node on the canvas.")}</p>
     <div :if={@node} class="space-y-3">
       <div class="flex items-start gap-2">
         <.icon name={(@spec && @spec.icon) || "hero-cube"} class="w-5 h-5 mt-0.5" />
         <div class="flex-1 min-w-0">
-          <p class="font-semibold leading-tight">{@node["name"] || @node["id"]}</p>
+          <p class="font-semibold leading-tight">{StoredWords.node_name(@node) || @node["id"]}</p>
           <p class="text-xs opacity-60">{@spec && @spec.name} · <code>{@node["id"]}</code></p>
         </div>
-        <label :if={@operate and @live?} class="label cursor-pointer gap-1 py-0" title="Pause the run when an item reaches this node">
+        <label :if={@operate and @live?} class="label cursor-pointer gap-1 py-0" title={gettext("Pause the run when an item reaches this node")}>
           <input type="checkbox" class="checkbox checkbox-xs checkbox-error" checked={@node["id"] in (@run.breakpoints || [])}
             phx-click="breakpoint" phx-value-node={@node["id"]} />
-          <span class="text-xs">Breakpoint</span>
+          <span class="text-xs">{gettext("Breakpoint")}</span>
         </label>
       </div>
 
       <p :if={@node_steps == []} class="text-sm opacity-60">
-        {if @live?, do: "No item has reached this node yet.", else: "No item reached this node in this run."}
+        {if @live?,
+          do: gettext("No item has reached this node yet."),
+          else: gettext("No item reached this node in this run.")}
       </p>
 
       <div :if={length(@node_steps) > 1} class="flex flex-wrap gap-1">
@@ -576,28 +610,28 @@ defmodule PhoenixKitAutomation.Web.RunLive do
       <div :if={@step} class="space-y-2">
         <div class="flex flex-wrap items-center gap-2 text-sm">
           <.run_badge status={@step.status} />
-          <span :if={@step.occurrence != ""} class="text-xs opacity-60">element {occurrence_label(@step.occurrence)}</span>
-          <span :if={@step.attempt > 1} class="text-xs opacity-60">attempt {@step.attempt}</span>
-          <span :if={@step.ports != []} class="text-xs">→ {Enum.join(@step.ports, ", ")}</span>
-          <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: "#{@step.duration_ms} ms"}</span>
+          <span :if={@step.occurrence != ""} class="text-xs opacity-60">{gettext("element %{number}", number: occurrence_label(@step.occurrence))}</span>
+          <span :if={@step.attempt > 1} class="text-xs opacity-60">{gettext("attempt %{number}", number: @step.attempt)}</span>
+          <span :if={@step.ports != []} class="text-xs">→ {port_names(@step.ports)}</span>
+          <span class="text-xs opacity-60 ml-auto">{if @step.duration_ms, do: milliseconds(@step.duration_ms)}</span>
           <span :if={@step.cost && Decimal.gt?(@step.cost, 0)} class="text-xs opacity-60">{money(@step.cost)}</span>
         </div>
 
         <%!-- a person's decision --%>
         <div :if={@step.status == "waiting" and is_nil(@step.wake_at) and @operate} class="card bg-secondary/10 border border-secondary/30">
           <form id={"decide-#{@step.uuid}"} phx-submit="decide" class="card-body p-3 gap-2">
-            <p class="text-sm font-medium">{get_in(@step.settings || %{}, ["question"]) || get_in(@node, ["settings", "question"]) || "Approve this item?"}</p>
+            <p class="text-sm font-medium">{StoredWords.question(get_in(@step.settings || %{}, ["question"]) || get_in(@node, ["settings", "question"]) || "Approve this item?")}</p>
             <input type="hidden" name="uuid" value={@step.uuid} />
-            <input type="text" name="note" placeholder="Note (optional)" class="input input-sm" />
+            <input type="text" name="note" placeholder={gettext("Note (optional)")} class="input input-sm" />
             <div class="flex gap-2">
-              <button type="submit" name="answer" value="approved" class="btn btn-sm btn-success">Approve</button>
-              <button type="submit" name="answer" value="rejected" class="btn btn-sm btn-error btn-outline">Reject</button>
+              <button type="submit" name="answer" value="approved" class="btn btn-sm btn-success">{gettext("Approve")}</button>
+              <button type="submit" name="answer" value="rejected" class="btn btn-sm btn-error btn-outline">{gettext("Reject")}</button>
             </div>
           </form>
         </div>
-        <p :if={@step.status == "waiting" and @step.wake_at} class="text-sm">Waits until {at_text(@step.wake_at, @phoenix_kit_current_scope)}.</p>
+        <p :if={@step.status == "waiting" and @step.wake_at} class="text-sm">{gettext("Waits until %{time}.", time: at_text(@step.wake_at, @phoenix_kit_current_scope))}</p>
         <p :if={@step.status == "ready" and @run.status == "paused"} class="text-sm text-warning">
-          Held: the run is paused. "Step" runs it, or edit what it will get first.
+          {gettext("Held: the run is paused. \"Step\" runs it, or edit what it will get first.")}
         </p>
 
         <div :if={@step.error} class="alert alert-error text-xs py-2 whitespace-pre-wrap break-all">
@@ -606,45 +640,45 @@ defmodule PhoenixKitAutomation.Web.RunLive do
 
         <div :if={@operate} class="flex flex-wrap gap-1">
           <button :if={@open? and @step.status == "failed"} type="button" class="btn btn-xs btn-primary" phx-click="retry" phx-value-uuid={@step.uuid} phx-disable-with="…">
-            <.icon name="hero-arrow-path" class="w-3.5 h-3.5" /> Retry
+            <.icon name="hero-arrow-path" class="w-3.5 h-3.5" /> {gettext("Retry")}
           </button>
           <button :if={@open?} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}>
-            <.icon name="hero-pencil" class="w-3.5 h-3.5" /> Edit
+            <.icon name="hero-pencil" class="w-3.5 h-3.5" /> {gettext("Edit")}
           </button>
-          <button :if={@open?} type="button" class="btn btn-xs" phx-click="pass" phx-value-uuid={@step.uuid} title="Hand the item on unchanged">
-            Pass on
+          <button :if={@open?} type="button" class="btn btn-xs" phx-click="pass" phx-value-uuid={@step.uuid} title={gettext("Hand the item on unchanged")}>
+            {gettext("Pass on")}
           </button>
-          <button :if={@open?} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title="Stop the item here">
-            Skip
+          <button :if={@open?} type="button" class="btn btn-xs" phx-click="skip" phx-value-uuid={@step.uuid} title={gettext("Stop the item here")}>
+            {gettext("Skip")}
           </button>
           <button :if={@from_here?} type="button" class="btn btn-xs" phx-click="edit" phx-value-uuid={@step.uuid}
-            title="Change the input or settings and run from this node as a new run">
-            <.icon name="hero-beaker" class="w-3.5 h-3.5" /> Try changes
+            title={gettext("Change the input or settings and run from this node as a new run")}>
+            <.icon name="hero-beaker" class="w-3.5 h-3.5" /> {gettext("Try changes")}
           </button>
-          <button :if={@from_here?} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with="Starting…">
-            Run again from here
+          <button :if={@from_here?} type="button" class="btn btn-xs btn-ghost" phx-click="rerun_from" phx-value-node={@step.node_id} phx-disable-with={gettext("Starting…")}>
+            {gettext("Run again from here")}
           </button>
         </div>
 
         <form id={"edit-#{@step.uuid}"} :if={@editing && @editing.uuid == @step.uuid} phx-submit="save_edit" class="space-y-2 rounded-box border border-base-300 p-3">
-          <label class="text-xs font-semibold uppercase opacity-70">Input (the item it gets)</label>
+          <label class="text-xs font-semibold uppercase opacity-70">{gettext("Input (the item it gets)")}</label>
           <textarea name="input" rows="8" class="textarea textarea-sm w-full font-mono text-xs">{@editing.input}</textarea>
-          <label class="text-xs font-semibold uppercase opacity-70">Settings for this step</label>
+          <label class="text-xs font-semibold uppercase opacity-70">{gettext("Settings for this step")}</label>
           <textarea name="override" rows="6" class="textarea textarea-sm w-full font-mono text-xs">{@editing.override}</textarea>
           <p :if={@edit_error} class="text-error text-sm">{@edit_error}</p>
           <div class="flex flex-wrap gap-2 justify-end">
-            <button type="button" class="btn btn-sm btn-ghost" phx-click="cancel_edit">Cancel</button>
-            <button :if={@open?} type="submit" name="then" value="here" class="btn btn-sm btn-primary" phx-disable-with="Saving…">
-              {if @step.status == "failed", do: "Save and retry", else: "Save"}
+            <button type="button" class="btn btn-sm btn-ghost" phx-click="cancel_edit">{gettext("Cancel")}</button>
+            <button :if={@open?} type="submit" name="then" value="here" class="btn btn-sm btn-primary" phx-disable-with={gettext("Saving…")}>
+              {if @step.status == "failed", do: gettext("Save and retry"), else: gettext("Save")}
             </button>
-            <button :if={@wf} type="submit" name="then" value="rerun" class="btn btn-sm" phx-disable-with="Starting…">Run from here as a new run</button>
+            <button :if={@wf} type="submit" name="then" value="rerun" class="btn btn-sm" phx-disable-with={gettext("Starting…")}>{gettext("Run from here as a new run")}</button>
           </div>
         </form>
 
-        <.json_block label={if @step.status in ["ready", "waiting"], do: "Input (what it will get)", else: "Input"} value={@step.input} open={@step.output == nil} />
-        <.json_block :if={@step.settings} label="Settings it ran with" value={seen_settings(@edit, @step.settings)} open={false} />
-        <.json_block :if={@step.override} label="Changed settings" value={seen_settings(@edit, @step.override)} open={false} />
-        <.json_block :if={@step.output} label={"Output → next nodes" <> if(@step.ports != [], do: " (" <> Enum.join(@step.ports, ", ") <> ")", else: "")} value={@step.output} />
+        <.json_block label={if @step.status in ["ready", "waiting"], do: gettext("Input (what it will get)"), else: gettext("Input")} value={@step.input} open={@step.output == nil} />
+        <.json_block :if={@step.settings} label={gettext("Settings it ran with")} value={seen_settings(@edit, @step.settings)} open={false} />
+        <.json_block :if={@step.override} label={gettext("Changed settings")} value={seen_settings(@edit, @step.override)} open={false} />
+        <.json_block :if={@step.output} label={gettext("Output → next nodes") <> if(@step.ports != [], do: " (" <> port_names(@step.ports) <> ")", else: "")} value={@step.output} />
       </div>
     </div>
     """
