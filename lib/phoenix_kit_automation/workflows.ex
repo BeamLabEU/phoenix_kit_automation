@@ -9,6 +9,8 @@ defmodule PhoenixKitAutomation.Workflows do
       {:ok, run} = Workflows.run_now(wf, %{"media_uuid" => "…"})
   """
 
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   import Ecto.Query, except: [update: 2, update: 3]
 
   alias PhoenixKitAutomation.{Engine, Graph, Triggers}
@@ -252,7 +254,8 @@ defmodule PhoenixKitAutomation.Workflows do
   defp create_copy(wf, actor) do
     create(
       %{
-        name: "#{wf.name} (copy)",
+        # The copy is named for whoever makes it; from then on it is their text.
+        name: gettext("%{name} (copy)", name: wf.name),
         description: wf.description,
         graph: wf.graph,
         settings: wf.settings

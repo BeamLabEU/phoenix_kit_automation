@@ -4,6 +4,8 @@ defmodule PhoenixKitAutomation.Json do
   # answer instead of raising, and indented output. Everything else calls
   # `JSON` directly.
 
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   alias PhoenixKit.Utils.Json, as: CoreJson
 
   @doc "`{:error, exception}` for a term JSON cannot carry (not UTF-8, no encoder)."
@@ -28,15 +30,15 @@ defmodule PhoenixKitAutomation.Json do
 
   @doc "What `decode/1` found wrong, in words, for the person who typed the text."
   @spec error_text(term()) :: String.t()
-  def error_text({:unexpected_end, _position}), do: "the text ends too early"
+  def error_text({:unexpected_end, _position}), do: gettext("the text ends too early")
 
   def error_text({:invalid_byte, position, _byte}),
-    do: "unexpected character at position #{position}"
+    do: gettext("unexpected character at position %{position}", position: position)
 
   def error_text({:unexpected_sequence, position, _bytes}),
-    do: "unexpected text at position #{position}"
+    do: gettext("unexpected text at position %{position}", position: position)
 
-  def error_text(:number_too_large), do: "a number is too large"
+  def error_text(:number_too_large), do: gettext("a number is too large")
 
   @doc "Indented JSON, for a person to read. Structs are written by their encoder."
   @spec encode_pretty!(term()) :: String.t()

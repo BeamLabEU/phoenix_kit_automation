@@ -15,6 +15,8 @@ defmodule PhoenixKitAutomation.Templates do
       media item, the shape of ai.theagents.club's nightly indexing.
   """
 
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   alias PhoenixKitAutomation.Registry
 
   @doc """
@@ -109,6 +111,10 @@ defmodule PhoenixKitAutomation.Templates do
 
   # ── the templates ────────────────────────────────────────────────────
 
+  # Built on each call: the names, the description and the question are in the
+  # caller's language, and what is created from them is the caller's own text.
+  # Keys, collections, placeholders and the AI instructions are not words for a
+  # reader of the page and stay as written.
   defp templates, do: [instagram_judging(), indexing()]
 
   defp node(id, type, name, x, y, settings),
@@ -134,17 +140,19 @@ defmodule PhoenixKitAutomation.Templates do
   defp instagram_judging do
     %{
       key: "instagram_judging",
-      name: "Instagram judging",
+      name: gettext("Instagram judging"),
       description:
-        "Rates each new Instagram picture on eight photography criteria. A clear pass becomes a BANK candidate, a borderline one waits for a person, the rest are kept as rejected.",
+        gettext(
+          "Rates each new Instagram picture on eight photography criteria. A clear pass becomes a BANK candidate, a borderline one waits for a person, the rest are kept as rejected."
+        ),
       graph: %{
         "nodes" => [
-          node("new_media", "instagram.new_media", "New Instagram media", 0, 120, %{
+          node("new_media", "instagram.new_media", gettext("New Instagram media"), 0, 120, %{
             "start" => "new",
             "kinds" => "any",
             "batch" => 20
           }),
-          node("judge", "ai.judge", "Judge the picture", 300, 120, %{
+          node("judge", "ai.judge", gettext("Judge the picture"), 300, 120, %{
             "image" => @image,
             "text" => "Caption: {{ caption }}",
             "preset" => "photography",
@@ -153,24 +161,26 @@ defmodule PhoenixKitAutomation.Templates do
             "reasons" => true,
             "output_key" => "judgement"
           }),
-          node("clear_pass", "automation.if", "Clear pass?", 600, 120, %{
+          node("clear_pass", "automation.if", gettext("Clear pass?"), 600, 120, %{
             "rules" => [%{"path" => "judgement.normalized", "op" => "gte", "value" => "0.7"}],
             "mode" => "all"
           }),
-          node("borderline", "automation.if", "Borderline?", 900, 260, %{
+          node("borderline", "automation.if", gettext("Borderline?"), 900, 260, %{
             "rules" => [%{"path" => "judgement.normalized", "op" => "gte", "value" => "0.5"}],
             "mode" => "all"
           }),
-          node("ask", "automation.approval", "Ask a person", 1200, 260, %{
+          node("ask", "automation.approval", gettext("Ask a person"), 1200, 260, %{
             "question" =>
-              "Borderline ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — send it to THE BANK?"
+              gettext(
+                "Borderline ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — send it to THE BANK?"
+              )
           }),
-          node("candidate", "automation.save_record", "BANK candidate", 1500, 60, %{
+          node("candidate", "automation.save_record", gettext("BANK candidate"), 1500, 60, %{
             "collection" => "bank_candidates",
             "key" => "{{ media_uuid }}",
             "data" => "{{ item }}"
           }),
-          node("rejected", "automation.save_record", "Rejected", 1500, 400, %{
+          node("rejected", "automation.save_record", gettext("Rejected"), 1500, 400, %{
             "collection" => "rejected",
             "key" => "{{ media_uuid }}",
             "data" => "{{ item }}"
@@ -193,17 +203,19 @@ defmodule PhoenixKitAutomation.Templates do
   defp indexing do
     %{
       key: "indexing",
-      name: "Indexing pipeline",
+      name: gettext("Indexing pipeline"),
       description:
-        "Indexes each new Instagram picture for search: a structured description, tags, the text in the image and an embedding, kept as one index record per media item (a video is read from its poster frame).",
+        gettext(
+          "Indexes each new Instagram picture for search: a structured description, tags, the text in the image and an embedding, kept as one index record per media item (a video is read from its poster frame)."
+        ),
       graph: %{
         "nodes" => [
-          node("new_media", "instagram.new_media", "New Instagram media", 0, 120, %{
+          node("new_media", "instagram.new_media", gettext("New Instagram media"), 0, 120, %{
             "start" => "new",
             "kinds" => "any",
             "batch" => 20
           }),
-          node("describe", "ai.describe", "Describe", 300, 120, %{
+          node("describe", "ai.describe", gettext("Describe"), 300, 120, %{
             "image" => @image,
             "prompt" =>
               "Describe this photograph for a search index. The caption, for context only: {{ caption }}",
@@ -211,16 +223,16 @@ defmodule PhoenixKitAutomation.Templates do
             "schema" => describe_schema(),
             "output_key" => "description"
           }),
-          node("tags", "ai.tags", "Tags", 600, 120, %{
+          node("tags", "ai.tags", gettext("Tags"), 600, 120, %{
             "image" => @image,
             "count" => 25,
             "output_key" => "tags"
           }),
-          node("read_text", "ai.read_text", "Read text", 900, 120, %{
+          node("read_text", "ai.read_text", gettext("Read text"), 900, 120, %{
             "image" => @image,
             "output_key" => "text_in_image"
           }),
-          node("embed", "ai.embed", "Embed", 1200, 120, %{
+          node("embed", "ai.embed", gettext("Embed"), 1200, 120, %{
             # The description alone: a caption's hashtags and promotion
             # pull the vector away from what the picture shows.
             "text" => "{{ description.description }}",
@@ -228,7 +240,7 @@ defmodule PhoenixKitAutomation.Templates do
             "normalize" => true,
             "output_key" => "embedding"
           }),
-          node("save", "automation.save_record", "Save to the index", 1500, 120, %{
+          node("save", "automation.save_record", gettext("Save to the index"), 1500, 120, %{
             "collection" => "index",
             "key" => "{{ media_uuid }}",
             "data" => "{{ item }}"

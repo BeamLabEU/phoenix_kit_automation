@@ -10,6 +10,9 @@ defmodule PhoenixKitAutomation do
   """
 
   use PhoenixKit.Module
+  # The tab and permission labels are only marked here: core translates them
+  # with the backend each declares.
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   alias PhoenixKit.Dashboard.Tab
   alias PhoenixKit.Settings
@@ -52,21 +55,26 @@ defmodule PhoenixKitAutomation do
   def permission_metadata do
     %{
       key: module_key(),
-      label: "Automation",
+      label: gettext_noop("Automation"),
       icon: "hero-bolt",
-      description: "Workflows: see them and their runs",
+      description: gettext_noop("Workflows: see them and their runs"),
+      gettext_backend: PhoenixKitAutomation.Gettext,
       sub_permissions: [
         %{
           key: "edit",
-          label: "Edit workflows",
+          label: gettext_noop("Edit workflows"),
           description:
-            "Create, change, switch on and off. A workflow can read any stored file and send it to an AI provider"
+            gettext_noop(
+              "Create, change, switch on and off. A workflow can read any stored file and send it to an AI provider"
+            )
         },
         %{
           key: "operate",
-          label: "Operate runs",
+          label: gettext_noop("Operate runs"),
           description:
-            "Start, pause, step, retry, skip, edit and approve. Editing a step can send any stored file to an AI provider"
+            gettext_noop(
+              "Start, pause, step, retry, skip, edit and approve. Editing a step can send any stored file to an AI provider"
+            )
         }
       ]
     }
@@ -77,7 +85,8 @@ defmodule PhoenixKitAutomation do
     [
       %Tab{
         id: :admin_automation,
-        label: "Automation",
+        label: gettext_noop("Automation"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         icon: "hero-bolt",
         path: "automation",
         priority: 640,
@@ -91,7 +100,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_workflows,
-        label: "Workflows",
+        label: gettext_noop("Workflows"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         icon: "hero-squares-2x2",
         path: "automation",
         priority: 641,
@@ -103,7 +113,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_editor,
-        label: "Workflow",
+        label: gettext_noop("Workflow"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         path: "automation/workflows/:uuid",
         level: :admin,
         permission: module_key(),
@@ -113,7 +124,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_live,
-        label: "Live threads",
+        label: gettext_noop("Live threads"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         icon: "hero-signal",
         path: "automation/live",
         priority: 642,
@@ -124,7 +136,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_runs,
-        label: "Runs",
+        label: gettext_noop("Runs"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         icon: "hero-queue-list",
         path: "automation/runs",
         priority: 643,
@@ -136,7 +149,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_run,
-        label: "Run",
+        label: gettext_noop("Run"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         path: "automation/runs/:uuid",
         level: :admin,
         permission: module_key(),
@@ -146,7 +160,8 @@ defmodule PhoenixKitAutomation do
       },
       %Tab{
         id: :admin_automation_records,
-        label: "Records",
+        label: gettext_noop("Records"),
+        gettext_backend: PhoenixKitAutomation.Gettext,
         icon: "hero-archive-box",
         path: "automation/records",
         priority: 644,
