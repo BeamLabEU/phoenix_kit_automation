@@ -3,7 +3,24 @@ defmodule PhoenixKitAutomation.I18nTest do
 
   alias PhoenixKit.Utils.Routes
   alias PhoenixKitAutomation.{Cron, Engine, Graph, NodeWords, Registry, Templates, Workflows}
-  alias PhoenixKitAutomation.Web.StoredWords
+  alias PhoenixKitAutomation.Web.{Helpers, StoredWords}
+
+  # Another module's node whose words are also in this module's catalogue, with
+  # a required setting folded under "Advanced".
+  defmodule Foreign do
+    def automation_nodes do
+      field = %{key: "note", label: "Message", type: :string, required: true, advanced: true}
+      [%{key: "foreign.filter", name: "Filter", settings: [field], run: {__MODULE__, :run}}]
+    end
+
+    def run(input, _settings, _ctx), do: {:ok, input}
+  end
+
+  setup do
+    before = Application.get_env(:phoenix_kit_automation, :node_providers, [])
+    Application.put_env(:phoenix_kit_automation, :node_providers, before ++ [Foreign])
+    on_exit(fn -> Application.put_env(:phoenix_kit_automation, :node_providers, before) end)
+  end
 
   defp path(rest), do: Routes.path("/admin/automation" <> rest)
 
@@ -50,7 +67,7 @@ defmodule PhoenixKitAutomation.I18nTest do
 
       {_, runs_uk} = page(conn, "uk", "/runs")
 
-      assert_words(runs_uk, ["Усі робочі процеси", "Відповідних запусків немає."], [
+      assert_words(runs_uk, ["Усі робочі процеси", "Немає відповідних запусків."], [
         "No runs match.",
         "All workflows"
       ])
@@ -65,7 +82,7 @@ defmodule PhoenixKitAutomation.I18nTest do
       drain()
 
       {_, list} = page(conn, "ru", "")
-      assert_words(list, ["Изменить", "Запуски", "Архивировать"], ["Delete forever", ">Edit<"])
+      assert_words(list, ["Изменить", "Запуски", "Архивировать"], [">Edit<"])
 
       {_, editor} = page(conn, "uk", "/workflows/" <> wf.uuid)
 
@@ -104,7 +121,13 @@ defmodule PhoenixKitAutomation.I18nTest do
       russian = in_ru(fn -> NodeWords.registry(Registry.all()) end)
       assert russian["automation.manual"].name == "Запуск вручную"
       assert russian["automation.if"].settings |> hd() |> Map.get(:label) == "Правила"
-      assert russian["test.double"].name == "Double"
+      # Another module's words stay, though the catalogue knows them.
+      for word <- ["Filter", "Message"] do
+        assert in_ru(fn -> Gettext.gettext(PhoenixKitAutomation.Gettext, word) end) != word
+      end
+
+      assert russian["foreign.filter"].name == "Filter"
+      assert hd(russian["foreign.filter"].settings).label == "Message"
 
       # The cache itself is untouched, so the next viewer reads their own.
       assert Registry.all() == cached
@@ -207,6 +230,41 @@ defmodule PhoenixKitAutomation.I18nTest do
       end
 
       assert in_ru(fn -> StoredWords.error(Engine.unexplained(), nil) end) != Engine.unexplained()
+
+      # The two the engine writes without `describe_error/1`.
+      for {message, kind} <- [
+            {"The run spent more than its budget of $0.5", "budget"},
+            {"The run passed its deadline", "deadline"}
+          ],
+          locale <- ~w(et ru uk) do
+        assert Gettext.with_locale(locale, fn -> StoredWords.error(message, kind) end) != message
+      end
+    end
+
+    test "a sentence that opens like the engine's but has another kind stays whole" do
+      in_ru(fn ->
+        for message <- ["Not a list: the model said no", "The call failed: quota"] do
+          assert StoredWords.error(message, "error") == message
+          assert StoredWords.error(message, nil) == message
+        end
+
+        assert StoredWords.error("Not a list: 5", "not_a_list") == "Не список: 5"
+      end)
+    end
+
+    test "the notes the engine gives versions" do
+      run = "0190b8a4-7c1e-7b52-9d0a-2b5f4c1d9e77"
+
+      in_ru(fn ->
+        assert StoredWords.version_note("test run") == "тестовый запуск"
+        again = StoredWords.version_note("re-run from d1 of run " <> run)
+        assert again =~ "d1" and again =~ run and not (again =~ "re-run")
+        assert StoredWords.version_note("my note") == "my note"
+
+        node = %{"type" => "automation.manual", "id" => "rerun", "name" => "Re-run from d1"}
+        assert StoredWords.node_name(node) =~ "d1"
+        assert StoredWords.node_name(node) != node["name"]
+      end)
     end
 
     test "what a person or another module wrote is shown as stored" do
@@ -271,6 +329,112 @@ defmodule PhoenixKitAutomation.I18nTest do
       {_, html} = page(conn, "ru", "/runs/" <> run.uuid)
       assert html =~ "Stop: my own words"
     end
+  end
+
+  describe "pages" do
+    test "outputs are named as the canvas draws them", %{conn: conn} do
+      wf =
+        workflow(
+          graph(
+            [{"start", "automation.manual", %{}}, {"c", "automation.if", %{}}],
+            [{"start", "out", "c"}]
+          )
+        )
+
+      {:ok, run} = Workflows.run_now(wf, %{})
+      drain()
+
+      {view, _} = page(conn, "ru", "/runs/" <> run.uuid)
+      html = render_click(view, "select_node", %{"node" => "c"})
+      assert html =~ "→ true"
+    end
+
+    test "a problem under Advanced opens it", %{conn: conn} do
+      {:ok, wf} = Workflows.create(%{name: "Draft"})
+      graph = graph([{"f", "foreign.filter", %{"note" => ""}}], [])
+      {:ok, wf} = Workflows.save_graph(wf, graph)
+
+      assert Graph.problem_fields(Graph.node(graph, "f"), Registry.all()["foreign.filter"]) ==
+               ["note"]
+
+      {view, _} = page(conn, "ru", "/workflows/" <> wf.uuid)
+      render_click(view, "flow:select", %{"nodes" => ["f"], "edges" => []})
+      assert has_element?(view, "details#node-advanced-f[open]")
+    end
+
+    test "a default shown in the reader's language is not written down", %{conn: conn} do
+      {:ok, wf} = Workflows.create(%{name: "Defaults"})
+
+      {:ok, wf} =
+        Workflows.save_graph(
+          wf,
+          graph(
+            [
+              {"ask", "automation.approval", %{"question" => "Approve this item?"}},
+              {"f", "automation.fail", %{}}
+            ],
+            []
+          )
+        )
+
+      {view, _} = page(conn, "ru", "/workflows/" <> wf.uuid)
+
+      for {id, key, english, russian} <- [
+            {"ask", "question", "Approve this item?", "Подтвердить этот элемент?"},
+            {"f", "message", "Stopped", "Остановлено"}
+          ] do
+        html = render_click(view, "flow:select", %{"nodes" => [id], "edges" => []})
+        assert html =~ russian
+        refute html =~ english
+
+        before = Graph.node(Workflows.get(wf.uuid).graph, id)["settings"]
+
+        view
+        |> form("#node-form-" <> id)
+        |> render_change()
+
+        assert Graph.node(Workflows.get(wf.uuid).graph, id)["settings"][key] == before[key]
+      end
+    end
+
+    test "the node search also takes a node's key", %{conn: conn} do
+      wf = workflow(line_graph())
+      {view, _} = page(conn, "ru", "/workflows/" <> wf.uuid)
+      html = render_change(view, "palette_search", %{"q" => "run_workflow"})
+
+      assert html =~ "palette-automation.run_workflow" or
+               html =~ ~s(phx-value-type="automation.run_workflow")
+
+      refute html =~ ~s(phx-value-type="automation.wait")
+    end
+
+    test "an archived workflow's buttons", %{conn: conn} do
+      {:ok, wf} = Workflows.create(%{name: "Old"})
+      {:ok, _} = Workflows.archive(wf)
+
+      {view, _} = page(conn, "ru", "")
+      html = render_click(view, "switch_view", %{"tab" => "archived"})
+      assert_words(html, ["Удалить навсегда", "Восстановить"], ["Delete forever", "Restore"])
+    end
+
+    test "a language with no catalogue reads English", %{conn: conn} do
+      wf = workflow(line_graph())
+
+      for rest <- ["", "/live", "/runs", "/records", "/workflows/" <> wf.uuid] do
+        {_, html} = page(conn, "de", rest)
+        assert is_binary(html)
+      end
+
+      {_, html} = page(conn, "de", "/records")
+      assert html =~ "No records yet"
+    end
+  end
+
+  test "a duration's seconds take the language's decimal mark" do
+    from = ~N[2027-01-01 00:00:00.000]
+    to = ~N[2027-01-01 00:00:01.500]
+    assert Helpers.duration(from, to) == "1.5 s"
+    assert in_ru(fn -> Helpers.duration(from, to) end) == "1,5 с"
   end
 
   test "schedules are said in the viewer's language" do

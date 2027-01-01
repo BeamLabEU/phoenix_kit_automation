@@ -15,8 +15,6 @@ defmodule PhoenixKitAutomation.GettextScanTest do
   # A literal in an attribute a person reads (`title="Close"`, not
   # `title={gettext("Close")}`).
   @literal_attr ~r/\b(?:title|aria-label|placeholder|alt|data-tip|label|prompt|description|empty|data-confirm|phx-disable-with)="[^"{]*[[:alpha:]]{2,}[^"{]*"/
-  # `name = {{ value }}` is the shape of a line, not a sentence.
-  @attr_allow [~S|placeholder="name = {{ value }}"|]
 
   # Keys whose value is shown to a person (keyword and map pairs, assigns).
   @text_keys ~w(label sublabel description name title page_title placeholder prompt message
@@ -49,6 +47,10 @@ defmodule PhoenixKitAutomation.GettextScanTest do
         ["Scheduled ", "Stopped", "the answer says it is ", " but can't be read as that"],
     # The colour of each category, by key.
     "phoenix_kit_automation/web/display.ex" => @category_keys ++ ["AI", "Instagram"],
+    # CSS classes, not words.
+    "phoenix_kit_automation/web/workflows_live.ex" => [
+      "flex items-center gap-2 px-3 py-2 rounded-lg text-sm w-full text-left hover:bg-base-200 transition-colors cursor-pointer"
+    ],
     # A run title stored in English, and two lines of the server log.
     "phoenix_kit_automation/web/editor_live.ex" => [
       "Test run",
@@ -98,7 +100,6 @@ defmodule PhoenixKitAutomation.GettextScanTest do
     offenders =
       for file <- web_files(),
           {line, attr} <- literal_attrs(File.read!(file)),
-          attr not in @attr_allow,
           do: "#{Path.relative_to(file, @lib)}:#{line}: #{attr}"
 
     assert offenders == []
@@ -107,7 +108,8 @@ defmodule PhoenixKitAutomation.GettextScanTest do
   test "no text a person reads sits outside gettext" do
     offenders =
       for file <- ex_files(),
-          hit <- scan(File.read!(file)),
+          returns = if(file in web_files(), do: :phrase, else: :capital),
+          hit <- scan(File.read!(file), returns),
           hit not in Map.get(@allow, Path.relative_to(file, @lib), []),
           do: "#{Path.relative_to(file, @lib)}: #{inspect(hit)}"
 
@@ -147,6 +149,14 @@ defmodule PhoenixKitAutomation.GettextScanTest do
              scan(heex.(~S|<p class="a b">{if @x, do: gettext("Open"), else: "text-error"}</p>|))
 
     assert [] = scan(~S|def f(s), do: put_flash(s, :error, gettext("Could not save"))|)
+
+    # A function of a page may answer a phrase with no capital, or a long one.
+    for source <- [
+          ~S|defp word(n), do: "waiting for a person"|,
+          ~S|defp word(n), do: "The workflow has runs, so it stays in the archive for now."|
+        ] do
+      assert [_] = scan(source, :phrase), source
+    end
   end
 
   # Taken out of one real page, a wrapper is missed by nothing else.
@@ -244,15 +254,22 @@ defmodule PhoenixKitAutomation.GettextScanTest do
   # ── literals in code and in expressions ──────────────────────────────
 
   # Returns the offending literals of one source, as strings.
-  defp scan(source) do
+  # `returns` is what counts as text when a function's body is a string: on a
+  # page (`:phrase`) a lowercase phrase or a long sentence too.
+  defp scan(source, returns \\ :capital) do
     ast = Code.string_to_quoted!(source, columns: false)
-    {_, acc} = Macro.prewalk(ast, [], &visit/2)
+    {_, acc} = Macro.prewalk(ast, [], &visit(&1, &2, returns))
 
     acc
     |> Enum.reverse()
     |> Enum.uniq()
-    |> Enum.reject(&(&1 in @allow))
   end
+
+  # def module_name, do: "Automation"
+  defp visit({def, _, [_head, [do: body]]} = node, acc, returns) when def in [:def, :defp],
+    do: add(node, acc, results(body, returns))
+
+  defp visit(node, acc, _returns), do: visit(node, acc)
 
   defp add(node, acc, texts), do: {node, Enum.reverse(texts) ++ acc}
 
@@ -283,10 +300,6 @@ defmodule PhoenixKitAutomation.GettextScanTest do
 
   defp visit({:assign, _, [key, value]} = node, acc) when key in @text_keys,
     do: add(node, acc, results(value, :strict))
-
-  # def module_name, do: "Automation"
-  defp visit({def, _, [_head, [do: body]]} = node, acc) when def in [:def, :defp],
-    do: add(node, acc, results(body, :capital))
 
   # reason = "Could not save", then put_flash(socket, :error, reason)
   defp visit({:=, _, [{var, _, ctx}, value]} = node, acc) when is_atom(var) and is_atom(ctx),
