@@ -9,9 +9,12 @@ defmodule PhoenixKitAutomation.GettextTest do
   translation keeps the source's placeholders (a missing `%{count}` prints
   nothing, a renamed one raises at render) and has the locale's plural forms.
   """
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Expo.Message
+  alias PhoenixKit.Dashboard.Tab
+  alias PhoenixKit.ModuleRegistry
+  alias PhoenixKit.Users.Permissions
 
   @root Path.expand("../priv/gettext", __DIR__)
   @locales ~w(en et ru uk)
@@ -148,5 +151,37 @@ defmodule PhoenixKitAutomation.GettextTest do
     assert meta.gettext_backend == PhoenixKitAutomation.Gettext
     assert Enum.all?(tabs, &(&1.gettext_backend == PhoenixKitAutomation.Gettext))
     assert Enum.reject(labels, &MapSet.member?(msgids, &1)) == []
+  end
+
+  # Through core's own functions, as its sidebar and permission matrix do.
+  test "core shows the tabs and the permission names in the viewer's language" do
+    labels =
+      Gettext.with_locale("ru", fn ->
+        Map.new(PhoenixKitAutomation.admin_tabs(), &{&1.id, Tab.localized_label(&1)})
+      end)
+
+    assert labels == %{
+             admin_automation: "Автоматизация",
+             admin_automation_workflows: "Рабочие процессы",
+             admin_automation_editor: "Рабочий процесс",
+             admin_automation_live: "Активные запуски",
+             admin_automation_runs: "Запуски",
+             admin_automation_run: "Запуск",
+             admin_automation_records: "Записи"
+           }
+
+    unless PhoenixKitAutomation in ModuleRegistry.all_modules() do
+      ModuleRegistry.register(PhoenixKitAutomation)
+      on_exit(fn -> ModuleRegistry.unregister(PhoenixKitAutomation) end)
+    end
+
+    Gettext.with_locale("uk", fn ->
+      assert Permissions.localized_module_label("automation") == "Автоматизація"
+
+      assert Permissions.localized_module_label("automation.edit") ==
+               "Редагування робочих процесів"
+
+      assert Permissions.localized_module_label("automation.operate") == "Керування запусками"
+    end)
   end
 end
