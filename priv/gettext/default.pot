@@ -1,0 +1,3024 @@
+## This file is a PO Template file.
+##
+## "msgid"s here are often extracted from source code.
+## Add new messages manually only if they're dynamic
+## messages that can't be statically extracted.
+##
+## Run "mix gettext.extract" to bring this file up to
+## date. Leave "msgstr"s empty as changing them here has no
+## effect: edit them in PO (.po) files instead.
+#
+msgid ""
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:446
+#, elixir-autogen, elixir-format
+msgid "\"Collect\" must come after a \"For each\""
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:449
+#, elixir-autogen, elixir-format
+msgid "\"Collect\" takes one connection; merge first"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:243
+#, elixir-autogen, elixir-format
+msgid "%{count} node"
+msgid_plural "%{count} nodes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:275
+#, elixir-autogen, elixir-format
+msgid "%{count} queued"
+msgid_plural "%{count} queued"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:273
+#, elixir-autogen, elixir-format
+msgid "%{count} running"
+msgid_plural "%{count} running"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:507
+#, elixir-autogen, elixir-format
+msgid "%{count} step"
+msgid_plural "%{count} steps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1813
+#, elixir-autogen, elixir-format
+msgid "%{count} time (loop); showing the last"
+msgid_plural "%{count} times (loop); showing the last"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1354
+#, elixir-autogen, elixir-format
+msgid "%{count} to fix"
+msgid_plural "%{count} to fix"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:274
+#, elixir-autogen, elixir-format
+msgid "%{count} waiting for a person"
+msgid_plural "%{count} waiting for a person"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:243
+#, elixir-autogen, elixir-format
+msgid "%{done} of %{count} step so far"
+msgid_plural "%{done} of %{count} steps so far"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/display.ex:269
+#, elixir-autogen, elixir-format
+msgid "%{first} and %{second}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:148
+#, elixir-autogen, elixir-format
+msgid "%{first} or %{second}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:286
+#, elixir-autogen, elixir-format
+msgid "%{hours} h %{minutes} min"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:435
+#, elixir-autogen, elixir-format
+msgid "%{list} and %{last}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:280
+#, elixir-autogen, elixir-format
+msgid "%{minutes} min %{seconds} s"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:293
+#, elixir-autogen, elixir-format
+msgid "%{ms} ms"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:347
+#, elixir-autogen, elixir-format
+msgid "%{name} (%{schedule})"
+msgstr ""
+
+#: lib/phoenix_kit_automation/workflows.ex:258
+#, elixir-autogen, elixir-format
+msgid "%{name} (copy)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:113
+#, elixir-autogen, elixir-format
+msgid "%{name} can't be switched on: %{problems}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1133
+#, elixir-autogen, elixir-format
+msgid "%{name} comes from a module that is switched off (Settings → Modules)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:226
+#, elixir-autogen, elixir-format
+msgid "%{name} has runs, so it stays archived. To remove its runs, restore it, tick Delete finished runs automatically in its settings and set the days to keep them (at least 1). Finished runs older than that go within the hour, newer ones once they reach that age; when none is left it can be deleted."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:140
+#, elixir-autogen, elixir-format
+msgid "%{name} is off. Runs already going carry on."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:104
+#, elixir-autogen, elixir-format
+msgid "%{name} is on, with the version it ran before."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:124
+#, elixir-autogen, elixir-format
+msgid "%{name} was published meanwhile: nothing was changed."
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:172
+#, elixir-autogen, elixir-format
+msgid "%{node} has no input %{port}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:163
+#, elixir-autogen, elixir-format
+msgid "%{node} has no output %{port}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:233
+#, elixir-autogen, elixir-format
+msgid "%{node} is a \"For each\" and can't be disabled: nothing after it would run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:429
+#, elixir-autogen, elixir-format
+msgid "%{node} mixes items from inside and outside a \"For each\""
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:293
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} is required"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:358
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} must be a list of rules"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:348
+#, elixir-autogen, elixir-format
+msgid "%{node}: %{field} row %{row} has no field"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:277
+#, elixir-autogen, elixir-format
+msgid "%{seconds} s"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2100
+#, elixir-autogen, elixir-format
+msgid "%{trigger}: the item %{item} has not started a run since %{since} (%{reason}). It is offered again on every poll, and the items after it wait until it starts."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:201
+#, elixir-autogen, elixir-format
+msgid "+ Rule"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:155
+#, elixir-autogen, elixir-format
+msgid "A connection points at a node that does not exist"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:218
+#, elixir-autogen, elixir-format
+msgid "A field of each element's item (empty: everything it added)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:243
+#, elixir-autogen, elixir-format
+msgid "A list of the items"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:158
+#, elixir-autogen, elixir-format
+msgid "A node cannot connect to itself"
+msgstr ""
+
+#: lib/phoenix_kit_automation/editing.ex:78
+#, elixir-autogen, elixir-format
+msgid "A node cannot connect to itself."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:384
+#, elixir-autogen, elixir-format
+msgid "A number"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2047
+#, elixir-autogen, elixir-format
+msgid "A run that spends more stops as failed. AI nodes are also refused past it."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1941
+#, elixir-autogen, elixir-format
+msgid "A scheduled run starts with the item set on the trigger plus scheduled_at (now, for a test). Type an item below to test with another."
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:203
+#, elixir-autogen, elixir-format
+msgid "A trigger cannot have an incoming connection"
+msgstr ""
+
+#: lib/phoenix_kit_automation/editing.ex:81
+#, elixir-autogen, elixir-format
+msgid "A trigger starts the workflow; nothing can connect into it."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:374
+#, elixir-autogen, elixir-format
+msgid "A whole number"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:454
+#, elixir-autogen, elixir-format
+msgid "A workflow starts from a trigger, has AI and other modules' nodes do the work, and logic nodes route each item."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:76
+#, elixir-autogen, elixir-format
+msgid "A workflow's \"Save record\" node keeps its results here, under a collection name."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1499
+#, elixir-autogen, elixir-format
+msgid "Add a node here"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1902
+#, elixir-autogen, elixir-format
+msgid "Add a trigger first: it decides what a run starts with."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:251
+#, elixir-autogen, elixir-format
+msgid "Adds, changes or removes fields of the item."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1747
+#, elixir-autogen, elixir-format
+msgid "Advanced"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:96
+#: lib/phoenix_kit_automation/nodes/builtin.ex:124
+#, elixir-autogen, elixir-format
+msgid "All rules"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:198
+#: lib/phoenix_kit_automation/web/runs_live.ex:143
+#, elixir-autogen, elixir-format
+msgid "All workflows"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:651
+#, elixir-autogen, elixir-format
+msgid "An empty workflow"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:96
+#: lib/phoenix_kit_automation/nodes/builtin.ex:124
+#, elixir-autogen, elixir-format
+msgid "Any rule"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:150
+#, elixir-autogen, elixir-format
+msgid "Any status"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:626
+#, elixir-autogen, elixir-format
+msgid "Approve"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:301
+#: lib/phoenix_kit_automation/web/stored_words.ex:171
+#, elixir-autogen, elixir-format
+msgid "Approve this item?"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:410
+#, elixir-autogen, elixir-format
+msgid "Archive %{name}? It is on: it stops starting runs (runs already going carry on) and moves to Archived. Restoring it brings it back as a draft, switched off."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:417
+#, elixir-autogen, elixir-format
+msgid "Archive %{name}? It moves to Archived, where it can be restored as a draft."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:225
+#: lib/phoenix_kit_automation/web/workflows_live.ex:466
+#, elixir-autogen, elixir-format
+msgid "Archived"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2174
+#, elixir-autogen, elixir-format
+msgid "As soon as something new arrives"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1642
+#, elixir-autogen, elixir-format
+msgid "As soon as something new arrives (checked every minute)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:283
+#: lib/phoenix_kit_automation/templates.ex:172
+#, elixir-autogen, elixir-format
+msgid "Ask a person"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:183
+#, elixir-autogen, elixir-format
+msgid "At most"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:736
+#, elixir-autogen, elixir-format
+msgid "At most %{max}: saved as %{max}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2182
+#, elixir-autogen, elixir-format
+msgid "At the times below it takes everything new since the last batch, one run per item. Like a nightly job."
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:58
+#: lib/phoenix_kit_automation.ex:88
+#, elixir-autogen, elixir-format
+msgid "Automation"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:178
+#, elixir-autogen, elixir-format
+msgid "BANK candidate"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:472
+#, elixir-autogen, elixir-format
+msgid "Back to runs"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1348
+#, elixir-autogen, elixir-format
+msgid "Back to workflows"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2074
+#, elixir-autogen, elixir-format
+msgid "Blank means 30."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:352
+#, elixir-autogen, elixir-format
+msgid "Body (JSON or text)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:174
+#, elixir-autogen, elixir-format
+msgid "Borderline ({{ judgement.total }}/{{ judgement.max }}): {{ judgement.summary }} — send it to THE BANK?"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:168
+#, elixir-autogen, elixir-format
+msgid "Borderline?"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:436
+#, elixir-autogen, elixir-format
+msgid "Both boxes must hold a JSON object."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:592
+#, elixir-autogen, elixir-format
+msgid "Breakpoint"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:368
+#, elixir-autogen, elixir-format
+msgid "Breakpoints changed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2044
+#, elixir-autogen, elixir-format
+msgid "Budget per run (US $)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:331
+#, elixir-autogen, elixir-format
+msgid "Calls a URL; the answer's status and body go on the item."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:333
+#, elixir-autogen, elixir-format
+msgid "Calls a web address (GET, POST…) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2237
+#: lib/phoenix_kit_automation/web/run_live.ex:669
+#: lib/phoenix_kit_automation/web/workflows_live.ex:662
+#, elixir-autogen, elixir-format
+msgid "Cancel"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:268
+#, elixir-autogen, elixir-format
+msgid "Cancel this run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:268
+#: lib/phoenix_kit_automation/web/run_live.ex:498
+#, elixir-autogen, elixir-format
+msgid "Cancel this run? Steps still waiting are dropped."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1979
+#, elixir-autogen, elixir-format
+msgid "Cancel this test run? Steps still waiting are dropped."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:221
+#: lib/phoenix_kit_automation/web/run_live.ex:366
+#, elixir-autogen, elixir-format
+msgid "Cancelled"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:151
+#, elixir-autogen, elixir-format
+msgid "Case 1"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:152
+#, elixir-autogen, elixir-format
+msgid "Case 2"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:153
+#, elixir-autogen, elixir-format
+msgid "Case 3"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:154
+#, elixir-autogen, elixir-format
+msgid "Case 4"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1716
+#, elixir-autogen, elixir-format
+msgid "Change"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:493
+#, elixir-autogen, elixir-format
+msgid "Change status"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:654
+#, elixir-autogen, elixir-format
+msgid "Change the input or settings and run from this node as a new run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:679
+#, elixir-autogen, elixir-format
+msgid "Changed settings"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:253
+#, elixir-autogen, elixir-format
+msgid "Changes the item itself: adds or changes fields (values can use {{ fields }} of the item) and removes others. A dot reaches inside a field (author.name). Nothing outside is touched."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2175
+#, elixir-autogen, elixir-format
+msgid "Checked every minute, and right away when the source says something came in. One run per new item."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:80
+#, elixir-autogen, elixir-format
+msgid "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:164
+#, elixir-autogen, elixir-format
+msgid "Clear pass?"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1989
+#, elixir-autogen, elixir-format
+msgid "Clear the test"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1780
+#, elixir-autogen, elixir-format
+msgid "Click a name to copy it; a test run shows real values here."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:581
+#, elixir-autogen, elixir-format
+msgid "Click a node on the canvas."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:527
+#, elixir-autogen, elixir-format
+msgid "Click a node to inspect it. Green connections carried an item, dashed ones were not taken."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1436
+#: lib/phoenix_kit_automation/web/editor_live.ex:1475
+#: lib/phoenix_kit_automation/web/editor_live.ex:1704
+#, elixir-autogen, elixir-format
+msgid "Close"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:195
+#, elixir-autogen, elixir-format
+msgid "Collect"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:377
+#, elixir-autogen, elixir-format
+msgid "Collection"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:238
+#, elixir-autogen, elixir-format
+msgid "Combine"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:132
+#, elixir-autogen, elixir-format
+msgid "Connection id %{id} is missing or used twice"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1773
+#, elixir-autogen, elixir-format
+msgid "Copy"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:168
+#, elixir-autogen, elixir-format
+msgid "Cost"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:528
+#, elixir-autogen, elixir-format
+msgid "Cost 24h"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:528
+#, elixir-autogen, elixir-format
+msgid "Cost in the last 24 hours"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:772
+#, elixir-autogen, elixir-format
+msgid "Couldn't save: the name can't be empty."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:771
+#, elixir-autogen, elixir-format
+msgid "Couldn't save: the workflow no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:172
+#, elixir-autogen, elixir-format
+msgid "Couldn't start a run: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:828
+#, elixir-autogen, elixir-format
+msgid "Couldn't start: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:148
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it off: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:564
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it off: the workflow no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:53
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on. The server log says what kind of failure it was."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:47
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:43
+#, elixir-autogen, elixir-format
+msgid "Couldn't switch it on: the workflow no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:663
+#, elixir-autogen, elixir-format
+msgid "Create and edit"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:67
+#, elixir-autogen, elixir-format
+msgid "Create, change, switch on and off. A workflow can read any stored file and send it to an AI provider"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2196
+#, elixir-autogen, elixir-format
+msgid "Custom (cron)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:358
+#, elixir-autogen, elixir-format
+msgid "Cut short for display."
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:47
+#: lib/phoenix_kit_automation/nodes/builtin.ex:391
+#, elixir-autogen, elixir-format
+msgid "Data"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2050
+#, elixir-autogen, elixir-format
+msgid "Deadline per run (minutes)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:372
+#, elixir-autogen, elixir-format
+msgid "Decided"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1701
+#, elixir-autogen, elixir-format
+msgid "Delete"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:608
+#, elixir-autogen, elixir-format
+msgid "Delete %{name} for good? A workflow that has runs stays archived until they are gone."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2066
+#, elixir-autogen, elixir-format
+msgid "Delete finished runs automatically"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:609
+#: lib/phoenix_kit_automation/web/workflows_live.ex:612
+#, elixir-autogen, elixir-format
+msgid "Delete forever"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:219
+#, elixir-autogen, elixir-format
+msgid "Deleted %{name}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:218
+#, elixir-autogen, elixir-format
+msgid "Describe"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2028
+#, elixir-autogen, elixir-format
+msgid "Description"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:219
+#, elixir-autogen, elixir-format
+msgid "Done"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:520
+#, elixir-autogen, elixir-format
+msgid "Done 24h"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:224
+#: lib/phoenix_kit_automation/web/workflows_live.ex:374
+#, elixir-autogen, elixir-format
+msgid "Draft"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1465
+#, elixir-autogen, elixir-format
+msgid "Drag onto the canvas, or click to add."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1698
+#: lib/phoenix_kit_automation/web/workflows_live.ex:579
+#, elixir-autogen, elixir-format
+msgid "Duplicate"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:180
+#, elixir-autogen, elixir-format
+msgid "Each element as"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:324
+#, elixir-autogen, elixir-format
+msgid "Each line is key = value (not: %{line})"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:645
+#: lib/phoenix_kit_automation/web/workflows_live.ex:544
+#: lib/phoenix_kit_automation/web/workflows_live.ex:546
+#, elixir-autogen, elixir-format
+msgid "Edit"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1948
+#, elixir-autogen, elixir-format
+msgid "Edit the item as JSON"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:65
+#, elixir-autogen, elixir-format
+msgid "Edit workflows"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:371
+#, elixir-autogen, elixir-format
+msgid "Edited"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:187
+#, elixir-autogen, elixir-format
+msgid "Elements past this many are left out; the step then says how many (dropped) on the run's page."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:235
+#, elixir-autogen, elixir-format
+msgid "Embed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1796
+#, elixir-autogen, elixir-format
+msgid "Enabled"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:199
+#, elixir-autogen, elixir-format
+msgid "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:310
+#, elixir-autogen, elixir-format
+msgid "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further."
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:165
+#, elixir-autogen, elixir-format
+msgid "Every %{count} hour"
+msgid_plural "Every %{count} hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/cron.ex:177
+#, elixir-autogen, elixir-format
+msgid "Every Friday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:173
+#, elixir-autogen, elixir-format
+msgid "Every Monday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:178
+#, elixir-autogen, elixir-format
+msgid "Every Saturday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:172
+#, elixir-autogen, elixir-format
+msgid "Every Sunday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:176
+#, elixir-autogen, elixir-format
+msgid "Every Thursday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:174
+#, elixir-autogen, elixir-format
+msgid "Every Tuesday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:175
+#, elixir-autogen, elixir-format
+msgid "Every Wednesday at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2193
+#, elixir-autogen, elixir-format
+msgid "Every day at"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:163
+#, elixir-autogen, elixir-format
+msgid "Every day at %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2195
+#, elixir-autogen, elixir-format
+msgid "Every few hours"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:164
+#, elixir-autogen, elixir-format
+msgid "Every hour"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2194
+#, elixir-autogen, elixir-format
+msgid "Every week on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:307
+#, elixir-autogen, elixir-format
+msgid "Fail the run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:220
+#: lib/phoenix_kit_automation/web/run_live.ex:362
+#, elixir-autogen, elixir-format
+msgid "Failed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1908
+#, elixir-autogen, elixir-format
+msgid "Fetch the latest items again"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:262
+#, elixir-autogen, elixir-format
+msgid "Fields"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:242
+#, elixir-autogen, elixir-format
+msgid "Fields into one item"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:102
+#, elixir-autogen, elixir-format
+msgid "Filter"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1442
+#: lib/phoenix_kit_automation/web/editor_live.ex:1501
+#, elixir-autogen, elixir-format
+msgid "Find a node"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:361
+#, elixir-autogen, elixir-format
+msgid "Finished"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:379
+#, elixir-autogen, elixir-format
+msgid "Finished after the run had stopped with no single output to go on along: left stopped, not run again"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:375
+#, elixir-autogen, elixir-format
+msgid "Finished after the run had stopped: its answer went on, not run again"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:520
+#, elixir-autogen, elixir-format
+msgid "Finished in the last 24 hours"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1391
+#, elixir-autogen, elixir-format
+msgid "Fit to screen (F)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:457
+#, elixir-autogen, elixir-format
+msgid "Fix these first: %{problems}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:250
+#, elixir-autogen, elixir-format
+msgid "For %{minutes} min"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:159
+#, elixir-autogen, elixir-format
+msgid "For each"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:188
+#, elixir-autogen, elixir-format
+msgid "Friday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:330
+#, elixir-autogen, elixir-format
+msgid "HTTP request"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:647
+#, elixir-autogen, elixir-format
+msgid "Hand the item on unchanged"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:351
+#, elixir-autogen, elixir-format
+msgid "Headers"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:86
+#, elixir-autogen, elixir-format
+msgid "Held: %{count} waiting for a person, the limit is %{cap}"
+msgid_plural "Held: %{count} waiting for a person, the limit is %{cap}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:633
+#, elixir-autogen, elixir-format
+msgid "Held: the run is paused. \"Step\" runs it, or edit what it will get first."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:80
+#, elixir-autogen, elixir-format
+msgid "Held: the workflow is archived"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:83
+#, elixir-autogen, elixir-format
+msgid "Held: the workflow is switched off"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2038
+#, elixir-autogen, elixir-format
+msgid "Hold the queue when this many wait for a person"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:269
+#, elixir-autogen, elixir-format
+msgid "Holds the item for a while."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:271
+#, elixir-autogen, elixir-format
+msgid "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:77
+#, elixir-autogen, elixir-format
+msgid "If"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2181
+#, elixir-autogen, elixir-format
+msgid "In a batch, on a schedule"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1639
+#, elixir-autogen, elixir-format
+msgid "In a batch: %{schedule}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2227
+#, elixir-autogen, elixir-format
+msgid "Include it: also everything already there"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:208
+#, elixir-autogen, elixir-format
+msgid "Indexes each new Instagram picture for search: a structured description, tags, the text in the image and an embedding, kept as one index record per media item (a video is read from its poster frame)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:206
+#, elixir-autogen, elixir-format
+msgid "Indexing pipeline"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1818
+#: lib/phoenix_kit_automation/web/run_live.ex:677
+#, elixir-autogen, elixir-format
+msgid "Input"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:663
+#, elixir-autogen, elixir-format
+msgid "Input (the item it gets)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:677
+#, elixir-autogen, elixir-format
+msgid "Input (what it will get)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:255
+#, elixir-autogen, elixir-format
+msgid "Inspect"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:537
+#, elixir-autogen, elixir-format
+msgid "Inspector"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:143
+#, elixir-autogen, elixir-format
+msgid "Instagram judging"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:244
+#, elixir-autogen, elixir-format
+msgid "Into %{collection}, key %{key}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:310
+#, elixir-autogen, elixir-format
+msgid "It no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2167
+#, elixir-autogen, elixir-format
+msgid "It runs only when someone starts it: Run test here, or Run on the workflows page. To run by itself, replace it with a schedule or another trigger."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:71
+#, elixir-autogen, elixir-format
+msgid "Item (JSON)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:297
+#, elixir-autogen, elixir-format
+msgid "Its failure already went on along the error output. Run again from here as a new run instead."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:155
+#, elixir-autogen, elixir-format
+msgid "Judge the picture"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:277
+#, elixir-autogen, elixir-format
+msgid "Just finished"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2071
+#, elixir-autogen, elixir-format
+msgid "Keep finished runs for (days)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:216
+#, elixir-autogen, elixir-format
+msgid "Keep from each"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:365
+#, elixir-autogen, elixir-format
+msgid "Keeps a result under a collection and key (replacing the previous one)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:367
+#, elixir-autogen, elixir-format
+msgid "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation → Records."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:384
+#: lib/phoenix_kit_automation/web/records_live.ex:89
+#, elixir-autogen, elixir-format
+msgid "Key"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1809
+#, elixir-autogen, elixir-format
+msgid "Last test run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:108
+#, elixir-autogen, elixir-format
+msgid "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:104
+#, elixir-autogen, elixir-format
+msgid "Lets the item through only when the rules hold; others leave by \"dropped\"."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:175
+#, elixir-autogen, elixir-format
+msgid "List"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:516
+#, elixir-autogen, elixir-format
+msgid "Live"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:127
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:25
+#, elixir-autogen, elixir-format
+msgid "Live threads"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2085
+#, elixir-autogen, elixir-format
+msgid "Load"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:117
+#: lib/phoenix_kit_automation/web/runs_live.ex:191
+#, elixir-autogen, elixir-format
+msgid "Load older"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:539
+#, elixir-autogen, elixir-format
+msgid "Log (%{count})"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:46
+#, elixir-autogen, elixir-format
+msgid "Logic"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1404
+#, elixir-autogen, elixir-format
+msgid "Make the current draft the running version"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:93
+#: lib/phoenix_kit_automation/nodes/builtin.ex:121
+#, elixir-autogen, elixir-format
+msgid "Match"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:224
+#, elixir-autogen, elixir-format
+msgid "Merge"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:321
+#, elixir-autogen, elixir-format
+msgid "Message"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:345
+#, elixir-autogen, elixir-format
+msgid "Method"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:69
+#, elixir-autogen, elixir-format
+msgid "Minute hour day month weekday, e.g. 0 3 * * * for 03:00 every night."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:279
+#, elixir-autogen, elixir-format
+msgid "Minutes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:184
+#, elixir-autogen, elixir-format
+msgid "Monday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1785
+#: lib/phoenix_kit_automation/web/workflows_live.ex:570
+#, elixir-autogen, elixir-format
+msgid "More"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2035
+#, elixir-autogen, elixir-format
+msgid "More runs wait in the queue. A run at a Wait keeps its place; one waiting for a person's approval doesn't, and goes on as soon as someone answers."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1724
+#: lib/phoenix_kit_automation/web/editor_live.ex:2024
+#: lib/phoenix_kit_automation/web/editor_live.ex:2025
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:658
+#, elixir-autogen, elixir-format
+msgid "Name (the template's when empty)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:150
+#: lib/phoenix_kit_automation/templates.ex:213
+#, elixir-autogen, elixir-format
+msgid "New Instagram media"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:457
+#: lib/phoenix_kit_automation/web/workflows_live.ex:625
+#: lib/phoenix_kit_automation/web/workflows_live.ex:630
+#: lib/phoenix_kit_automation/web/workflows_live.ex:645
+#, elixir-autogen, elixir-format
+msgid "New workflow"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:598
+#, elixir-autogen, elixir-format
+msgid "No item has reached this node yet."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:599
+#, elixir-autogen, elixir-format
+msgid "No item reached this node in this run."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:286
+#, elixir-autogen, elixir-format
+msgid "No new run starts while %{count} waits for a person: the limit is %{cap} (Settings in the editor)."
+msgid_plural "No new run starts while %{count} wait for a person: the limit is %{cap} (Settings in the editor)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:75
+#, elixir-autogen, elixir-format
+msgid "No records yet"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:274
+#, elixir-autogen, elixir-format
+msgid "No rules yet"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:187
+#, elixir-autogen, elixir-format
+msgid "No runs match."
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:220
+#, elixir-autogen, elixir-format
+msgid "No trigger leads to %{source}, so %{node} would wait for it forever. Connect it or remove it"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:504
+#, elixir-autogen, elixir-format
+msgid "No trigger yet"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:453
+#, elixir-autogen, elixir-format
+msgid "No workflows yet"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:131
+#, elixir-autogen, elixir-format
+msgid "Node id %{id} is missing or used twice"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1379
+#: lib/phoenix_kit_automation/web/editor_live.ex:1435
+#, elixir-autogen, elixir-format
+msgid "Nodes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2078
+#, elixir-autogen, elixir-format
+msgid "None yet: switching on or a test run saves one."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:97
+#, elixir-autogen, elixir-format
+msgid "Not a list: %{value}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:289
+#: lib/phoenix_kit_automation/web/fields.ex:295
+#, elixir-autogen, elixir-format
+msgid "Not a valid value"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:306
+#, elixir-autogen, elixir-format
+msgid "Not possible while it is %{status}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:755
+#, elixir-autogen, elixir-format
+msgid "Not saved: “%{value}” isn't a whole number above 0. Empty means %{default}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:748
+#, elixir-autogen, elixir-format
+msgid "Not saved: “%{value}” isn't an amount above 0 (such as 0.50). Empty means no limit."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:341
+#, elixir-autogen, elixir-format
+msgid "Not valid JSON: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1788
+#, elixir-autogen, elixir-format
+msgid "Note"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:624
+#, elixir-autogen, elixir-format
+msgid "Note (optional)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:639
+#, elixir-autogen, elixir-format
+msgid "Nothing archived"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1915
+#, elixir-autogen, elixir-format
+msgid "Nothing has arrived yet."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:222
+#, elixir-autogen, elixir-format
+msgid "Nothing is running right now"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2112
+#, elixir-autogen, elixir-format
+msgid "Nothing: the workflow is ready."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:157
+#, elixir-autogen, elixir-format
+msgid "Now: %{running} running · %{waiting} waiting for a person · %{queued} queued"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:194
+#: lib/phoenix_kit_automation/web/workflows_live.ex:402
+#, elixir-autogen, elixir-format
+msgid "Off"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2067
+#, elixir-autogen, elixir-format
+msgid "Off by default: every run is kept. When ticked, done, failed and cancelled runs older than the days below are deleted with their steps, within the hour. What the workflow saved stays."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:223
+#: lib/phoenix_kit_automation/web/workflows_live.ex:400
+#, elixir-autogen, elixir-format
+msgid "On"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:48
+#, elixir-autogen, elixir-format
+msgid "On a schedule"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:167
+#, elixir-autogen, elixir-format
+msgid "On the schedule %{line}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2215
+#, elixir-autogen, elixir-format
+msgid "On the site's clock (%{zone}), set in Settings."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2216
+#, elixir-autogen, elixir-format
+msgid "On the site's clock, set in Settings."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:121
+#, elixir-autogen, elixir-format
+msgid "One per line"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:140
+#, elixir-autogen, elixir-format
+msgid "One per line: %{example}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:41
+#, elixir-autogen, elixir-format
+msgid "Only http and https addresses can be called"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1634
+#, elixir-autogen, elixir-format
+msgid "Only when someone starts it"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1423
+#, elixir-autogen, elixir-format
+msgid "Open Nodes and add a trigger to begin."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1966
+#, elixir-autogen, elixir-format
+msgid "Open in inspector"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:73
+#, elixir-autogen, elixir-format
+msgid "Operate runs"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:48
+#, elixir-autogen, elixir-format
+msgid "Other"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1762
+#: lib/phoenix_kit_automation/web/editor_live.ex:1819
+#, elixir-autogen, elixir-format
+msgid "Output"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:680
+#, elixir-autogen, elixir-format
+msgid "Output → next nodes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:648
+#, elixir-autogen, elixir-format
+msgid "Pass on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1970
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:259
+#: lib/phoenix_kit_automation/web/run_live.ex:490
+#, elixir-autogen, elixir-format
+msgid "Pause"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:207
+#, elixir-autogen, elixir-format
+msgid "Pause running"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:215
+#, elixir-autogen, elixir-format
+msgid "Pause running leaves queued runs alone: they start as slots free up. Switching their workflow off holds those a trigger started; one started by hand starts all the same."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:589
+#, elixir-autogen, elixir-format
+msgid "Pause the run when an item reaches this node"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:216
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:187
+#: lib/phoenix_kit_automation/web/run_live.ex:363
+#, elixir-autogen, elixir-format
+msgid "Paused"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:367
+#, elixir-autogen, elixir-format
+msgid "Paused at a breakpoint"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:206
+#, elixir-autogen, elixir-format
+msgid "Pauses the runs going now. Queued runs still start as slots free up. Switching a workflow off holds those a trigger started."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:132
+#, elixir-autogen, elixir-format
+msgid "Picks a branch by a value: the first case equal to it, else \"other\"."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1405
+#, elixir-autogen, elixir-format
+msgid "Publish changes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:453
+#, elixir-autogen, elixir-format
+msgid "Put at least one node between \"For each\" and \"Collect\""
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:355
+#, elixir-autogen, elixir-format
+msgid "Put the answer in"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:210
+#, elixir-autogen, elixir-format
+msgid "Put the list in"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:398
+#, elixir-autogen, elixir-format
+msgid "Put the record id in"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:299
+#, elixir-autogen, elixir-format
+msgid "Question"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:215
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:191
+#, elixir-autogen, elixir-format
+msgid "Queued"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:145
+#, elixir-autogen, elixir-format
+msgid "Rates each new Instagram picture on eight photography criteria. A clear pass becomes a BANK candidate, a borderline one waits for a person, the rest are kept as rejected."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:155
+#, elixir-autogen, elixir-format
+msgid "Re-run from %{node}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:231
+#, elixir-autogen, elixir-format
+msgid "Read text"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:134
+#, elixir-autogen, elixir-format
+msgid "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:217
+#, elixir-autogen, elixir-format
+msgid "Ready"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:106
+#, elixir-autogen, elixir-format
+msgid "Record"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:163
+#: lib/phoenix_kit_automation/web/records_live.ex:15
+#, elixir-autogen, elixir-format
+msgid "Records"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1385
+#, elixir-autogen, elixir-format
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1909
+#, elixir-autogen, elixir-format
+msgid "Refresh"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:627
+#, elixir-autogen, elixir-format
+msgid "Reject"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:183
+#, elixir-autogen, elixir-format
+msgid "Rejected"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:263
+#, elixir-autogen, elixir-format
+msgid "Remove"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:195
+#, elixir-autogen, elixir-format
+msgid "Remove rule"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2085
+#, elixir-autogen, elixir-format
+msgid "Replace the draft with this version? Undo brings the draft back."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:591
+#: lib/phoenix_kit_automation/web/workflows_live.ex:593
+#, elixir-autogen, elixir-format
+msgid "Restore"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1764
+#, elixir-autogen, elixir-format
+msgid "Result name"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1976
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:265
+#: lib/phoenix_kit_automation/web/run_live.ex:496
+#, elixir-autogen, elixir-format
+msgid "Resume"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:210
+#, elixir-autogen, elixir-format
+msgid "Resume all"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:364
+#, elixir-autogen, elixir-format
+msgid "Resumed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:369
+#, elixir-autogen, elixir-format
+msgid "Retried"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:642
+#, elixir-autogen, elixir-format
+msgid "Retry"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:90
+#: lib/phoenix_kit_automation/nodes/builtin.ex:118
+#, elixir-autogen, elixir-format
+msgid "Rules"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:152
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:281
+#: lib/phoenix_kit_automation/web/run_live.ex:41
+#: lib/phoenix_kit_automation/web/run_live.ex:476
+#: lib/phoenix_kit_automation/web/runs_live.ex:163
+#, elixir-autogen, elixir-format
+msgid "Run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:232
+#: lib/phoenix_kit_automation/web/runs_live.ex:175
+#, elixir-autogen, elixir-format
+msgid "Run %{id}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:406
+#, elixir-autogen, elixir-format
+msgid "Run a workflow"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:503
+#, elixir-autogen, elixir-format
+msgid "Run again"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:658
+#, elixir-autogen, elixir-format
+msgid "Run again from here"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:359
+#, elixir-autogen, elixir-format
+msgid "Run created"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:673
+#, elixir-autogen, elixir-format
+msgid "Run from here as a new run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:538
+#, elixir-autogen, elixir-format
+msgid "Run input"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:26
+#, elixir-autogen, elixir-format
+msgid "Run it by hand: Run test in the editor, with an item you type or pick, or Run on the workflows page."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1958
+#, elixir-autogen, elixir-format
+msgid "Run test"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:492
+#, elixir-autogen, elixir-format
+msgid "Run the next ready node only"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:214
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:183
+#, elixir-autogen, elixir-format
+msgid "Running"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1357
+#, elixir-autogen, elixir-format
+msgid "Running version damaged"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:139
+#: lib/phoenix_kit_automation/web/runs_live.ex:21
+#: lib/phoenix_kit_automation/web/workflows_live.ex:548
+#: lib/phoenix_kit_automation/web/workflows_live.ex:550
+#: lib/phoenix_kit_automation/web/workflows_live.ex:595
+#: lib/phoenix_kit_automation/web/workflows_live.ex:597
+#, elixir-autogen, elixir-format
+msgid "Runs"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:223
+#, elixir-autogen, elixir-format
+msgid "Runs appear here the moment a trigger starts one."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2032
+#, elixir-autogen, elixir-format
+msgid "Runs at once"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1897
+#, elixir-autogen, elixir-format
+msgid "Runs the draft as it is now with one item, and colours each node on the canvas as it goes. Click a node to see what it got and gave."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:161
+#, elixir-autogen, elixir-format
+msgid "Runs what follows once per element of a list (until a Collect)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:400
+#, elixir-autogen, elixir-format
+msgid "Runs whenever its trigger fires"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:189
+#, elixir-autogen, elixir-format
+msgid "Saturday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2239
+#: lib/phoenix_kit_automation/web/run_live.ex:671
+#, elixir-autogen, elixir-format
+msgid "Save"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:671
+#, elixir-autogen, elixir-format
+msgid "Save and retry"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:363
+#, elixir-autogen, elixir-format
+msgid "Save record"
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:243
+#, elixir-autogen, elixir-format
+msgid "Save to the index"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:670
+#, elixir-autogen, elixir-format
+msgid "Saving…"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:143
+#, elixir-autogen, elixir-format
+msgid "Scheduled %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:78
+#, elixir-autogen, elixir-format
+msgid "Sends the item to true or false by rules."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:250
+#, elixir-autogen, elixir-format
+msgid "Set fields"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1399
+#, elixir-autogen, elixir-format
+msgid "Settings"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:665
+#, elixir-autogen, elixir-format
+msgid "Settings for this step"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:678
+#, elixir-autogen, elixir-format
+msgid "Settings it ran with"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:189
+#, elixir-autogen, elixir-format
+msgid "Showing the newest %{count} run."
+msgid_plural "Showing the newest %{count} runs."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:115
+#, elixir-autogen, elixir-format
+msgid "Showing the newest %{shown} of %{count} record."
+msgid_plural "Showing the newest %{shown} of %{count} records."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:651
+#, elixir-autogen, elixir-format
+msgid "Skip"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2226
+#, elixir-autogen, elixir-format
+msgid "Skip it: only what arrives from now on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:222
+#: lib/phoenix_kit_automation/web/run_live.ex:370
+#, elixir-autogen, elixir-format
+msgid "Skipped"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:502
+#, elixir-autogen, elixir-format
+msgid "Start a new run with the same input and version"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:564
+#, elixir-autogen, elixir-format
+msgid "Start a run of the draft now, with an empty item (it was never switched on)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:564
+#, elixir-autogen, elixir-format
+msgid "Start a run of the version it runs now, with an empty item"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:24
+#, elixir-autogen, elixir-format
+msgid "Start by hand"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:648
+#, elixir-autogen, elixir-format
+msgid "Start from"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:75
+#, elixir-autogen, elixir-format
+msgid "Start, pause, step, retry, skip, edit and approve. Editing a step can send any stored file to an AI provider"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:360
+#: lib/phoenix_kit_automation/web/runs_live.ex:166
+#, elixir-autogen, elixir-format
+msgid "Started"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:502
+#: lib/phoenix_kit_automation/web/run_live.ex:657
+#: lib/phoenix_kit_automation/web/run_live.ex:673
+#, elixir-autogen, elixir-format
+msgid "Starting…"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:50
+#, elixir-autogen, elixir-format
+msgid "Starts a run at the times a cron expression names, in the site's time zone (Settings)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:54
+#, elixir-autogen, elixir-format
+msgid "Starts a run by itself at the times the cron line names, on the site's clock (Settings → time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:30
+#, elixir-autogen, elixir-format
+msgid "Starts a run only when someone presses Run test in the editor (the run starts with the item typed or picked there, as JSON) or Run on the workflow's card on the workflows page (the run starts with an empty item). Use it for workflows you start by hand, or while building one."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:408
+#, elixir-autogen, elixir-format
+msgid "Starts another workflow with this item (and does not wait for it)."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:410
+#, elixir-autogen, elixir-format
+msgid "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish. A workflow may start itself (to page through a list, say); a chain of runs started this way stops at 10 deep, with the 11th failing. A run a person starts begins a new count."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:505
+#, elixir-autogen, elixir-format
+msgid "Starts on: %{triggers}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:165
+#: lib/phoenix_kit_automation/web/workflows_live.ex:574
+#, elixir-autogen, elixir-format
+msgid "Status"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1973
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:262
+#: lib/phoenix_kit_automation/web/run_live.ex:493
+#, elixir-autogen, elixir-format
+msgid "Step"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:365
+#, elixir-autogen, elixir-format
+msgid "Stepped one node"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:650
+#, elixir-autogen, elixir-format
+msgid "Stop the item here"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:323
+#: lib/phoenix_kit_automation/web/stored_words.ex:15
+#, elixir-autogen, elixir-format
+msgid "Stopped"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:13
+#, elixir-autogen, elixir-format
+msgid "Stopped by a Fail node"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:287
+#, elixir-autogen, elixir-format
+msgid "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:402
+#, elixir-autogen, elixir-format
+msgid "Stops starting new runs; runs already going carry on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:308
+#, elixir-autogen, elixir-format
+msgid "Stops the run as failed, with a message."
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:183
+#, elixir-autogen, elixir-format
+msgid "Sunday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:130
+#, elixir-autogen, elixir-format
+msgid "Switch"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1407
+#, elixir-autogen, elixir-format
+msgid "Switch off"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1402
+#: lib/phoenix_kit_automation/web/editor_live.ex:2239
+#, elixir-autogen, elixir-format
+msgid "Switch on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1494
+#, elixir-autogen, elixir-format
+msgid "Switch on: when should it run?"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:449
+#, elixir-autogen, elixir-format
+msgid "Switched on. Triggers now run this version."
+msgstr ""
+
+#: lib/phoenix_kit_automation/templates.ex:226
+#, elixir-autogen, elixir-format
+msgid "Tags"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:163
+#, elixir-autogen, elixir-format
+msgid "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1396
+#, elixir-autogen, elixir-format
+msgid "Test"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:39
+#, elixir-autogen, elixir-format
+msgid "Test item (JSON)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1895
+#: lib/phoenix_kit_automation/web/stored_words.ex:139
+#, elixir-autogen, elixir-format
+msgid "Test run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1906
+#, elixir-autogen, elixir-format
+msgid "Test with one of %{trigger}'s latest items"
+msgstr ""
+
+#: lib/phoenix_kit_automation/editing.ex:111
+#, elixir-autogen, elixir-format
+msgid "That connection would make a loop. Use \"For each\" to repeat work."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:291
+#, elixir-autogen, elixir-format
+msgid "That didn't work. The server log says what kind of failure it was."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:267
+#, elixir-autogen, elixir-format
+msgid "That didn't work: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/editing.ex:75
+#, elixir-autogen, elixir-format
+msgid "That node is no longer on the canvas; refresh and try again."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:321
+#, elixir-autogen, elixir-format
+msgid "That node isn't in this run's version."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:26
+#, elixir-autogen, elixir-format
+msgid "That run doesn't exist."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:70
+#, elixir-autogen, elixir-format
+msgid "That run was deleted."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1618
+#, elixir-autogen, elixir-format
+msgid "That schedule isn't valid."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:176
+#, elixir-autogen, elixir-format
+msgid "That step no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1999
+#, elixir-autogen, elixir-format
+msgid "That version's saved graph is damaged: not loaded."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:33
+#, elixir-autogen, elixir-format
+msgid "That workflow doesn't exist."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:106
+#, elixir-autogen, elixir-format
+msgid "The address answered with HTTP %{status}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:44
+#, elixir-autogen, elixir-format
+msgid "The address is missing or not valid"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:33
+#, elixir-autogen, elixir-format
+msgid "The address points into this server's own network, which the HTTP node may not call"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:79
+#, elixir-autogen, elixir-format
+msgid "The address redirected from https to plain http, which is not followed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:76
+#, elixir-autogen, elixir-format
+msgid "The address redirected more than three times"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:38
+#, elixir-autogen, elixir-format
+msgid "The address's host name does not resolve"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:92
+#, elixir-autogen, elixir-format
+msgid "The call failed: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:171
+#: lib/phoenix_kit_automation/web/editor_live.ex:549
+#, elixir-autogen, elixir-format
+msgid "The change could not be saved: the workflow may have been deleted."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:163
+#, elixir-autogen, elixir-format
+msgid "The change could not be saved: the workflow's saved graph is damaged."
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:280
+#, elixir-autogen, elixir-format
+msgid "The connections form a loop; use \"For each\" to repeat work"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:545
+#, elixir-autogen, elixir-format
+msgid "The item the run started with"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1948
+#, elixir-autogen, elixir-format
+msgid "The item, as JSON"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1805
+#, elixir-autogen, elixir-format
+msgid "The module that provides %{type} isn't installed or is switched off."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:95
+#, elixir-autogen, elixir-format
+msgid "The node answered on an output it does not have: %{port}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:100
+#, elixir-autogen, elixir-format
+msgid "The node crashed: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:27
+#, elixir-autogen, elixir-format
+msgid "The node failed. The reason was not recorded in words."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:24
+#, elixir-autogen, elixir-format
+msgid "The node failed. The server log says what kind of failure it was."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:85
+#, elixir-autogen, elixir-format
+msgid "The node returned something that is not a result"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:103
+#, elixir-autogen, elixir-format
+msgid "The node threw: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:21
+#, elixir-autogen, elixir-format
+msgid "The node took too long"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:62
+#, elixir-autogen, elixir-format
+msgid "The record's collection came out empty"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:59
+#, elixir-autogen, elixir-format
+msgid "The record's key came out empty"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:87
+#, elixir-autogen, elixir-format
+msgid "The run passed its deadline"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:109
+#, elixir-autogen, elixir-format
+msgid "The run spent more than its budget of $%{amount}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:107
+#, elixir-autogen, elixir-format
+msgid "The run that wrote it"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2109
+#, elixir-autogen, elixir-format
+msgid "The running version's saved graph is damaged: nothing starts from it until the draft is published."
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:88
+#, elixir-autogen, elixir-format
+msgid "The saved graph is damaged"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:325
+#, elixir-autogen, elixir-format
+msgid "The saved graph is damaged and cannot be run."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:252
+#, elixir-autogen, elixir-format
+msgid "The step changed meanwhile (it is %{status}); nothing was saved."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:47
+#, elixir-autogen, elixir-format
+msgid "The step stopped answering (its worker was lost)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:822
+#, elixir-autogen, elixir-format
+msgid "The test item isn't valid JSON."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1090
+#, elixir-autogen, elixir-format
+msgid "The trigger failed. The server log says what kind of failure it was."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1093
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1076
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it crashed. The server log says what kind of failure it was."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1068
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it crashed: %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1069
+#, elixir-autogen, elixir-format
+msgid "The trigger failed: it threw %{reason}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:302
+#, elixir-autogen, elixir-format
+msgid "The trigger has already started this item again, in a newer run."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2162
+#, elixir-autogen, elixir-format
+msgid "The trigger is %{trigger}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:328
+#, elixir-autogen, elixir-format
+msgid "The trigger this run started from is not in that version."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:322
+#, elixir-autogen, elixir-format
+msgid "The version it ran is gone."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:53
+#, elixir-autogen, elixir-format
+msgid "The workflow has no trigger"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:196
+#, elixir-autogen, elixir-format
+msgid "The workflow needs a trigger: what starts it (by hand, a schedule, an event)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:203
+#, elixir-autogen, elixir-format
+msgid "The workflow no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:50
+#, elixir-autogen, elixir-format
+msgid "The workflow to run does not exist"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:65
+#, elixir-autogen, elixir-format
+msgid "The workflow to run has never been switched on (or is archived)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:70
+#, elixir-autogen, elixir-format
+msgid "The workflow's saved graph is damaged"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:82
+#, elixir-autogen, elixir-format
+msgid "The workflow's version has no such trigger"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:67
+#, elixir-autogen, elixir-format
+msgid "The workflow's version is gone"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:319
+#, elixir-autogen, elixir-format
+msgid "This is where the run starts: use Run again, at the top, for the whole run."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:52
+#, elixir-autogen, elixir-format
+msgid "This item already has a run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:73
+#, elixir-autogen, elixir-format
+msgid "This kind of node is not installed"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:56
+#, elixir-autogen, elixir-format
+msgid "This node only starts runs; it has nothing to run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:314
+#, elixir-autogen, elixir-format
+msgid "This node runs once per item of a \"For each\": run again from the For each instead."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1767
+#, elixir-autogen, elixir-format
+msgid "This step adds its result to the item under this name; later steps read its fields as %{example}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:636
+#, elixir-autogen, elixir-format
+msgid "This trigger has nothing to fetch; type a test item instead."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1423
+#, elixir-autogen, elixir-format
+msgid "This workflow has no nodes yet."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1319
+#, elixir-autogen, elixir-format
+msgid "This workflow was changed elsewhere; showing the latest."
+msgstr ""
+
+#: lib/phoenix_kit_automation/editing.ex:84
+#, elixir-autogen, elixir-format
+msgid "Those two are already connected."
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:187
+#, elixir-autogen, elixir-format
+msgid "Thursday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1388
+#, elixir-autogen, elixir-format
+msgid "Tidy the layout"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2111
+#, elixir-autogen, elixir-format
+msgid "To fix before switching on"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:167
+#, elixir-autogen, elixir-format
+msgid "Took"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1369
+#, elixir-autogen, elixir-format
+msgid "Trigger held back"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:45
+#, elixir-autogen, elixir-format
+msgid "Triggers"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2096
+#, elixir-autogen, elixir-format
+msgid "Triggers held back"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:655
+#, elixir-autogen, elixir-format
+msgid "Try changes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2058
+#, elixir-autogen, elixir-format
+msgid "Try failed items again"
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:185
+#, elixir-autogen, elixir-format
+msgid "Tuesday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:253
+#, elixir-autogen, elixir-format
+msgid "Two triggers reach this step by different inputs; a run starts from one trigger, so the step would wait for the other forever. Give each trigger its own path"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1943
+#, elixir-autogen, elixir-format
+msgid "Type the item this run starts with below, as JSON."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:350
+#, elixir-autogen, elixir-format
+msgid "URL"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1382
+#, elixir-autogen, elixir-format
+msgid "Undo (Ctrl+Z)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/graph.ex:140
+#, elixir-autogen, elixir-format
+msgid "Unknown node type %{type} (is its module installed?)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:104
+#, elixir-autogen, elixir-format
+msgid "Unknown type %{type}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/records_live.ex:91
+#, elixir-autogen, elixir-format
+msgid "Updated"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1799
+#, elixir-autogen, elixir-format
+msgid "Use earlier results in text fields:"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:146
+#, elixir-autogen, elixir-format
+msgid "Value"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1779
+#, elixir-autogen, elixir-format
+msgid "Values from the last test run. Click a name to copy it."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2077
+#, elixir-autogen, elixir-format
+msgid "Versions"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:268
+#, elixir-autogen, elixir-format
+msgid "Wait"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/helpers.ex:218
+#, elixir-autogen, elixir-format
+msgid "Waiting"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:68
+#, elixir-autogen, elixir-format
+msgid "Waiting for a free slot"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/runs_live.ex:151
+#, elixir-autogen, elixir-format
+msgid "Waiting for a person"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:197
+#, elixir-autogen, elixir-format
+msgid "Waits for every element of the For each and puts the results in a list."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:225
+#, elixir-autogen, elixir-format
+msgid "Waits for every incoming branch and combines what arrived."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:631
+#, elixir-autogen, elixir-format
+msgid "Waits until %{time}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:227
+#, elixir-autogen, elixir-format
+msgid "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side."
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:285
+#, elixir-autogen, elixir-format
+msgid "Waits until someone approves or rejects the item on the run's page."
+msgstr ""
+
+#: lib/phoenix_kit_automation/cron.ex:186
+#, elixir-autogen, elixir-format
+msgid "Wednesday"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:42
+#, elixir-autogen, elixir-format
+msgid "What a test run starts with."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2029
+#, elixir-autogen, elixir-format
+msgid "What it does"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:659
+#, elixir-autogen, elixir-format
+msgid "What it does (optional)"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1771
+#, elixir-autogen, elixir-format
+msgid "What the next step gets"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2221
+#, elixir-autogen, elixir-format
+msgid "What's already there"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:64
+#, elixir-autogen, elixir-format
+msgid "When"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2059
+#, elixir-autogen, elixir-format
+msgid "When a run fails, its item may start a run again the next time the trigger offers it (a trigger that selects \"not done yet\" items offers it again; one that only moves forward does not), up to three runs per item. The failed runs kept are what is counted: while finished runs are not deleted (below, the default), an item that failed three times is not tried again. With deletion on, a failed run older than the days kept no longer counts."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1494
+#: lib/phoenix_kit_automation/web/editor_live.ex:1713
+#, elixir-autogen, elixir-format
+msgid "When it runs"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2041
+#, elixir-autogen, elixir-format
+msgid "While this many runs wait for an approval, no new run starts until someone answers. Runs already going may still reach it."
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:116
+#: lib/phoenix_kit_automation/nodes/builtin.ex:420
+#: lib/phoenix_kit_automation/web/editor_live.ex:2021
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:197
+#: lib/phoenix_kit_automation/web/runs_live.ex:164
+#, elixir-autogen, elixir-format
+msgid "Workflow"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:103
+#: lib/phoenix_kit_automation/web/workflows_live.ex:19
+#: lib/phoenix_kit_automation/web/workflows_live.ex:466
+#, elixir-autogen, elixir-format
+msgid "Workflows"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:114
+#, elixir-autogen, elixir-format
+msgid "Workflows started each other more than %{depth} deep; is one starting itself?"
+msgstr ""
+
+#: lib/phoenix_kit_automation.ex:60
+#, elixir-autogen, elixir-format
+msgid "Workflows: see them and their runs"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:146
+#, elixir-autogen, elixir-format
+msgid "You can look at this workflow but not change it."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:284
+#, elixir-autogen, elixir-format
+msgid "You can watch runs but not operate them."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1868
+#, elixir-autogen, elixir-format
+msgid "[%{count} item]"
+msgid_plural "[%{count} items]"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/json.ex:41
+#, elixir-autogen, elixir-format
+msgid "a number is too large"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2136
+#, elixir-autogen, elixir-format
+msgid "a while"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1801
+#, elixir-autogen, elixir-format
+msgid "and the item's own fields, e.g. %{example}."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:613
+#, elixir-autogen, elixir-format
+msgid "attempt %{number}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:612
+#, elixir-autogen, elixir-format
+msgid "element %{number}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2209
+#, elixir-autogen, elixir-format
+msgid "every %{input} hours"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:252
+#, elixir-autogen, elixir-format
+msgid "its saved graph is damaged"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:255
+#, elixir-autogen, elixir-format
+msgid "its trigger is not in that version"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:423
+#, elixir-autogen, elixir-format
+msgid "needs the %{modules} module"
+msgid_plural "needs the %{modules} modules"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2045
+#, elixir-autogen, elixir-format
+msgid "no limit"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:163
+#, elixir-autogen, elixir-format
+msgid "re-run from %{node} of run %{run}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:482
+#, elixir-autogen, elixir-format
+msgid "re-run of an earlier run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2082
+#, elixir-autogen, elixir-format
+msgid "running"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:480
+#, elixir-autogen, elixir-format
+msgid "started %{time}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2153
+#, elixir-autogen, elixir-format
+msgid "starting it failed; see the server log"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/run_live.ex:486
+#, elixir-autogen, elixir-format
+msgid "stepping"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/stored_words.ex:129
+#, elixir-autogen, elixir-format
+msgid "the answer says it is %{encoding} but can't be read as that"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2150
+#, elixir-autogen, elixir-format
+msgid "the database could not be reached"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2147
+#: lib/phoenix_kit_automation/web/editor_live.ex:2152
+#, elixir-autogen, elixir-format
+msgid "the database refused the run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2146
+#, elixir-autogen, elixir-format
+msgid "the run could not be saved with this item"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2144
+#, elixir-autogen, elixir-format
+msgid "the running version has no trigger"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:264
+#, elixir-autogen, elixir-format
+msgid "the server log says what kind of failure it was"
+msgstr ""
+
+#: lib/phoenix_kit_automation/json.ex:33
+#, elixir-autogen, elixir-format
+msgid "the text ends too early"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2145
+#, elixir-autogen, elixir-format
+msgid "the trigger is not in the running version"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:251
+#, elixir-autogen, elixir-format
+msgid "the version it runs is gone"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2140
+#, elixir-autogen, elixir-format
+msgid "the version the workflow runs is missing"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:248
+#: lib/phoenix_kit_automation/web/workflows_live.ex:249
+#, elixir-autogen, elixir-format
+msgid "the workflow has no trigger"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2143
+#, elixir-autogen, elixir-format
+msgid "the workflow is missing"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:250
+#, elixir-autogen, elixir-format
+msgid "the workflow no longer exists"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:2142
+#, elixir-autogen, elixir-format
+msgid "the workflow's saved graph is damaged"
+msgstr ""
+
+#: lib/phoenix_kit_automation/json.ex:36
+#, elixir-autogen, elixir-format
+msgid "unexpected character at position %{position}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/json.ex:39
+#, elixir-autogen, elixir-format
+msgid "unexpected text at position %{position}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/nodes/builtin.ex:394
+#, elixir-autogen, elixir-format
+msgid "{{ item }} keeps the whole item."
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:307
+#, elixir-autogen, elixir-format
+msgctxt "field"
+msgid "description"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:306
+#, elixir-autogen, elixir-format
+msgctxt "field"
+msgid "name"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:762
+#: lib/phoenix_kit_automation/web/editor_live.ex:2039
+#, elixir-autogen, elixir-format
+msgctxt "no number given"
+msgid "never"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:763
+#: lib/phoenix_kit_automation/web/editor_live.ex:2051
+#, elixir-autogen, elixir-format
+msgctxt "no number given"
+msgid "none"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:234
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "contains"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:235
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "doesn't contain"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:237
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "ends with"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:239
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "exists"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:241
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is empty"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:244
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is false"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:240
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is missing"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:238
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is one of"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:243
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "is true"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:242
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "isn't empty"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:245
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "matches regex"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:236
+#, elixir-autogen, elixir-format
+msgctxt "operator"
+msgid "starts with"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:231
+#, elixir-autogen, elixir-format
+msgctxt "placeholder"
+msgid "item"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:69
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "approved"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:71
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "case %{number}"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:66
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "dropped"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:59
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "error"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:65
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "false"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:68
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "item"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:67
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "other"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:63
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "out"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:70
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "rejected"
+msgstr ""
+
+#: lib/phoenix_kit_automation/node_words.ex:64
+#, elixir-autogen, elixir-format
+msgctxt "port"
+msgid "true"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:141
+#: lib/phoenix_kit_automation/web/fields.ex:169
+#, elixir-autogen, elixir-format
+msgctxt "rule"
+msgid "field"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/fields.ex:141
+#: lib/phoenix_kit_automation/web/fields.ex:183
+#, elixir-autogen, elixir-format
+msgctxt "rule"
+msgid "value"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/editor_live.ex:1979
+#: lib/phoenix_kit_automation/web/live_threads_live.ex:269
+#: lib/phoenix_kit_automation/web/run_live.ex:499
+#, elixir-autogen, elixir-format
+msgctxt "run"
+msgid "Cancel"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:186
+#, elixir-autogen, elixir-format
+msgctxt "setting value"
+msgid "no"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/display.ex:186
+#, elixir-autogen, elixir-format
+msgctxt "setting value"
+msgid "yes"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:585
+#, elixir-autogen, elixir-format
+msgctxt "verb"
+msgid "Archive"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:563
+#: lib/phoenix_kit_automation/web/workflows_live.ex:567
+#, elixir-autogen, elixir-format
+msgctxt "verb"
+msgid "Run"
+msgstr ""
+
+#: lib/phoenix_kit_automation/web/workflows_live.ex:524
+#, elixir-autogen, elixir-format
+msgctxt "tile"
+msgid "Failed"
+msgstr ""
