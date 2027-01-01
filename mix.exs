@@ -26,7 +26,7 @@ defmodule PhoenixKitAutomation.MixProject do
   # `:phoenix_kit` must be listed: PhoenixKit.ModuleDiscovery only scans
   # applications whose .app file names it.
   def application do
-    [extra_applications: [:logger, :phoenix_kit]]
+    [extra_applications: [:logger, :gettext, :phoenix_kit]]
   end
 
   # The test repo is compiled only in :test, so the aliases that name it run there.
@@ -49,6 +49,8 @@ defmodule PhoenixKitAutomation.MixProject do
         # inside an alias.
         "cmd mix hex.audit",
         "quality.ci",
+        # A text changed in code must reach every catalogue.
+        "cmd mix gettext.extract --check-up-to-date",
         # `mix hex.publish` builds the docs: a broken reference fails here,
         # not in the middle of a release.
         "docs --warnings-as-errors"
@@ -93,6 +95,8 @@ defmodule PhoenixKitAutomation.MixProject do
       {:phoenix_live_view, "~> 1.1"},
       {:oban, "~> 2.20"},
       {:req, "~> 0.5"},
+      # The module's own catalogues (`PhoenixKitAutomation.Gettext`).
+      {:gettext, "~> 1.0"},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
@@ -122,7 +126,7 @@ defmodule PhoenixKitAutomation.MixProject do
         "GitHub" => @source_url,
         "Changelog" => "https://hexdocs.pm/phoenix_kit_automation/changelog.html"
       },
-      files: ~w(lib .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
+      files: ~w(lib priv .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 end

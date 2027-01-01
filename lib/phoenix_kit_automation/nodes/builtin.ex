@@ -6,6 +6,10 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
   `automation_nodes/0` (`PhoenixKitAutomation.Node`).
   """
 
+  # The node texts are marked, not translated: the registry caches these maps.
+  # `PhoenixKitAutomation.NodeWords` translates them where they are shown.
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
   import Ecto.Query
 
   alias PhoenixKitAutomation.{Condition, Crash, Engine, Log, Template}
@@ -17,31 +21,39 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
       # ── triggers ──
       %{
         key: "automation.manual",
-        name: "Start by hand",
+        name: gettext_noop("Start by hand"),
         description:
-          "Run it by hand: Run test in the editor, with an item you type or pick, or Run on the workflows page.",
+          gettext_noop(
+            "Run it by hand: Run test in the editor, with an item you type or pick, or Run on the workflows page."
+          ),
         details:
-          "Starts a run only when someone presses Run test in the editor (the run starts with the item typed or picked there, as JSON) or Run on the workflow's card on the workflows page (the run starts with an empty item). Use it for workflows you start by hand, or while building one.",
+          gettext_noop(
+            "Starts a run only when someone presses Run test in the editor (the run starts with the item typed or picked there, as JSON) or Run on the workflow's card on the workflows page (the run starts with an empty item). Use it for workflows you start by hand, or while building one."
+          ),
         category: "Triggers",
         icon: "hero-play",
         kind: :trigger,
         settings: [
           %{
             key: "sample",
-            label: "Test item (JSON)",
+            label: gettext_noop("Test item (JSON)"),
             type: :json,
             default: %{},
-            help: "What a test run starts with."
+            help: gettext_noop("What a test run starts with.")
           }
         ]
       },
       %{
         key: "automation.schedule",
-        name: "On a schedule",
+        name: gettext_noop("On a schedule"),
         description:
-          "Starts a run at the times a cron expression names, in the site's time zone (Settings).",
+          gettext_noop(
+            "Starts a run at the times a cron expression names, in the site's time zone (Settings)."
+          ),
         details:
-          "Starts a run by itself at the times the cron line names, on the site's clock (Settings \u2192 time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on.",
+          gettext_noop(
+            "Starts a run by itself at the times the cron line names, on the site's clock (Settings \u2192 time zone). The run starts with the fields you set here plus scheduled_at, the time it was due. Nothing comes from outside: add a node that fetches what the run should work on."
+          ),
         category: "Triggers",
         icon: "hero-clock",
         kind: :trigger,
@@ -49,22 +61,25 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "cron",
-            label: "When",
+            label: gettext_noop("When"),
             type: :cron,
             required: true,
             default: "0 3 * * *",
-            help: "Minute hour day month weekday, e.g. 0 3 * * * for 03:00 every night."
+            help:
+              gettext_noop("Minute hour day month weekday, e.g. 0 3 * * * for 03:00 every night.")
           },
-          %{key: "item", label: "Item (JSON)", type: :json, default: %{}}
+          %{key: "item", label: gettext_noop("Item (JSON)"), type: :json, default: %{}}
         ]
       },
       # ── logic ──
       %{
         key: "automation.if",
-        name: "If",
-        description: "Sends the item to true or false by rules.",
+        name: gettext_noop("If"),
+        description: gettext_noop("Sends the item to true or false by rules."),
         details:
-          "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open.",
+          gettext_noop(
+            "Checks the item against your rules and sends it out of true when they hold, out of false when they don't. Nothing is added to the item. Wire both sides, or the item stops on the side left open."
+          ),
         category: "Logic",
         icon: "hero-arrows-right-left",
         kind: :logic,
@@ -72,23 +87,27 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         output: :replace,
         run: {__MODULE__, :run_if},
         settings: [
-          %{key: "rules", label: "Rules", type: :conditions, default: []},
+          %{key: "rules", label: gettext_noop("Rules"), type: :conditions, default: []},
           %{
             key: "mode",
-            label: "Match",
+            label: gettext_noop("Match"),
             type: :select,
             default: "all",
-            options: [{"All rules", "all"}, {"Any rule", "any"}]
+            options: [{gettext_noop("All rules"), "all"}, {gettext_noop("Any rule"), "any"}]
           }
         ]
       },
       %{
         key: "automation.filter",
-        name: "Filter",
+        name: gettext_noop("Filter"),
         description:
-          "Lets the item through only when the rules hold; others leave by \"dropped\".",
+          gettext_noop(
+            "Lets the item through only when the rules hold; others leave by \"dropped\"."
+          ),
         details:
-          "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it.",
+          gettext_noop(
+            "Lets the item go on only when your rules hold. An item that fails them leaves through dropped (wire it to keep track of them) and the run ends there for it."
+          ),
         category: "Logic",
         icon: "hero-funnel",
         kind: :logic,
@@ -96,22 +115,25 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         output: :replace,
         run: {__MODULE__, :run_filter},
         settings: [
-          %{key: "rules", label: "Rules", type: :conditions, default: []},
+          %{key: "rules", label: gettext_noop("Rules"), type: :conditions, default: []},
           %{
             key: "mode",
-            label: "Match",
+            label: gettext_noop("Match"),
             type: :select,
             default: "all",
-            options: [{"All rules", "all"}, {"Any rule", "any"}]
+            options: [{gettext_noop("All rules"), "all"}, {gettext_noop("Any rule"), "any"}]
           }
         ]
       },
       %{
         key: "automation.switch",
-        name: "Switch",
-        description: "Picks a branch by a value: the first case equal to it, else \"other\".",
+        name: gettext_noop("Switch"),
+        description:
+          gettext_noop("Picks a branch by a value: the first case equal to it, else \"other\"."),
         details:
-          "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false.",
+          gettext_noop(
+            "Reads one value of the item and sends it out of the first case that equals it, else out of other. Use it for more than two ways, where If has only true and false."
+          ),
         category: "Logic",
         icon: "hero-queue-list",
         kind: :logic,
@@ -121,23 +143,26 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "value",
-            label: "Value",
+            label: gettext_noop("Value"),
             type: :template,
             required: true,
             placeholder: "{{ kind }}"
           },
-          %{key: "case1", label: "Case 1", type: :string},
-          %{key: "case2", label: "Case 2", type: :string},
-          %{key: "case3", label: "Case 3", type: :string},
-          %{key: "case4", label: "Case 4", type: :string}
+          %{key: "case1", label: gettext_noop("Case 1"), type: :string},
+          %{key: "case2", label: gettext_noop("Case 2"), type: :string},
+          %{key: "case3", label: gettext_noop("Case 3"), type: :string},
+          %{key: "case4", label: gettext_noop("Case 4"), type: :string}
         ]
       },
       %{
         key: "automation.for_each",
-        name: "For each",
-        description: "Runs what follows once per element of a list (until a Collect).",
+        name: gettext_noop("For each"),
+        description:
+          gettext_noop("Runs what follows once per element of a list (until a Collect)."),
         details:
-          "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list.",
+          gettext_noop(
+            "Takes a list from the item (for example a post's media) and runs the nodes after it once for each element, each as its own item. A Collect further on gathers the results back into one list."
+          ),
         category: "Logic",
         icon: "hero-arrow-path-rounded-square",
         kind: :logic,
@@ -147,49 +172,61 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "list",
-            label: "List",
+            label: gettext_noop("List"),
             type: :template,
             required: true,
             placeholder: "{{ media }}"
           },
-          %{key: "as", label: "Each element as", type: :string, default: "element"},
+          %{key: "as", label: gettext_noop("Each element as"), type: :string, default: "element"},
           %{
             key: "limit",
-            label: "At most",
+            label: gettext_noop("At most"),
             type: :integer,
             default: 1000,
             help:
-              "Elements past this many are left out; the step then says how many (dropped) on the run's page."
+              gettext_noop(
+                "Elements past this many are left out; the step then says how many (dropped) on the run's page."
+              )
           }
         ]
       },
       %{
         key: "automation.collect",
-        name: "Collect",
-        description: "Waits for every element of the For each and puts the results in a list.",
+        name: gettext_noop("Collect"),
+        description:
+          gettext_noop("Waits for every element of the For each and puts the results in a list."),
         details:
-          "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on.",
+          gettext_noop(
+            "Ends a For each: waits until every element has come through and puts their results in a list on one item, which then goes on."
+          ),
         category: "Logic",
         icon: "hero-inbox-stack",
         kind: :logic,
         output: :replace,
         run: {__MODULE__, :run_passthrough},
         settings: [
-          %{key: "field", label: "Put the list in", type: :string, default: "items"},
+          %{
+            key: "field",
+            label: gettext_noop("Put the list in"),
+            type: :string,
+            default: "items"
+          },
           %{
             key: "pick",
-            label: "Keep from each",
+            label: gettext_noop("Keep from each"),
             type: :path,
-            help: "A field of each element's item (empty: everything it added)."
+            help: gettext_noop("A field of each element's item (empty: everything it added).")
           }
         ]
       },
       %{
         key: "automation.merge",
-        name: "Merge",
-        description: "Waits for every incoming branch and combines what arrived.",
+        name: gettext_noop("Merge"),
+        description: gettext_noop("Waits for every incoming branch and combines what arrived."),
         details:
-          "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side.",
+          gettext_noop(
+            "Waits until every branch wired into it has arrived, then sends one item on with all their fields combined. Use it to join branches that ran side by side."
+          ),
         category: "Logic",
         icon: "hero-arrows-pointing-in",
         kind: :logic,
@@ -198,48 +235,58 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "mode",
-            label: "Combine",
+            label: gettext_noop("Combine"),
             type: :select,
             default: "merge",
-            options: [{"Fields into one item", "merge"}, {"A list of the items", "list"}]
+            options: [
+              {gettext_noop("Fields into one item"), "merge"},
+              {gettext_noop("A list of the items"), "list"}
+            ]
           }
         ]
       },
       %{
         key: "automation.set",
-        name: "Set fields",
-        description: "Adds, changes or removes fields of the item.",
+        name: gettext_noop("Set fields"),
+        description: gettext_noop("Adds, changes or removes fields of the item."),
         details:
-          "Changes the item itself: adds or changes fields (values can use {{ fields }} of the item) and removes others. A dot reaches inside a field (author.name). Nothing outside is touched.",
+          gettext_noop(
+            "Changes the item itself: adds or changes fields (values can use {{ fields }} of the item) and removes others. A dot reaches inside a field (author.name). Nothing outside is touched."
+          ),
         category: "Data",
         icon: "hero-pencil-square",
         kind: :logic,
         output: :replace,
         run: {__MODULE__, :run_set},
         settings: [
-          %{key: "fields", label: "Fields", type: :keyvalue, default: []},
-          %{key: "remove", label: "Remove", type: :list, default: []}
+          %{key: "fields", label: gettext_noop("Fields"), type: :keyvalue, default: []},
+          %{key: "remove", label: gettext_noop("Remove"), type: :list, default: []}
         ]
       },
       %{
         key: "automation.wait",
-        name: "Wait",
-        description: "Holds the item for a while.",
+        name: gettext_noop("Wait"),
+        description: gettext_noop("Holds the item for a while."),
         details:
-          "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent.",
+          gettext_noop(
+            "Holds the item for the time you set, then sends it on unchanged. The run shows as waiting meanwhile; nothing is spent."
+          ),
         category: "Logic",
         icon: "hero-pause-circle",
         kind: :logic,
         output: :replace,
         run: {__MODULE__, :run_wait},
-        settings: [%{key: "minutes", label: "Minutes", type: :number, default: 5}]
+        settings: [%{key: "minutes", label: gettext_noop("Minutes"), type: :number, default: 5}]
       },
       %{
         key: "automation.approval",
-        name: "Ask a person",
-        description: "Waits until someone approves or rejects the item on the run's page.",
+        name: gettext_noop("Ask a person"),
+        description:
+          gettext_noop("Waits until someone approves or rejects the item on the run's page."),
         details:
-          "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads.",
+          gettext_noop(
+            "Stops and waits for a person: the run's page shows the item with Approve and Reject, and it goes on out of the matching side. Runs waiting here are listed on Live threads."
+          ),
         category: "Logic",
         icon: "hero-hand-raised",
         kind: :logic,
@@ -247,29 +294,45 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         output: :replace,
         run: {__MODULE__, :run_approval},
         settings: [
-          %{key: "question", label: "Question", type: :text, default: "Approve this item?"}
+          %{
+            key: "question",
+            label: gettext_noop("Question"),
+            type: :text,
+            default: gettext_noop("Approve this item?")
+          }
         ]
       },
       %{
         key: "automation.fail",
-        name: "Fail the run",
-        description: "Stops the run as failed, with a message.",
+        name: gettext_noop("Fail the run"),
+        description: gettext_noop("Stops the run as failed, with a message."),
         details:
-          "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further.",
+          gettext_noop(
+            "Ends the run as failed with your message, for a branch that should never be reached or an item that must not go further."
+          ),
         category: "Logic",
         icon: "hero-x-circle",
         kind: :logic,
         outputs: [],
         run: {__MODULE__, :run_fail},
-        settings: [%{key: "message", label: "Message", type: :template, default: "Stopped"}]
+        settings: [
+          %{
+            key: "message",
+            label: gettext_noop("Message"),
+            type: :template,
+            default: gettext_noop("Stopped")
+          }
+        ]
       },
       # ── actions ──
       %{
         key: "automation.http",
-        name: "HTTP request",
-        description: "Calls a URL; the answer's status and body go on the item.",
+        name: gettext_noop("HTTP request"),
+        description: gettext_noop("Calls a URL; the answer's status and body go on the item."),
         details:
-          "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them.",
+          gettext_noop(
+            "Calls a web address (GET, POST\u2026) with fields of the item, and adds the answer's status and body to the item. An answer of 400 or more fails the step (wire error to handle it). Addresses inside the server's own network are refused, unless the site's config allows them."
+          ),
         category: "Data",
         icon: "hero-globe-alt",
         kind: :action,
@@ -279,23 +342,31 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "method",
-            label: "Method",
+            label: gettext_noop("Method"),
             type: :select,
             default: "GET",
             options: ~w(GET POST PUT PATCH DELETE)
           },
-          %{key: "url", label: "URL", type: :template, required: true},
-          %{key: "headers", label: "Headers", type: :keyvalue, default: []},
-          %{key: "body", label: "Body (JSON or text)", type: :template},
-          %{key: "output_key", label: "Put the answer in", type: :string, advanced: true}
+          %{key: "url", label: gettext_noop("URL"), type: :template, required: true},
+          %{key: "headers", label: gettext_noop("Headers"), type: :keyvalue, default: []},
+          %{key: "body", label: gettext_noop("Body (JSON or text)"), type: :template},
+          %{
+            key: "output_key",
+            label: gettext_noop("Put the answer in"),
+            type: :string,
+            advanced: true
+          }
         ]
       },
       %{
         key: "automation.save_record",
-        name: "Save record",
-        description: "Keeps a result under a collection and key (replacing the previous one).",
+        name: gettext_noop("Save record"),
+        description:
+          gettext_noop("Keeps a result under a collection and key (replacing the previous one)."),
         details:
-          "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation \u2192 Records.",
+          gettext_noop(
+            "Keeps the result in this site's database under a collection and a key (for example index / the media's uuid). Saving the same key again replaces the earlier result. See them on Automation \u2192 Records."
+          ),
         category: "Data",
         icon: "hero-archive-box-arrow-down",
         kind: :action,
@@ -303,34 +374,42 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "collection",
-            label: "Collection",
+            label: gettext_noop("Collection"),
             type: :string,
             required: true,
             default: "results"
           },
           %{
             key: "key",
-            label: "Key",
+            label: gettext_noop("Key"),
             type: :template,
             required: true,
             placeholder: "{{ media_uuid }}"
           },
           %{
             key: "data",
-            label: "Data",
+            label: gettext_noop("Data"),
             type: :template,
             default: "{{ item }}",
-            help: "{{ item }} keeps the whole item."
+            help: gettext_noop("{{ item }} keeps the whole item.")
           },
-          %{key: "output_key", label: "Put the record id in", type: :string, advanced: true}
+          %{
+            key: "output_key",
+            label: gettext_noop("Put the record id in"),
+            type: :string,
+            advanced: true
+          }
         ]
       },
       %{
         key: "automation.run_workflow",
-        name: "Run a workflow",
-        description: "Starts another workflow with this item (and does not wait for it).",
+        name: gettext_noop("Run a workflow"),
+        description:
+          gettext_noop("Starts another workflow with this item (and does not wait for it)."),
         details:
-          "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish. A workflow may start itself (to page through a list, say); a chain of runs started this way stops at 10 deep, with the 11th failing. A run a person starts begins a new count.",
+          gettext_noop(
+            "Starts another workflow with this item as its starting item, and goes on without waiting for it to finish. A workflow may start itself (to page through a list, say); a chain of runs started this way stops at 10 deep, with the 11th failing. A run a person starts begins a new count."
+          ),
         category: "Data",
         icon: "hero-arrow-top-right-on-square",
         kind: :action,
@@ -338,7 +417,7 @@ defmodule PhoenixKitAutomation.Nodes.Builtin do
         settings: [
           %{
             key: "workflow",
-            label: "Workflow",
+            label: gettext_noop("Workflow"),
             type: :select,
             required: true,
             options: {__MODULE__, :workflow_options, []}
