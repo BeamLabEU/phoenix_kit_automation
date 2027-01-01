@@ -4,24 +4,6 @@ All notable changes to **PhoenixKitAutomation** are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
-No migration.
-
-### Added
-
-- **Estonian, Russian and Ukrainian**, following the viewer's language: the pages, the module's own
-  nodes, the checks a workflow must pass, the templates, the admin tabs and the permission names.
-  Stored errors and run titles stay English in the database and are translated where they are shown.
-  Nodes of other modules, what people write and the canvas library's own port names and buttons are
-  shown as they are.
-
-### Changed
-
-- Rules shown on a canvas box name their operator in words ("doesn't contain", not "not_contains").
-- A template writes its names and its question in the language of whoever creates from it.
-- A count of one reads in the singular ("1 step", "1 run").
-
 ## 0.2.0 - 2027-01-01
 
 No migration. Change the requirement to `~> 0.2.0`: `~> 0.1.0` does not reach this release.
