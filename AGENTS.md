@@ -25,7 +25,7 @@ Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably, 
 mix deps.get
 mix test.setup         # once: creates phoenix_kit_automation_test (mix test.reset drops and recreates it)
 mix test               # needs the database; there is no unit-only mode
-mix gettext.extract --merge   # after adding, changing or moving a text, then fill in et, ru and uk
+mix gettext.extract --merge   # after adding or changing a text, then fill in et, ru and uk
 mix precommit          # compile --warnings-as-errors, unused deps, hex.audit, format check, credo --strict, dialyzer, docs --warnings-as-errors, catalogues up to date
 ```
 
@@ -104,13 +104,14 @@ Decisions already argued through are in `dev_docs/plans/`. Read them before reop
 
 English, Estonian, Russian and Ukrainian, in the module's own catalogues: `priv/gettext/default.pot` and `priv/gettext/{en,et,ru,uk}/LC_MESSAGES/default.po`. Core sets the process locale; the backend is `PhoenixKitAutomation.Gettext`. A file bound to it says `use Gettext, backend: PhoenixKitAutomation.Gettext` (in a LiveView, after `use PhoenixKitWeb, :live_view`, which binds core's).
 
-- After adding, changing or moving a text: `mix gettext.extract --merge` (the catalogues name the source lines, and `precommit` checks they are current), then fill `msgstr` in et, ru and uk. No entry stays empty or `fuzzy` (the merge marks guesses `fuzzy`: read each one). `en` keeps empty `msgstr`.
+- After adding or changing a text: `mix gettext.extract --merge` (`precommit` checks the catalogues are current), then fill `msgstr` in et, ru and uk. No entry stays empty or `fuzzy` (the merge marks guesses `fuzzy`: read each one). `en` keeps empty `msgstr`.
 - `test/gettext_scan_test.exs` reads the sources for literals outside gettext. A literal that is no reader's word goes in its `@allow`, with the reason.
 - A count goes through `ngettext`. A sentence is one msgid with `%{names}`, never glued from pieces; markup inside it goes through `Web.Helpers.sentence/1` and `mark/1`. Where a word is a verb in one place and a noun in another, use `pgettext` (`pgettext("verb", "Run")`).
 - **Node specs are cached** for the whole VM, in English. `nodes/builtin.ex` only marks them (`gettext_noop`); `NodeWords` translates at display, and only this module's nodes. A new text of a built-in node is `gettext_noop` there. Other modules' nodes are shown as they are.
 - **Module attributes are computed when compiling**: a translated text never goes in one.
-- **Keys stay English**: categories (colour and grouping), port names, statuses, setting keys, `{{ placeholders }}`, collections.
-- **Stored text stays English**: errors, events, run titles, version notes. Workers have no viewer, and code compares some of it. `Web.StoredWords` translates the module's own sentences when a page shows them and leaves anything else as stored: a new stored sentence gets a clause there. No check may read a translated string.
+- **Keys stay English**: categories (colour and grouping), port names (the pages show them as the canvas does), statuses, setting keys, `{{ placeholders }}`, collections.
+- **A default a person reads** (the question, the Fail message) is shown translated and never written back: `NodeWords.shown_settings/2` and `unshown_params/3`.
+- **Stored text stays English**: errors, events, run titles, version notes. Workers have no viewer, and code compares some of it. `Web.StoredWords` translates the module's own sentences when a page shows them and leaves anything else as stored: a new stored sentence gets a clause there, and one with a value in it is matched with the error's kind, so that a provider's sentence that opens the same stays whole. No check may read a translated string.
 - **A person's text is never translated.** A template writes its names and its question in the language of whoever creates from it; from then on they are that person's. The AI instructions in templates stay English.
 - The server log and developer errors stay English.
 - The canvas (`phoenix_live_flow`) draws port names and its own zoom and remove buttons itself, in English; only its empty text can be passed in.
@@ -141,7 +142,7 @@ Core's words where core has one. Use these and no synonyms.
 | rule | reegel | правило | правило |
 | breakpoint | katkestuspunkt | точка останова | точка зупину |
 | budget | eelarve | бюджет | бюджет |
-| deadline | tähtaeg | срок | крайній термін |
+| deadline | ajapiirang | предельная длительность | гранична тривалість |
 
 Russian addresses the reader as «вы» (lower case) and keeps «ё»; Russian and Ukrainian quote with «», Estonian with „“; Ukrainian writes the apostrophe as `'`. Units: ru мин / ч, uk хв / год, et min / t.
 
