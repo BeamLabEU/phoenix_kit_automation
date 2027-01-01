@@ -20,6 +20,7 @@ No migration.
 
 - Rules shown on a canvas box name their operator in words ("doesn't contain", not "not_contains").
 - A template writes its names and its question in the language of whoever creates from it.
+- A count of one reads in the singular ("1 step", "1 run").
 
 ## 0.2.0 - 2027-01-01
 

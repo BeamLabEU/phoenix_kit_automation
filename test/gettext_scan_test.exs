@@ -284,7 +284,7 @@ defmodule PhoenixKitAutomation.GettextScanTest do
   defp visit({:assign, _, [key, value]} = node, acc) when key in @text_keys,
     do: add(node, acc, results(value, :strict))
 
-  # def module_name, do: "Calendar"
+  # def module_name, do: "Automation"
   defp visit({def, _, [_head, [do: body]]} = node, acc) when def in [:def, :defp],
     do: add(node, acc, results(body, :capital))
 
@@ -340,7 +340,7 @@ defmodule PhoenixKitAutomation.GettextScanTest do
     do: text =~ ~r/[[:alpha:]]{2,}[[:space:]]+[[:alpha:]]/u or capitalised?(text)
 
   defp wordy?(text, :strict), do: wordy?(text, :phrase) or text =~ ~r/\A\p{L}{2,}\z/u
-  # A short capitalised phrase (up to four words, one sentence): "Calendar",
+  # A short capitalised phrase (up to four words, one sentence): "Records",
   # "Open now". Not `CamelCaseName` or an upper-case SQL keyword.
   defp wordy?(text, :capital), do: text =~ ~r/\A\p{Lu}\p{Ll}+(?: \p{L}+){0,3}[.!?…]?\z/u
 
