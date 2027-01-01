@@ -1,11 +1,13 @@
 defmodule PhoenixKitAutomation.Web.RunsLive do
   @moduledoc "Every run, newest first, filtered by workflow and status."
   use PhoenixKitWeb, :live_view
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Graph, Registry, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, NodeWords, Registry, Workflows}
   alias PhoenixKitAutomation.Paths
+  alias PhoenixKitAutomation.Web.StoredWords
 
   @statuses ~w(queued running paused succeeded failed cancelled)
   @page 100
@@ -16,7 +18,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
 
     {:ok,
      assign(socket,
-       page_title: "Runs",
+       page_title: gettext("Runs"),
        workflows: Workflows.list(statuses: ~w(draft active paused archived))
      )}
   end
@@ -83,7 +85,7 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
   # (else what the node is, "Schedule"), not its id ("schedule1"). One read
   # for all the versions shown: the page reloads as runs move.
   defp trigger_names(runs) do
-    registry = Registry.all()
+    registry = NodeWords.registry(Registry.all())
     graphs = runs |> Enum.map(& &1.version_uuid) |> Enum.uniq() |> Workflows.version_graphs()
 
     for r <- runs, is_binary(r.trigger), into: %{} do
@@ -92,8 +94,8 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
     end
   end
 
-  defp trigger_name(%{"name" => name}, _registry, _id) when is_binary(name) and name != "",
-    do: name
+  defp trigger_name(%{"name" => name} = node, _registry, _id) when is_binary(name) and name != "",
+    do: StoredWords.node_name(node)
 
   defp trigger_name(%{"type" => type}, registry, id) do
     case registry[type] do
@@ -138,39 +140,39 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
         <.select
           name="workflow"
           value={@params["workflow"]}
-          prompt="All workflows"
+          prompt={gettext("All workflows")}
           options={Enum.map(@workflows, &{&1.name, &1.uuid})}
           class="select-sm"
         />
         <.select
           name="status"
           value={@params["status"]}
-          prompt="Any status"
-          options={Enum.map(@statuses, &{status_label(&1), &1}) ++ [{"Waiting for a person", "waiting"}]}
+          prompt={gettext("Any status")}
+          options={Enum.map(@statuses, &{status_label(&1), &1}) ++ [{gettext("Waiting for a person"), "waiting"}]}
           class="select-sm"
         />
       </form>
 
       <p id="runs-live-counts" class="text-sm opacity-70">
-        Now: {@counts.working} running · {@counts.waiting} waiting for a person · {@counts.queued} queued
+        {gettext("Now: %{running} running · %{waiting} waiting for a person · %{queued} queued", running: @counts.working, waiting: @counts.waiting, queued: @counts.queued)}
       </p>
 
       <.table_default id="automation-runs" size="sm" fit>
         <.table_default_header>
           <.table_default_row>
-            <.table_default_header_cell lead>Run</.table_default_header_cell>
-            <.table_default_header_cell priority={2}>Workflow</.table_default_header_cell>
-            <.table_default_header_cell priority={1}>Status</.table_default_header_cell>
-            <.table_default_header_cell priority={4}>Started</.table_default_header_cell>
-            <.table_default_header_cell priority={3}>Took</.table_default_header_cell>
-            <.table_default_header_cell priority={3}>Cost</.table_default_header_cell>
+            <.table_default_header_cell lead>{gettext("Run")}</.table_default_header_cell>
+            <.table_default_header_cell priority={2}>{gettext("Workflow")}</.table_default_header_cell>
+            <.table_default_header_cell priority={1}>{gettext("Status")}</.table_default_header_cell>
+            <.table_default_header_cell priority={4}>{gettext("Started")}</.table_default_header_cell>
+            <.table_default_header_cell priority={3}>{gettext("Took")}</.table_default_header_cell>
+            <.table_default_header_cell priority={3}>{gettext("Cost")}</.table_default_header_cell>
           </.table_default_row>
         </.table_default_header>
         <.table_default_body>
           <.table_default_row :for={r <- @runs}>
             <.table_default_cell lead>
               <.link navigate={Paths.run(r)} class="link link-hover font-medium block truncate max-w-xs">
-                {r.title || "Run " <> String.slice(r.uuid, -6, 6)}
+                {StoredWords.run_title(r.title) || gettext("Run %{id}", id: String.slice(r.uuid, -6, 6))}
               </.link>
               <span :if={@triggers[r.uuid]} class="text-xs opacity-60">{@triggers[r.uuid]}</span>
             </.table_default_cell>
@@ -182,11 +184,11 @@ defmodule PhoenixKitAutomation.Web.RunsLive do
           </.table_default_row>
         </.table_default_body>
       </.table_default>
-      <p :if={@runs == []} class="text-sm opacity-60 text-center py-6">No runs match.</p>
+      <p :if={@runs == []} class="text-sm opacity-60 text-center py-6">{gettext("No runs match.")}</p>
       <div :if={@more?} class="flex flex-col items-center gap-1 py-2">
-        <p class="text-xs opacity-60">Showing the newest {length(@runs)} runs.</p>
+        <p class="text-xs opacity-60">{ngettext("Showing the newest %{count} run.", "Showing the newest %{count} runs.", length(@runs))}</p>
         <button type="button" id="runs-load-older" class="btn btn-sm btn-outline" phx-click="load_older">
-          Load older
+          {gettext("Load older")}
         </button>
       </div>
     </div>

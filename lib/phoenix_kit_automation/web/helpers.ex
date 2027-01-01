@@ -1,6 +1,7 @@
 defmodule PhoenixKitAutomation.Web.Helpers do
   @moduledoc false
   use Phoenix.Component
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   import PhoenixKitWeb.Components.Core.Badge, only: [status_badge: 1]
 
@@ -8,7 +9,10 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitAutomation.{Crash, Engine, Json, Log}
-  alias PhoenixKitAutomation.Web.Redact
+  alias PhoenixKitAutomation.Web.{Redact, StoredWords}
+
+  # Brackets, in a translated sentence, the name of the markup that goes there.
+  @mark "\uFFFC"
 
   def can?(socket_or_assigns, sub) do
     scope =
@@ -36,15 +40,17 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   no words of its own goes to the log.
   """
   def switch_on_error(:not_found, _uuid),
-    do: "Couldn't switch it on: the workflow no longer exists."
+    do: gettext("Couldn't switch it on: the workflow no longer exists.")
 
   def switch_on_error(:version_not_found, _uuid),
     do:
-      "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+      gettext(
+        "Couldn't switch it on: the version it ran before is gone. Open it and switch it on there."
+      )
 
   def switch_on_error(reason, uuid) do
     Log.failure("switching on workflow #{uuid}", reason)
-    "Couldn't switch it on. The server log says what kind of failure it was."
+    gettext("Couldn't switch it on. The server log says what kind of failure it was.")
   end
 
   @doc "Whether a write was refused because the row had been deleted."
@@ -69,10 +75,15 @@ defmodule PhoenixKitAutomation.Web.Helpers do
   """
   def error_words(%{"error" => %{} = error}), do: error_words(error)
 
-  def error_words(%{"message" => message} = error) when is_binary(message),
-    do: if(message == Engine.unexplained(), do: message, else: stored_words(error))
+  def error_words(%{"message" => message} = error) when is_binary(message) do
+    words = if(message == Engine.unexplained(), do: message, else: stored_words(error))
+    # Last, once the stored English has been read: into the viewer's language.
+    StoredWords.error(words, error["kind"])
+  end
 
-  def error_words(%{"error" => message}) when is_binary(message), do: message
+  def error_words(%{"error" => message}) when is_binary(message),
+    do: StoredWords.error(message, nil)
+
   def error_words(error), do: pretty(error)
 
   # A crash stored by an earlier release carries the exception's whole text.
@@ -180,7 +191,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     """
   end
 
-  def workflow_status_label("paused"), do: "Off"
+  def workflow_status_label("paused"), do: gettext("Off")
   def workflow_status_label(status), do: status_label(status)
 
   @badge_classes %{
@@ -198,24 +209,44 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     "archived" => "badge-neutral"
   }
 
-  @status_labels %{
-    "running" => "Running",
-    "queued" => "Queued",
-    "paused" => "Paused",
-    "ready" => "Ready",
-    "waiting" => "Waiting",
-    "succeeded" => "Done",
-    "failed" => "Failed",
-    "cancelled" => "Cancelled",
-    "skipped" => "Skipped",
-    "active" => "On",
-    "draft" => "Draft",
-    "archived" => "Archived"
-  }
-
   def badge_class(s), do: Map.get(@badge_classes, s, "badge-ghost")
 
-  def status_label(s), do: Map.get(@status_labels, s, s)
+  def status_label("running"), do: gettext("Running")
+  def status_label("queued"), do: gettext("Queued")
+  def status_label("paused"), do: gettext("Paused")
+  def status_label("ready"), do: gettext("Ready")
+  def status_label("waiting"), do: gettext("Waiting")
+  def status_label("succeeded"), do: gettext("Done")
+  def status_label("failed"), do: gettext("Failed")
+  def status_label("cancelled"), do: gettext("Cancelled")
+  def status_label("skipped"), do: gettext("Skipped")
+  def status_label("active"), do: gettext("On")
+  def status_label("draft"), do: gettext("Draft")
+  def status_label("archived"), do: gettext("Archived")
+  def status_label(s), do: s
+
+  @doc "What a translation puts where `sentence/1` has the markup `name`."
+  def mark(name), do: @mark <> name <> @mark
+
+  attr(:text, :string, required: true)
+
+  slot :part, required: true do
+    attr(:name, :string, required: true)
+  end
+
+  @doc """
+  A translated sentence with markup inside it: `text` is the translation made
+  with `mark("x")` for each marked place and one `<:part name="x">` holds what
+  goes there, so the word order is the translator's.
+  """
+  def sentence(assigns) do
+    # Text and markup names take turns: the even pieces are text.
+    assigns = assign(assigns, pieces: Enum.with_index(String.split(assigns.text, @mark)))
+
+    ~H"<%= for {piece, i} <- @pieces do %>{if rem(i, 2) == 0, do: piece, else: render_slot(named(@part, piece))}<% end %>"
+  end
+
+  defp named(parts, name), do: Enum.filter(parts, &(&1.name == name))
 
   @doc """
   A moment as the viewer reads it (core's settings: their own time zone,
@@ -239,12 +270,27 @@ defmodule PhoenixKitAutomation.Web.Helpers do
     ms = NaiveDateTime.diff(b, a, :millisecond)
 
     cond do
-      ms < 1000 -> "#{ms} ms"
-      ms < 60_000 -> "#{Float.round(ms / 1000, 1)} s"
-      ms < 3_600_000 -> "#{div(ms, 60_000)} min #{rem(div(ms, 1000), 60)} s"
-      true -> "#{div(ms, 3_600_000)} h #{rem(div(ms, 60_000), 60)} min"
+      ms < 1000 ->
+        milliseconds(ms)
+
+      ms < 60_000 ->
+        gettext("%{seconds} s", seconds: Float.round(ms / 1000, 1))
+
+      ms < 3_600_000 ->
+        gettext("%{minutes} min %{seconds} s",
+          minutes: div(ms, 60_000),
+          seconds: rem(div(ms, 1000), 60)
+        )
+
+      true ->
+        gettext("%{hours} h %{minutes} min",
+          hours: div(ms, 3_600_000),
+          minutes: rem(div(ms, 60_000), 60)
+        )
     end
   end
+
+  def milliseconds(ms), do: gettext("%{ms} ms", ms: ms)
 
   # Always US dollars, whatever the site's own currency: costs are what the
   # AI module records, which is what providers charge, in US dollars
@@ -309,7 +355,7 @@ defmodule PhoenixKitAutomation.Web.Helpers do
           />
         </div>
         <pre class="text-xs whitespace-pre-wrap break-all max-h-96 overflow-auto font-mono">{@text}</pre>
-        <p :if={@cut} class="text-xs opacity-60 mt-1">Cut short for display.</p>
+        <p :if={@cut} class="text-xs opacity-60 mt-1">{gettext("Cut short for display.")}</p>
       </div>
     </details>
     """

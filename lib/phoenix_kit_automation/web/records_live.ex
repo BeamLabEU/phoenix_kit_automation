@@ -1,6 +1,7 @@
 defmodule PhoenixKitAutomation.Web.RecordsLive do
   @moduledoc "What \"Save record\" nodes kept, by collection: the results workflows produce."
   use PhoenixKitWeb, :live_view
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   import PhoenixKitAutomation.Web.Helpers
 
@@ -11,7 +12,7 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
 
   @impl true
   def mount(_params, _session, socket),
-    do: {:ok, assign(socket, page_title: "Records", open: nil)}
+    do: {:ok, assign(socket, page_title: gettext("Records"), open: nil)}
 
   @impl true
   def handle_params(params, _url, socket) do
@@ -71,8 +72,8 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
         :if={@collections == []}
         variant="featured"
         icon="hero-archive-box"
-        title="No records yet"
-        description={"A workflow's \"Save record\" node keeps its results here, under a collection name."}
+        title={gettext("No records yet")}
+        description={gettext("A workflow's \"Save record\" node keeps its results here, under a collection name.")}
       />
       <.nav_tabs
         :if={@collections != []}
@@ -85,9 +86,9 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
           <thead>
             <tr>
               <th></th>
-              <th>Key</th>
+              <th>{gettext("Key")}</th>
               <th :for={c <- @columns}>{c}</th>
-              <th>Updated</th>
+              <th>{gettext("Updated")}</th>
             </tr>
           </thead>
           <tbody>
@@ -102,8 +103,8 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
               </tr>
               <tr :if={@open == r.uuid}>
                 <td colspan={length(@columns) + 3} class="bg-base-200/50">
-                  <.json_block label="Record" value={r.data} />
-                  <.link :if={r.run_uuid} navigate={Paths.run(r.run_uuid)} class="link text-xs">The run that wrote it</.link>
+                  <.json_block label={gettext("Record")} value={r.data} />
+                  <.link :if={r.run_uuid} navigate={Paths.run(r.run_uuid)} class="link text-xs">{gettext("The run that wrote it")}</.link>
                 </td>
               </tr>
             <% end %>
@@ -111,9 +112,9 @@ defmodule PhoenixKitAutomation.Web.RecordsLive do
         </table>
       </div>
       <div :if={@total > length(@records)} class="flex flex-col items-center gap-1 py-2">
-        <p id="records-shown" class="text-xs opacity-60">Showing the newest {length(@records)} of {@total} records.</p>
+        <p id="records-shown" class="text-xs opacity-60">{ngettext("Showing the newest %{shown} of %{count} record.", "Showing the newest %{shown} of %{count} records.", @total, shown: length(@records))}</p>
         <button type="button" id="records-load-older" class="btn btn-sm btn-outline" phx-click="load_older">
-          Load older
+          {gettext("Load older")}
         </button>
       </div>
     </div>

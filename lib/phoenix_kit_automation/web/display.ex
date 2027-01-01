@@ -2,7 +2,10 @@ defmodule PhoenixKitAutomation.Web.Display do
   @moduledoc false
   # The workflow graph as the canvas draws it, and a run's steps as its overlay.
 
-  alias PhoenixKitAutomation.{Graph, Registry}
+  use Gettext, backend: PhoenixKitAutomation.Gettext
+
+  alias PhoenixKitAutomation.{Graph, NodeWords, Registry}
+  alias PhoenixKitAutomation.Web.{Fields, StoredWords}
 
   @colors %{
     "Triggers" => "#16a34a",
@@ -15,7 +18,8 @@ defmodule PhoenixKitAutomation.Web.Display do
   @no_error_port ~w(automation.if automation.filter automation.switch automation.for_each automation.collect automation.merge)
 
   def graph(graph, registry \\ nil) do
-    reg = registry || Registry.all()
+    # A registry passed in is already in the viewer's language.
+    reg = registry || NodeWords.registry(Registry.all())
 
     # A placeholder names a node by its id or by the key its result is
     # put under (`output_key`); both read as the node's name, as its box
@@ -23,7 +27,7 @@ defmodule PhoenixKitAutomation.Web.Display do
     named =
       Enum.map(Graph.nodes(graph), fn n ->
         spec = reg[n["type"]]
-        {n, n["name"] || (spec && spec.name) || n["id"]}
+        {n, StoredWords.node_name(n) || (spec && spec.name) || n["id"]}
       end)
 
     by_key =
@@ -45,11 +49,15 @@ defmodule PhoenixKitAutomation.Web.Display do
   end
 
   defp display_node(n, nil, names, _options),
-    do: Map.merge(base_node(n), %{name: n["name"] || n["id"], subtitle: subtitle(n, nil, names)})
+    do:
+      Map.merge(base_node(n), %{
+        name: StoredWords.node_name(n) || n["id"],
+        subtitle: subtitle(n, nil, names)
+      })
 
   defp display_node(n, spec, names, options) do
     Map.merge(base_node(n), %{
-      name: n["name"] || spec.name || n["id"],
+      name: StoredWords.node_name(n) || spec.name || n["id"],
       type_name: spec.name,
       icon: spec.icon || "hero-question-mark-circle",
       color: Map.get(@colors, spec.category, "#64748b"),
@@ -92,7 +100,8 @@ defmodule PhoenixKitAutomation.Web.Display do
     }
   end
 
-  defp subtitle(n, nil, _names), do: "Unknown type #{n["type"]}"
+  defp subtitle(n, nil, _names),
+    do: gettext("Unknown type %{type}", type: to_string(n["type"]))
 
   # What the box says under its name: the person's note, else what this
   # node is set to do (a prompt, a URL, rules), else what the kind does.
@@ -133,9 +142,11 @@ defmodule PhoenixKitAutomation.Web.Display do
           for f <- filters,
               [name, arg] <- [String.split(f, ":", parts: 2)],
               String.trim(name) == "or",
-              do: " or " <> placeholder(arg, names)
+              do: placeholder(arg, names)
 
-        placeholder(path, names) <> Enum.join(alternatives)
+        Enum.reduce(alternatives, placeholder(path, names), fn alternative, text ->
+          gettext("%{first} or %{second}", first: text, second: alternative)
+        end)
       end)
 
     text |> String.replace(~r/\s+/, " ") |> String.trim()
@@ -171,7 +182,9 @@ defmodule PhoenixKitAutomation.Web.Display do
     |> Enum.join(", ")
   end
 
-  defp setting_text(v, %{type: :boolean}, _) when is_boolean(v), do: if(v, do: "yes", else: "no")
+  defp setting_text(v, %{type: :boolean}, _) when is_boolean(v),
+    do: if(v, do: pgettext("setting value", "yes"), else: pgettext("setting value", "no"))
+
   defp setting_text(v, %{type: :conditions}, _), do: if(is_list(v) and v != [], do: rules_text(v))
 
   defp setting_text(v, _, _) when is_list(v),
@@ -215,7 +228,7 @@ defmodule PhoenixKitAutomation.Web.Display do
       |> Enum.reject(&(&1 in ~w(json data output result)))
 
     case segments do
-      [] -> "‹item›"
+      [] -> "‹" <> pgettext("placeholder", "item") <> "›"
       [first | rest] -> "‹" <> Enum.join([Map.get(names, first) || first | rest], " › ") <> "›"
     end
   end
@@ -228,13 +241,13 @@ defmodule PhoenixKitAutomation.Web.Display do
   defp by_type("automation.for_each", %{"list" => l}) when is_binary(l), do: l
 
   defp by_type("automation.save_record", %{"collection" => c} = s) when is_binary(c),
-    do: "Into #{c}, key #{scalar(s["key"]) || "?"}"
+    do: gettext("Into %{collection}, key %{key}", collection: c, key: scalar(s["key"]) || "?")
 
   defp by_type("automation.http", %{"url" => url} = s) when is_binary(url),
     do: "#{String.upcase(scalar(s["method"]) || "get")} #{url}"
 
   defp by_type("automation.wait", s),
-    do: (m = scalar(s["minutes"])) && "For #{m} min"
+    do: (m = scalar(s["minutes"])) && gettext("For %{minutes} min", minutes: m)
 
   defp by_type(_key, _s), do: nil
 
@@ -246,21 +259,22 @@ defmodule PhoenixKitAutomation.Web.Display do
   defp rules_text(rules) when is_list(rules) and rules != [] do
     rules
     |> Enum.filter(&is_map/1)
-    |> Enum.map_join(" and ", fn r -> "#{text(r["path"])} #{op(r["op"])} #{text(r["value"])}" end)
+    |> Enum.map(fn r -> "#{text(r["path"])} #{Fields.op_label(r["op"])} #{text(r["value"])}" end)
+    |> case do
+      [] ->
+        ""
+
+      [first | rest] ->
+        Enum.reduce(rest, first, fn rule, text ->
+          gettext("%{first} and %{second}", first: text, second: rule)
+        end)
+    end
   end
 
-  defp rules_text(_), do: "No rules yet"
+  defp rules_text(_), do: gettext("No rules yet")
 
   defp text(v) when is_binary(v) or is_number(v) or is_boolean(v) or is_nil(v), do: to_string(v)
   defp text(v), do: JSON.encode!(v)
-
-  defp op("eq"), do: "="
-  defp op("ne"), do: "≠"
-  defp op("gt"), do: ">"
-  defp op("gte"), do: "≥"
-  defp op("lt"), do: "<"
-  defp op("lte"), do: "≤"
-  defp op(o), do: o
 
   @doc """
   The overlay of a run: node statuses (the "worst" among a loop's

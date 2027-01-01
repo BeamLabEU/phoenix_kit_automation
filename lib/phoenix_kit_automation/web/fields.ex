@@ -2,7 +2,9 @@ defmodule PhoenixKitAutomation.Web.Fields do
   @moduledoc false
   # A node's settings form: one input per field type, and reading it back.
   use Phoenix.Component
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
+  import PhoenixKitAutomation.Web.Helpers, only: [mark: 1, sentence: 1]
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
 
   alias PhoenixKitAutomation.{Condition, Node}
@@ -116,7 +118,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
     <textarea
       name={"s[#{@field.key}]"}
       rows="3"
-      placeholder="One per line"
+      placeholder={gettext("One per line")}
       class="textarea textarea-sm w-full font-mono text-xs"
       disabled={@disabled}
       phx-debounce="400"
@@ -134,7 +136,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
       disabled={@disabled}
       phx-debounce="400"
     >{keyvalue_text(@value)}</textarea>
-    <p class="text-xs text-base-content/60 mt-1">One per line: <code>field = value</code>.</p>
+    <p class="text-xs text-base-content/60 mt-1">
+      <.sentence text={gettext("One per line: %{example}.", example: mark("example"))}>
+        <:part name="example"><code>{pgettext("rule", "field")} = {pgettext("rule", "value")}</code></:part>
+      </.sentence>
+    </p>
     """
   end
 
@@ -160,12 +166,12 @@ defmodule PhoenixKitAutomation.Web.Fields do
           type="text"
           name={"s[#{@field.key}][#{i}][path]"}
           value={rule["path"]}
-          placeholder="field"
-          class="input input-xs w-28 font-mono"
+          placeholder={pgettext("rule", "field")}
+          class="input input-xs w-24 font-mono"
           phx-debounce="400"
           disabled={@disabled}
         />
-        <label class="select select-xs w-28">
+        <label class="select select-xs w-32">
           <select name={"s[#{@field.key}][#{i}][op]"} disabled={@disabled}>
             <option :for={op <- @ops} value={op} selected={rule["op"] == op}>{op_label(op)}</option>
           </select>
@@ -174,7 +180,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
           type="text"
           name={"s[#{@field.key}][#{i}][value]"}
           value={to_text(rule["value"])}
-          placeholder="value"
+          placeholder={pgettext("rule", "value")}
           class="input input-xs flex-1 font-mono min-w-0"
           phx-debounce="400"
           disabled={@disabled}
@@ -186,13 +192,13 @@ defmodule PhoenixKitAutomation.Web.Fields do
           phx-click="rule_remove"
           phx-value-field={@field.key}
           phx-value-index={i}
-          aria-label="Remove rule"
+          aria-label={gettext("Remove rule")}
         >
           ×
         </button>
       </div>
       <button :if={!@disabled} type="button" class="btn btn-ghost btn-xs" phx-click="rule_add" phx-value-field={@field.key}>
-        + Rule
+        {gettext("+ Rule")}
       </button>
     </div>
     """
@@ -218,28 +224,26 @@ defmodule PhoenixKitAutomation.Web.Fields do
     end)
   end
 
-  defp op_label(op) do
-    %{
-      "eq" => "=",
-      "ne" => "≠",
-      "gt" => ">",
-      "gte" => "≥",
-      "lt" => "<",
-      "lte" => "≤",
-      "contains" => "contains",
-      "not_contains" => "doesn't contain",
-      "starts_with" => "starts with",
-      "ends_with" => "ends with",
-      "in" => "is one of",
-      "exists" => "exists",
-      "not_exists" => "is missing",
-      "empty" => "is empty",
-      "not_empty" => "isn't empty",
-      "true" => "is true",
-      "false" => "is false",
-      "matches" => "matches regex"
-    }[op] || op
-  end
+  @doc "A condition's operator in words."
+  def op_label("eq"), do: "="
+  def op_label("ne"), do: "≠"
+  def op_label("gt"), do: ">"
+  def op_label("gte"), do: "≥"
+  def op_label("lt"), do: "<"
+  def op_label("lte"), do: "≤"
+  def op_label("contains"), do: pgettext("operator", "contains")
+  def op_label("not_contains"), do: pgettext("operator", "doesn't contain")
+  def op_label("starts_with"), do: pgettext("operator", "starts with")
+  def op_label("ends_with"), do: pgettext("operator", "ends with")
+  def op_label("in"), do: pgettext("operator", "is one of")
+  def op_label("exists"), do: pgettext("operator", "exists")
+  def op_label("not_exists"), do: pgettext("operator", "is missing")
+  def op_label("empty"), do: pgettext("operator", "is empty")
+  def op_label("not_empty"), do: pgettext("operator", "isn't empty")
+  def op_label("true"), do: pgettext("operator", "is true")
+  def op_label("false"), do: pgettext("operator", "is false")
+  def op_label("matches"), do: pgettext("operator", "matches regex")
+  def op_label(op), do: to_string(op)
 
   defp to_text(nil), do: ""
   defp to_text(v) when is_binary(v), do: v
@@ -281,13 +285,14 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
   # A form sends strings; a map (nested params) is never a valid value, and
   # a list is taken as lines.
-  defp cast(type, raw) when is_map(raw) and type != :conditions, do: {:error, "Not a valid value"}
+  defp cast(type, raw) when is_map(raw) and type != :conditions,
+    do: {:error, gettext("Not a valid value")}
 
   defp cast(type, raw) when is_list(raw) and type in [:list, :multiselect, :keyvalue],
     do: cast(type, raw |> Enum.filter(&is_binary/1) |> Enum.join("\n"))
 
   defp cast(type, raw) when is_list(raw) and type != :conditions,
-    do: {:error, "Not a valid value"}
+    do: {:error, gettext("Not a valid value")}
 
   defp cast(type, raw) when type in [:number, :integer] do
     case String.trim(to_string(raw)) do
@@ -311,8 +316,14 @@ defmodule PhoenixKitAutomation.Web.Fields do
     lines = raw |> to_string() |> String.split("\n") |> Enum.reject(&(String.trim(&1) == ""))
 
     case Enum.find(lines, &(pair(&1) == [])) do
-      nil -> {:ok, Enum.flat_map(lines, &pair/1)}
-      bad -> {:error, "Each line is key = value (not: #{String.slice(String.trim(bad), 0, 30)})"}
+      nil ->
+        {:ok, Enum.flat_map(lines, &pair/1)}
+
+      bad ->
+        {:error,
+         gettext("Each line is key = value (not: %{line})",
+           line: String.slice(String.trim(bad), 0, 30)
+         )}
     end
   end
 
@@ -323,8 +334,11 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
       text ->
         case Json.decode(text) do
-          {:ok, v} -> {:ok, v}
-          {:error, e} -> {:error, "Not valid JSON: " <> Json.error_text(e)}
+          {:ok, v} ->
+            {:ok, v}
+
+          {:error, e} ->
+            {:error, gettext("Not valid JSON: %{reason}", reason: Json.error_text(e))}
         end
     end
   end
@@ -357,7 +371,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
   defp parse_number(:integer, s) do
     case Integer.parse(s) do
       {n, ""} -> {:ok, n}
-      _ -> {:error, "A whole number"}
+      _ -> {:error, gettext("A whole number")}
     end
   end
 
@@ -367,7 +381,7 @@ defmodule PhoenixKitAutomation.Web.Fields do
 
     case Float.parse(s) do
       {f, ""} -> {:ok, if(f == trunc(f) and not String.contains?(s, "."), do: trunc(f), else: f)}
-      _ -> {:error, "A number"}
+      _ -> {:error, gettext("A number")}
     end
   end
 

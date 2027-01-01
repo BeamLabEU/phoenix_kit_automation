@@ -1,10 +1,11 @@
 defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   @moduledoc "The workflows: list, create, switch on and off, run by hand, duplicate, delete."
   use PhoenixKitWeb, :live_view
+  use Gettext, backend: PhoenixKitAutomation.Gettext
 
   import PhoenixKitAutomation.Web.Helpers
 
-  alias PhoenixKitAutomation.{Engine, Graph, Log, Templates, Workflows}
+  alias PhoenixKitAutomation.{Engine, Graph, Log, NodeWords, Templates, Workflows}
   alias PhoenixKitAutomation.Paths
   alias PhoenixKitAutomation.Schemas.Workflow
 
@@ -15,7 +16,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     {:ok,
      socket
      |> assign(
-       page_title: "Workflows",
+       page_title: gettext("Workflows"),
        templates: Templates.list(),
        creating: false,
        create_error: nil,
@@ -98,7 +99,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
         {:ok, _} ->
           {:noreply,
            socket
-           |> put_flash(:info, "#{wf.name} is on, with the version it ran before.")
+           |> put_flash(
+             :info,
+             gettext("%{name} is on, with the version it ran before.", name: wf.name)
+           )
            |> load()}
 
         {:error, problems} when is_list(problems) ->
@@ -106,13 +110,19 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
            put_flash(
              socket,
              :error,
-             "#{wf.name} can't be switched on: " <> problems_text(problems)
+             gettext("%{name} can't be switched on: %{problems}",
+               name: wf.name,
+               problems: problems_text(problems)
+             )
            )}
 
         {:error, :changed} ->
           {:noreply,
            socket
-           |> put_flash(:error, "#{wf.name} was published meanwhile: nothing was changed.")
+           |> put_flash(
+             :error,
+             gettext("%{name} was published meanwhile: nothing was changed.", name: wf.name)
+           )
            |> load()}
 
         {:error, other} ->
@@ -127,15 +137,17 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
       case Workflows.deactivate(wf, actor(socket)) do
         {:ok, _} ->
-          {:noreply,
-           socket |> put_flash(:info, "#{wf.name} is off. Runs already going carry on.") |> load()}
+          text = gettext("%{name} is off. Runs already going carry on.", name: wf.name)
+          {:noreply, socket |> put_flash(:info, text) |> load()}
 
         {:error, reason} ->
           {:noreply,
            socket
            |> put_flash(
              :error,
-             "Couldn't switch it off: #{reason_text(reason, "switching off #{wf.uuid}")}"
+             gettext("Couldn't switch it off: %{reason}",
+               reason: reason_text(reason, "switching off #{wf.uuid}")
+             )
            )
            |> load()}
       end
@@ -155,7 +167,9 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
         {:error, reason} ->
           text = reason_text(reason, "starting a run of #{wf.uuid}")
-          {:noreply, put_flash(socket, :error, "Couldn't start a run: " <> text)}
+
+          {:noreply,
+           put_flash(socket, :error, gettext("Couldn't start a run: %{reason}", reason: text))}
       end
     else
       _ -> {:noreply, socket}
@@ -170,7 +184,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     else
       {:error, :damaged_graph = reason} ->
         text = reason_text(reason, "copying a workflow")
-        {:noreply, put_flash(socket, :error, "That didn't work: " <> text)}
+        {:noreply, put_flash(socket, :error, failed_text(text))}
 
       _ ->
         {:noreply, socket}
@@ -190,7 +204,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
         {:error, reason} ->
           text = reason_text(reason, "archiving or restoring #{wf.uuid}")
-          {:noreply, socket |> put_flash(:error, "That didn't work: " <> text) |> load()}
+          {:noreply, socket |> put_flash(:error, failed_text(text)) |> load()}
       end
     else
       _ -> {:noreply, socket}
@@ -201,19 +215,23 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     with true <- edit?(socket), %{} = wf <- Workflows.get(uuid) do
       case Workflows.delete(wf) do
         {:ok, _} ->
-          {:noreply, socket |> put_flash(:info, "Deleted #{wf.name}.") |> load()}
+          {:noreply,
+           socket |> put_flash(:info, gettext("Deleted %{name}.", name: wf.name)) |> load()}
 
         {:error, :has_runs} ->
           {:noreply,
            put_flash(
              socket,
              :error,
-             "#{wf.name} has runs, so it stays archived. To remove its runs, restore it, tick Delete finished runs automatically in its settings and set the days to keep them (at least 1). Finished runs older than that go within the hour, newer ones once they reach that age; when none is left it can be deleted."
+             gettext(
+               "%{name} has runs, so it stays archived. To remove its runs, restore it, tick Delete finished runs automatically in its settings and set the days to keep them (at least 1). Finished runs older than that go within the hour, newer ones once they reach that age; when none is left it can be deleted.",
+               name: wf.name
+             )
            )}
 
         {:error, reason} ->
           text = reason_text(reason, "deleting #{wf.uuid}")
-          {:noreply, put_flash(socket, :error, "That didn't work: " <> text)}
+          {:noreply, put_flash(socket, :error, failed_text(text))}
       end
     else
       _ -> {:noreply, socket}
@@ -227,12 +245,15 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   end
 
   @doc "Why an operation on a workflow failed; `what` names it in the log."
-  def reason_text(:no_trigger, _what), do: "the workflow has no trigger"
-  def reason_text({:no_trigger, _}, _what), do: "the workflow has no trigger"
-  def reason_text(:not_found, _what), do: "the workflow no longer exists"
-  def reason_text(:version_not_found, _what), do: "the version it runs is gone"
-  def reason_text(:damaged_graph, _what), do: "its saved graph is damaged"
-  def reason_text({:not_a_trigger, _}, _what), do: "its trigger is not in that version"
+  def reason_text(:no_trigger, _what), do: gettext("the workflow has no trigger")
+  def reason_text({:no_trigger, _}, _what), do: gettext("the workflow has no trigger")
+  def reason_text(:not_found, _what), do: gettext("the workflow no longer exists")
+  def reason_text(:version_not_found, _what), do: gettext("the version it runs is gone")
+  def reason_text(:damaged_graph, _what), do: gettext("its saved graph is damaged")
+
+  def reason_text({:not_a_trigger, _}, _what),
+    do: gettext("its trigger is not in that version")
+
   def reason_text(problems, _what) when is_list(problems), do: problems_text(problems)
 
   def reason_text(%Ecto.Changeset{} = cs, what),
@@ -240,15 +261,21 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   def reason_text(reason, what) do
     Log.failure(what, reason)
-    "the server log says what kind of failure it was"
+    gettext("the server log says what kind of failure it was")
   end
+
+  defp failed_text(reason), do: gettext("That didn't work: %{reason}", reason: reason)
 
   # The runs going, in the three parts the engine tells apart: working
   # (holding a slot), waiting for a person (no slot) and queued.
   defp breakdown_text(%{working: w, waiting: a, queued: q}) do
-    [{w, "running"}, {a, "waiting for a person"}, {q, "queued"}]
+    [
+      {w, ngettext("%{count} running", "%{count} running", w)},
+      {a, ngettext("%{count} waiting for a person", "%{count} waiting for a person", a)},
+      {q, ngettext("%{count} queued", "%{count} queued", q)}
+    ]
     |> Enum.filter(fn {n, _} -> n > 0 end)
-    |> Enum.map_join(" · ", fn {n, label} -> "#{n} #{label}" end)
+    |> Enum.map_join(" · ", &elem(&1, 1))
   end
 
   # The opt-in cap ("Runs waiting for a person, at most") is reached and
@@ -256,7 +283,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   defp capped_text(%Workflow{} = wf, %{waiting: a, queued: q}) when q > 0 do
     case Engine.max_waiting(wf.settings) do
       cap when is_integer(cap) and a >= cap ->
-        "No new run starts while #{a} wait for a person: the limit is #{cap} (Settings in the editor)."
+        ngettext(
+          "No new run starts while %{count} waits for a person: the limit is %{cap} (Settings in the editor).",
+          "No new run starts while %{count} wait for a person: the limit is %{cap} (Settings in the editor).",
+          a,
+          cap: cap
+        )
 
       _ ->
         nil
@@ -266,7 +298,21 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
   defp capped_text(_wf, _counts), do: nil
 
   defp first_error(cs) do
-    Enum.map_join(cs.errors, ", ", fn {f, {msg, _}} -> "#{f} #{msg}" end)
+    Enum.map_join(cs.errors, ", ", fn {f, {msg, opts}} ->
+      "#{field_word(f)} #{error_word(msg, opts)}"
+    end)
+  end
+
+  defp field_word(:name), do: pgettext("field", "name")
+  defp field_word(:description), do: pgettext("field", "description")
+  defp field_word(field), do: to_string(field)
+
+  # Ecto's own messages are in core's "errors" catalogue.
+  defp error_word(msg, opts) do
+    case opts[:count] do
+      nil -> Gettext.dgettext(PhoenixKitWeb.Gettext, "errors", msg, opts)
+      count -> Gettext.dngettext(PhoenixKitWeb.Gettext, "errors", msg, msg, count, opts)
+    end
   end
 
   defp count(stats, uuid, status) do
@@ -285,7 +331,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   # "New Instagram media (every day at 03:00)" for a trigger on a schedule.
   defp trigger_names(wf) do
-    reg = PhoenixKitAutomation.Registry.all()
+    reg = NodeWords.registry(PhoenixKitAutomation.Registry.all())
 
     wf.graph
     |> Graph.nodes()
@@ -298,7 +344,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
           PhoenixKitAutomation.Cron.describe(cron)
 
         {_, {:schedule, cron}} ->
-          "#{name} (#{String.downcase(PhoenixKitAutomation.Cron.describe(cron))})"
+          gettext("%{name} (%{schedule})",
+            name: name,
+            schedule: String.downcase(PhoenixKitAutomation.Cron.describe(cron))
+          )
 
         _ ->
           name
@@ -322,7 +371,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
     <li :if={@wf.status == "draft"} role="none">
       <span class={[menu_item_class(), "cursor-default hover:bg-transparent"]}>
         <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0 bg-base-content/30"></span>
-        <span class="flex-1">Draft</span>
+        <span class="flex-1">{gettext("Draft")}</span>
         <.icon name="hero-check" class="w-4 h-4 text-primary" />
       </span>
     </li>
@@ -348,26 +397,42 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
   defp status_choices do
     [
-      {"active", "On", "Runs whenever its trigger fires", "activate", "bg-success"},
-      {"paused", "Off", "Stops starting new runs; runs already going carry on", "deactivate",
-       "bg-warning"}
+      {"active", gettext("On"), gettext("Runs whenever its trigger fires"), "activate",
+       "bg-success"},
+      {"paused", gettext("Off"), gettext("Stops starting new runs; runs already going carry on"),
+       "deactivate", "bg-warning"}
     ]
   end
 
   # Archiving takes a workflow off the list at once; one that is on also stops.
   defp archive_confirm(%{status: "active"} = wf),
     do:
-      "Archive #{wf.name}? It is on: it stops starting runs (runs already going carry on) and moves to Archived. Restoring it brings it back as a draft, switched off."
+      gettext(
+        "Archive %{name}? It is on: it stops starting runs (runs already going carry on) and moves to Archived. Restoring it brings it back as a draft, switched off.",
+        name: wf.name
+      )
 
   defp archive_confirm(wf),
-    do: "Archive #{wf.name}? It moves to Archived, where it can be restored as a draft."
+    do:
+      gettext("Archive %{name}? It moves to Archived, where it can be restored as a draft.",
+        name: wf.name
+      )
 
-  # "the Instagram module", "the Instagram and AI modules".
-  defp modules_text([one]), do: "the #{one} module"
+  # "needs the Instagram module", "needs the Instagram and AI modules".
+  defp needs_text(names) do
+    ngettext(
+      "needs the %{modules} module",
+      "needs the %{modules} modules",
+      length(names),
+      modules: names_text(names)
+    )
+  end
 
-  defp modules_text(names) do
+  defp names_text([one]), do: one
+
+  defp names_text(names) do
     {init, [last]} = Enum.split(names, -1)
-    "the #{Enum.join(init, ", ")} and #{last} modules"
+    gettext("%{list} and %{last}", list: Enum.join(init, ", "), last: last)
   end
 
   defp menu_item_class,
@@ -385,11 +450,11 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
         <.empty_state
           variant="featured"
           icon="hero-arrows-right-left"
-          title="No workflows yet"
-          description="A workflow starts from a trigger, has AI and other modules' nodes do the work, and logic nodes route each item."
+          title={gettext("No workflows yet")}
+          description={gettext("A workflow starts from a trigger, has AI and other modules' nodes do the work, and logic nodes route each item.")}
         >
           <.button :if={@edit} type="button" phx-click="open_create" size="sm">
-            <.icon name="hero-plus" class="w-4 h-4 mr-1" /> New workflow
+            <.icon name="hero-plus" class="w-4 h-4 mr-1" /> {gettext("New workflow")}
           </.button>
         </.empty_state>
       <% else %>
@@ -398,7 +463,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
           variant={:border}
           active_tab={@view_mode}
           on_change="switch_view"
-          tabs={[%{id: "active", label: "Workflows"}, %{id: "archived", label: "Archived"}]}
+          tabs={[%{id: "active", label: gettext("Workflows")}, %{id: "archived", label: gettext("Archived")}]}
         />
 
         <%!-- Columns follow the grid's own width (a size container), as on
@@ -425,7 +490,7 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                     <%!-- The status is its own menu, as on Projects' tasks:
                           the choices with a dot, the current one checked. --%>
                     <div :if={@edit and wf.status != "archived"} class="dropdown dropdown-end shrink-0">
-                      <div tabindex="0" role="button" title="Change status" class="cursor-pointer">
+                      <div tabindex="0" role="button" title={gettext("Change status")} class="cursor-pointer">
                         <.workflow_badge status={wf.status} />
                       </div>
                       <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
@@ -436,10 +501,10 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                   </div>
                   <p class="text-xs text-base-content/60 truncate">
                     <%= case trigger_names(wf) do %>
-                      <% [] -> %>No trigger yet
-                      <% names -> %>Starts on: {Enum.join(names, ", ")}
+                      <% [] -> %>{gettext("No trigger yet")}
+                      <% names -> %>{gettext("Starts on: %{triggers}", triggers: Enum.join(names, ", "))}
                     <% end %>
-                    · {length(Graph.nodes(wf.graph))} steps
+                    · {ngettext("%{count} step", "%{count} steps", length(Graph.nodes(wf.graph)))}
                   </p>
                   <p :if={wf.description not in [nil, ""]} class="hidden sm:block text-sm text-base-content/70 line-clamp-2" title={wf.description}>
                     {wf.description}
@@ -448,19 +513,19 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
 
                 <div class="grid grid-cols-4 gap-1.5 sm:gap-3">
                   <div class={["rounded-lg px-1.5 py-1 sm:px-3 sm:py-2 text-center", if(Map.get(@live, wf.uuid, 0) > 0, do: "bg-info/10", else: "bg-base-200/60")]}>
-                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(Map.get(@live, wf.uuid, 0) > 0, do: "text-info", else: "text-base-content/60")]}>Live</p>
+                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(Map.get(@live, wf.uuid, 0) > 0, do: "text-info", else: "text-base-content/60")]}>{gettext("Live")}</p>
                     <p class={["text-sm sm:text-base font-semibold", if(Map.get(@live, wf.uuid, 0) > 0, do: "text-info", else: "text-base-content")]}>{Map.get(@live, wf.uuid, 0)}</p>
                   </div>
                   <div class="rounded-lg bg-success/10 px-1.5 py-1 sm:px-3 sm:py-2 text-center">
-                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-success" title="Finished in the last 24 hours">Done 24h</p>
+                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-success" title={gettext("Finished in the last 24 hours")}>{gettext("Done 24h")}</p>
                     <p class="text-sm sm:text-base font-semibold text-success">{count(@stats, wf.uuid, "succeeded")}</p>
                   </div>
                   <div class={["rounded-lg px-1.5 py-1 sm:px-3 sm:py-2 text-center", if(count(@stats, wf.uuid, "failed") > 0, do: "bg-error/10", else: "bg-base-200/60")]}>
-                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(count(@stats, wf.uuid, "failed") > 0, do: "text-error", else: "text-base-content/60")]}>Failed</p>
+                    <p class={["text-[10px] sm:text-xs uppercase tracking-wide", if(count(@stats, wf.uuid, "failed") > 0, do: "text-error", else: "text-base-content/60")]}>{pgettext("tile", "Failed")}</p>
                     <p class={["text-sm sm:text-base font-semibold", if(count(@stats, wf.uuid, "failed") > 0, do: "text-error", else: "text-base-content")]}>{count(@stats, wf.uuid, "failed")}</p>
                   </div>
                   <div class="rounded-lg bg-base-200/60 px-1.5 py-1 sm:px-3 sm:py-2 text-center">
-                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-base-content/60" title="Cost in the last 24 hours">Cost 24h</p>
+                    <p class="text-[10px] sm:text-xs uppercase tracking-wide text-base-content/60" title={gettext("Cost in the last 24 hours")}>{gettext("Cost 24h")}</p>
                     <p class="text-sm sm:text-base font-semibold text-base-content truncate">{money(cost(@stats, wf.uuid))}</p>
                   </div>
                 </div>
@@ -476,13 +541,13 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       far end; below 24rem the buttons show their icons only. --%>
                 <div class="@container flex flex-nowrap items-center gap-1.5 mt-auto min-w-0">
                   <%= if @view_mode == "active" do %>
-                    <.button navigate={Paths.workflow(wf)} variant="primary" size="xs" class="shrink min-w-0" aria-label="Edit">
+                    <.button navigate={Paths.workflow(wf)} variant="primary" size="xs" class="shrink min-w-0" aria-label={gettext("Edit")}>
                       <.icon name="hero-pencil-square" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Edit</span>
+                      <span class="hidden @[24rem]:inline truncate">{gettext("Edit")}</span>
                     </.button>
-                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label={gettext("Runs")}>
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Runs</span>
+                      <span class="hidden @[24rem]:inline truncate">{gettext("Runs")}</span>
                     </.button>
                     <%!-- A run started by hand: on the running version, or
                           the draft while it is not on (as Run test). --%>
@@ -495,41 +560,41 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       variant="outline"
                       size="xs"
                       class="shrink min-w-0"
-                      aria-label="Run"
-                      title={if wf.active_version_uuid, do: "Start a run of the version it runs now, with an empty item", else: "Start a run of the draft now, with an empty item (it was never switched on)"}
+                      aria-label={pgettext("verb", "Run")}
+                      title={if wf.active_version_uuid, do: gettext("Start a run of the version it runs now, with an empty item"), else: gettext("Start a run of the draft now, with an empty item (it was never switched on)")}
                     >
                       <.icon name="hero-play" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Run</span>
+                      <span class="hidden @[24rem]:inline truncate">{pgettext("verb", "Run")}</span>
                     </.button>
                     <div :if={@edit} class="dropdown dropdown-end ml-auto shrink-0">
-                      <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label="More">
+                      <div tabindex="0" role="button" class="btn btn-xs btn-ghost btn-square" aria-label={gettext("More")}>
                         <.icon name="hero-ellipsis-vertical" class="w-4 h-4" />
                       </div>
                       <ul tabindex="0" role="menu" class="dropdown-content z-30 mt-1 min-w-[13rem] rounded-box bg-base-100 border border-base-200 shadow-xl p-1">
-                        <li role="none" class="px-3 pt-1 pb-0.5 text-xs uppercase tracking-wide text-base-content/50">Status</li>
+                        <li role="none" class="px-3 pt-1 pb-0.5 text-xs uppercase tracking-wide text-base-content/50">{gettext("Status")}</li>
                         <.status_items wf={wf} id_prefix="menu" />
                         <li role="none" class="my-1 border-t border-base-200"></li>
                         <li role="none">
                           <button type="button" role="menuitem" phx-click="duplicate" phx-value-uuid={wf.uuid} class={menu_item_class()}>
-                            <.icon name="hero-document-duplicate" class="w-4 h-4 opacity-70" /> Duplicate
+                            <.icon name="hero-document-duplicate" class="w-4 h-4 opacity-70" /> {gettext("Duplicate")}
                           </button>
                         </li>
                         <li role="none">
                           <button type="button" role="menuitem" id={"wf-archive-" <> wf.uuid} phx-click="archive" phx-value-uuid={wf.uuid} class={menu_item_class()}
                             data-confirm={archive_confirm(wf)}>
-                            <.icon name="hero-archive-box" class="w-4 h-4 opacity-70" /> Archive
+                            <.icon name="hero-archive-box" class="w-4 h-4 opacity-70" /> {pgettext("verb", "Archive")}
                           </button>
                         </li>
                       </ul>
                     </div>
                   <% else %>
-                    <.button :if={@edit} type="button" phx-click="archive" phx-value-uuid={wf.uuid} variant="primary" size="xs" class="shrink min-w-0" aria-label="Restore">
+                    <.button :if={@edit} type="button" phx-click="archive" phx-value-uuid={wf.uuid} variant="primary" size="xs" class="shrink min-w-0" aria-label={gettext("Restore")}>
                       <.icon name="hero-arrow-uturn-left" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Restore</span>
+                      <span class="hidden @[24rem]:inline truncate">{gettext("Restore")}</span>
                     </.button>
-                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label="Runs">
+                    <.button navigate={Paths.runs(%{"workflow" => wf.uuid})} variant="outline" size="xs" class="shrink min-w-0" aria-label={gettext("Runs")}>
                       <.icon name="hero-queue-list" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Runs</span>
+                      <span class="hidden @[24rem]:inline truncate">{gettext("Runs")}</span>
                     </.button>
                     <%!-- Irreversible: a dialog, set apart at the far end. --%>
                     <.button
@@ -540,11 +605,11 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
                       variant="ghost"
                       size="xs"
                       class="ml-auto shrink min-w-0 text-error hover:bg-error/10"
-                      data-confirm={"Delete #{wf.name} for good? A workflow that has runs stays archived until they are gone."}
-                      aria-label="Delete forever"
+                      data-confirm={gettext("Delete %{name} for good? A workflow that has runs stays archived until they are gone.", name: wf.name)}
+                      aria-label={gettext("Delete forever")}
                     >
                       <.icon name="hero-trash" class="w-4 h-4 shrink-0" />
-                      <span class="hidden @[24rem]:inline truncate">Delete forever</span>
+                      <span class="hidden @[24rem]:inline truncate">{gettext("Delete forever")}</span>
                     </.button>
                   <% end %>
                 </div>
@@ -557,12 +622,12 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
               :if={@edit and @view_mode == "active"}
               type="button"
               phx-click="open_create"
-              aria-label="New workflow"
+              aria-label={gettext("New workflow")}
               class="card h-full min-h-40 border-2 border-dashed border-base-content/25 bg-base-200/40 shadow-none transition hover:border-primary/70 hover:bg-base-100 group"
             >
               <div class="card-body h-full items-center justify-center gap-2 text-base-content/70 transition-colors group-hover:text-primary">
                 <.icon name="hero-plus" class="w-10 h-10" />
-                <span class="text-sm font-medium">New workflow</span>
+                <span class="text-sm font-medium">{gettext("New workflow")}</span>
               </div>
             </button>
           </div>
@@ -571,31 +636,31 @@ defmodule PhoenixKitAutomation.Web.WorkflowsLive do
         <.empty_state
           :if={@workflows == [] and @view_mode == "archived"}
           icon="hero-archive-box"
-          title="Nothing archived"
+          title={gettext("Nothing archived")}
         />
       <% end %>
     </div>
 
       <.modal show={@creating} on_close="close_create" id="automation-create">
-        <:title>New workflow</:title>
+        <:title>{gettext("New workflow")}</:title>
         <form id="automation-create-form" phx-submit="create" class="space-y-3">
           <label class="flex flex-col gap-1">
-            <span class="text-sm">Start from</span>
+            <span class="text-sm">{gettext("Start from")}</span>
             <span class="select w-full">
               <select name="template">
-                <option value="">An empty workflow</option>
+                <option value="">{gettext("An empty workflow")}</option>
                 <option :for={t <- @templates} value={t.key} disabled={!t.available}>
-                  {t.name}{if !t.available, do: " (needs " <> modules_text(t.missing_modules) <> ")"}
+                  {t.name}{if !t.available, do: " (" <> needs_text(t.missing_modules) <> ")"}
                 </option>
               </select>
             </span>
           </label>
-          <input type="text" name="name" placeholder="Name (the template's when empty)" class="input w-full" autofocus />
-          <textarea name="description" rows="2" placeholder="What it does (optional)" class="textarea w-full"></textarea>
+          <input type="text" name="name" placeholder={gettext("Name (the template's when empty)")} class="input w-full" autofocus />
+          <textarea name="description" rows="2" placeholder={gettext("What it does (optional)")} class="textarea w-full"></textarea>
           <p :if={@create_error} class="text-error text-sm">{@create_error}</p>
           <div class="flex justify-end gap-2">
-            <button type="button" class="btn btn-ghost" phx-click="close_create">Cancel</button>
-            <button type="submit" class="btn btn-primary">Create and edit</button>
+            <button type="button" class="btn btn-ghost" phx-click="close_create">{gettext("Cancel")}</button>
+            <button type="submit" class="btn btn-primary">{gettext("Create and edit")}</button>
           </div>
         </form>
       </.modal>
