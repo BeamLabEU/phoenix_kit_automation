@@ -17,6 +17,8 @@ defmodule PhoenixKitAutomation.MixProject do
         "Workflows for PhoenixKit: nodes from any module wired on a canvas, run durably on Oban, watched live, paused, stepped and inspected.",
       package: package(),
       dialyzer: [plt_add_apps: [:phoenix_kit, :mix], ignore_warnings: ".dialyzer_ignore.exs"],
+      # Line numbers would mark every catalogue stale whenever a line moves.
+      gettext: [write_reference_line_numbers: false],
       name: "PhoenixKitAutomation",
       source_url: @source_url,
       docs: docs()
@@ -48,9 +50,10 @@ defmodule PhoenixKitAutomation.MixProject do
         # process: the hex.* archive tasks aren't resolvable via Mix.Task.run
         # inside an alias.
         "cmd mix hex.audit",
-        "quality.ci",
-        # A text changed in code must reach every catalogue.
+        # A text changed in code must reach every catalogue. Before
+        # `quality.ci`, whose dialyzer would stop the alias first.
         "cmd mix gettext.extract --check-up-to-date",
+        "quality.ci",
         # `mix hex.publish` builds the docs: a broken reference fails here,
         # not in the middle of a release.
         "docs --warnings-as-errors"
