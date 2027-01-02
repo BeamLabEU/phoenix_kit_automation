@@ -4,18 +4,26 @@ All notable changes to **PhoenixKitAutomation** are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## 0.2.0 - 2027-01-01
+## 0.2.0 - 2027-01-02
 
 No migration. Change the requirement to `~> 0.2.0`: `~> 0.1.0` does not reach this release.
 
 ### Added
 
+- **Estonian, Russian and Ukrainian** (#10), following the viewer's language: the pages, the module's
+  own nodes, the checks a workflow must pass, the templates, the admin tabs and the permission names.
+  Stored errors and run titles stay English in the database and are translated where they are shown.
+  Nodes of other modules, what people write and the canvas library's own port names and buttons are
+  shown as they are.
 - **A failed step's cost counts** (#6). A node can return `{:error, reason, %{cost: cost}}` for an
   attempt that was billed and then failed; `error_cost: true` in its context says so. The cost is added
   to the step and the run, and a run over its budget is not tried again. `phoenix_kit_ai` 0.36.0 uses it.
 
 ### Changed
 
+- Rules shown on a canvas box name their operator in words ("doesn't contain", not "not_contains"), and
+  a count of one reads in the singular ("1 step", "1 run") (#10).
+- A template writes its names and its question in the language of whoever creates from it (#10).
 - Requires `phoenix_kit` 3.15.0 or later (`>= 3.15.0 and < 4.0.0`; it was `>= 3.14.1`).
 - **Advanced node settings are folded away** (#7), open from the start when one is set or wrong.
 - **A budget, deadline or limit that is not a number above 0 is refused** beside its field (#7). It
